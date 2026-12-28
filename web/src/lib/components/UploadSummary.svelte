@@ -103,8 +103,9 @@
 								<CircleAlert class="size-3.5 shrink-0" aria-hidden="true" />
 								{item.message}
 							</span>
-							{#if item.again}
-								<!-- A shared file still lies on the device: back to its share. -->
+							{#if item.again && !uploads.busy(item.again)}
+								<!-- A shared file still lies on the device: back to its share, once all of it is
+								     through (what is on its way would be sent twice). -->
 								<Button variant="link" size="inline" href={item.again}>{m.retry()}</Button>
 							{/if}
 						{/if}

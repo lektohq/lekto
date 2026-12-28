@@ -37,7 +37,7 @@
 	import { roleNames, roleSummary, type Role as CustomRole } from '#lib/roles.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
-	import Loading from '#lib/components/Loading.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import FormDialog from '#lib/components/FormDialog.svelte';
 
 	type User = components['schemas']['UserOut'];
@@ -190,11 +190,10 @@
 		<LoadProblem problem={m.admin_only()}>
 			<Button variant="outline" href={home()}>{m.error_home()}</Button>
 		</LoadProblem>
-	{:else if list.problem}
-		<LoadProblem problem={list.problem} onretry={list.load} />
-	{:else if !users}
-		<Loading />
 	{:else}
+		<PanelState problem={list.problem} loading={!users} onretry={list.load} />
+	{/if}
+	{#if session.isAdmin && users}
 		<TabBar
 			label={m.nav_users()}
 			tabs={[

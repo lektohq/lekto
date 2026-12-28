@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { formatList } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { levelOf, roleNames, roleSummary, withLevel, withOperation, type Role } from './roles.ts';
+import { ROLE_RIGHTS } from '#lib/token-rights.ts';
+import {
+	levelOf,
+	roleChanges,
+	roleNames,
+	roleSummary,
+	withLevel,
+	withOperation,
+	type Role
+} from './roles.ts';
 
 describe('levelOf', () => {
 	it('reads maintaining over creating', () => {
@@ -45,7 +54,63 @@ describe('withOperation', () => {
 	});
 });
 
+describe('roleChanges', () => {
+	const before: Role = {
+		id: 'r1',
+		name: 'Intake',
+		rights: ['manage:contacts_create', 'manage:intake'],
+		members: ['jane', 'john'],
+		created_at: '2026-12-01T09:00:00Z'
+	};
+
+	it('is the new name alone, whatever others made of the rest meanwhile', () => {
+		const now = { ...before, name: 'Old', rights: [], members: ['jane'] };
+		expect(roleChanges(before, { ...before, name: 'New' }, now)).toEqual({ name: 'New' });
+	});
+
+	it('is nothing where the same is chosen in another order', () => {
+		const after = {
+			name: before.name,
+			rights: before.rights.toReversed(),
+			members: before.members.toReversed()
+		};
+		expect(roleChanges(before, after, before)).toEqual({});
+	});
+
+	it('gives a member taken away meanwhile nothing back as another is added', () => {
+		const after = { ...before, members: [...before.members, 'max'] };
+		expect(roleChanges(before, after, { ...before, members: ['jane'] })).toEqual({
+			members: ['jane', 'max']
+		});
+	});
+
+	it('gives a right taken away meanwhile nothing back, and each kind one right', () => {
+		const after = { ...before, rights: withLevel(before.rights, 'tags', 'create') };
+		const now: Role = { ...before, rights: ['manage:contacts_create', 'manage:tags'] };
+		expect(roleChanges(before, after, now)).toEqual({
+			rights: ['manage:contacts_create', 'manage:tags']
+		});
+	});
+});
+
 describe('roleSummary', () => {
+	it('says in words what each right gives', () => {
+		const lines = ROLE_RIGHTS.map((right) => [right, roleSummary([right])]);
+		expect(Object.fromEntries(lines)).toEqual({
+			'manage:contacts_create': 'Create contacts',
+			'manage:contacts': 'Maintain contacts',
+			'manage:document_types_create': 'Create types',
+			'manage:document_types': 'Maintain types',
+			'manage:tags_create': 'Create tags',
+			'manage:tags': 'Maintain tags',
+			'manage:fields_create': 'Create fields',
+			'manage:fields': 'Maintain fields',
+			'manage:intake': 'Intake',
+			'manage:system': 'System',
+			'manage:private_webhooks': 'Private webhook targets'
+		});
+	});
+
 	it('names the kinds by level, then the operation', () => {
 		expect(
 			roleSummary([

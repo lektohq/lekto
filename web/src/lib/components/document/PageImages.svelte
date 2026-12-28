@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-pages.md`.
 	import type { Snippet } from 'svelte';
 	import PageViewer from '#lib/components/PageViewer.svelte';
 	import PageImage from '#lib/components/pages/PageImage.svelte';

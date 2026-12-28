@@ -1,5 +1,6 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-pages.md`.
+	import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right';
 	import ScanEye from '@lucide/svelte/icons/scan-eye';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import FileOutput from '@lucide/svelte/icons/file-output';
@@ -16,13 +17,13 @@
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.ts';
 	import { apiError } from '#lib/api/problem.ts';
-	import type { components } from '#lib/api/schema.ts';
 	import DocumentChoice from '#lib/components/document/DocumentChoice.svelte';
 	import SelectionChooser from '#lib/components/SelectionChooser.svelte';
 	import { forgetParts, showPages, type BeamPart } from '#lib/beam.svelte.ts';
 	import EditorShell from '#lib/components/EditorShell.svelte';
 	import ChangeDialog from '#lib/components/ChangeDialog.svelte';
 	import DetailList, { type DetailRow } from '#lib/components/DetailList.svelte';
+	import FormDialog from '#lib/components/FormDialog.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import PageCut from '#lib/components/pages/PageCut.svelte';
 	import PageImage from '#lib/components/pages/PageImage.svelte';
@@ -38,18 +39,22 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { pageImageHref } from '#lib/document-view.ts';
-	import { describeError } from '#lib/errors.ts';
+	import { describeError, reportError } from '#lib/errors.ts';
 	import { GRID_KEYS, nextTile } from '#lib/grid-keys.ts';
 	import { quoted, formatNumber } from '#lib/i18n.ts';
+	import { latest } from '#lib/latest.ts';
 	import type { Candidate, Mergeable } from '#lib/merge.ts';
+	import { scrollBehavior } from '#lib/motion.ts';
 	import {
 		History,
 		addPages,
 		markOf,
+		moveBy,
 		moveTo,
 		partRanges,
 		partsOf,
 		partsRequest,
+		placesFor,
 		remove,
 		requestPlaces,
 		sourcesOn,
@@ -59,28 +64,31 @@
 		turn,
 		unchanged,
 		type Stack,
+		type Versions,
 		TURNED,
 		pageRange,
 		summaryOf
 	} from '#lib/page-edit.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
-	import { phone } from '#lib/phone.svelte.ts';
+	import { phone, phoneFrame } from '#lib/phone.svelte.ts';
+	import { scrollerOf } from '#lib/scroller.ts';
+	import { stillHere } from '#lib/still-here.ts';
+	import { unsaved } from '#lib/unsaved.svelte.ts';
 
-	type Edited = components['schemas']['EditedDocuments'];
 	/** What was added: a file from the device, or another document (a merge). */
 	type Source = { file: File } | { document: Mergeable };
 
 	// "PDF bearbeiten" (web/DESIGN.md, "Page tile", "Page cut", "Page stack"; `POST
 	// /documents/{id}/edit`): first the stack of the document's pages, to choose, turn, remove,
-	// reorder (dragging, or Ctrl + arrow), cut into parts and add the pages of a file from the
-	// device or of another document to; then the parts, each replacing the document or becoming a
-	// new one. With other documents' pages it merges them ("2 Dokumente zusammenführen"): each
-	// page carries its document's letter, and one part (there must be one) becomes the next
-	// version of the document chosen as "Neue Fassung von". "Übernehmen" first
-	// says what becomes of each part and what is deleted, in the dialog a document's form asks
-	// with before saving (`ChangeDialog`); nothing is stored before it is agreed to. Every result
-	// waits in the inbox.
+	// reorder (dragging, "Verschieben", or Ctrl + arrow), cut into parts and add the pages of a
+	// file from the device or of another document to; then the parts, each replacing the document
+	// or becoming a new one. With other documents' pages it merges them ("2 Dokumente
+	// zusammenführen"): each page carries its document's letter, and one part (there must be one)
+	// becomes the next version of the document chosen as "Neue Fassung von". "Übernehmen" first
+	// says what becomes of each part, which pages go and what goes to the trash, in the dialog a
+	// document's form asks with before saving (`ChangeDialog`); nothing is stored before it is
+	// agreed to. Every result waits in the inbox.
 	let {
 		open = $bindable(false),
 		document,
@@ -91,9 +99,8 @@
 		document: Mergeable;
 		/** Documents whose pages are on the stack from the start (merging from the list). */
 		mergeWith?: readonly Mergeable[];
-		/** After the edit, with the documents it left and the one a part replaced (null: none,
-		 * the document is gone). */
-		onedited: (edited: Edited, target: string | null) => void;
+		/** After the edit, with the document a part replaced (null: none, the document is gone). */
+		onedited: (target: string | null) => void | Promise<void>;
 	} = $props();
 
 	let history = new History([]);
@@ -112,12 +119,26 @@
 	/** The document the part that replaces makes the next version of, in a merge. */
 	let target = $state('');
 	let grid = $state<HTMLElement | null>(null);
-	/** How many versions each document on the stack has, once known (the number of the next). */
-	let versions = $state<Record<string, number>>({});
+	/** The versions each document on the stack has, once known (for the number of the next). */
+	let versions = $state<Record<string, Versions>>({});
+	/** The file of each document its pages on the stack are of: the API refuses to take them from
+	 * another it has by now. */
+	let originals: Record<string, string> = {};
+	/** Asking for the place the chosen pages go to, and that place. */
+	let placing = $state(false);
+	let destination = $state('0');
 	/** The summary "Übernehmen" asks with. */
 	let confirming = $state(false);
+	/** The edit is on its way: the work on the stack is no longer only here. */
+	let applying = $state(false);
+	// Who left while the edit was on its way hears of it from a toast only.
+	const here = stillHere(() => document.id);
+	/** Counts the stacks: what was asked for one laid aside since is dropped. */
+	const lay = latest();
+	let current = lay();
 
-	const count = $derived(document.page_count ?? 0);
+	/** The pages the document had as the stack was laid. */
+	let count = $state(0);
 	const parts = $derived(partsOf(stack));
 	const ranges = $derived(partRanges(stack));
 	/** The added sources with a page on the stack: one undone or emptied is no part of the edit
@@ -136,7 +157,7 @@
 	/** The documents whose pages are on the stack (A, B, …): a merge with more than one. */
 	const documents = $derived([document, ...others]);
 	const merging = $derived(others.length > 0);
-	const nothing = $derived(stack.length === 0 || (!merging && unchanged(stack, count)));
+	const nothing = $derived(stack.length === 0 || unchanged(stack, count));
 	const stop = $derived(
 		focused && stack.some((page) => page.key === focused) ? focused : (stack[0]?.key ?? null)
 	);
@@ -153,6 +174,9 @@
 	});
 
 	function reset() {
+		current = lay();
+		adding = false;
+		count = document.page_count ?? 0;
 		let start = startStack(count, (page) => pageImageHref(document.id, page));
 		mergeWith.forEach((other, index) => {
 			start = addPages(start, index + 1, imagesOf(other), null);
@@ -166,16 +190,22 @@
 		sources = mergeWith.map((other) => ({ document: other }));
 		target = document.id;
 		versions = {};
+		originals = {};
 		confirming = false;
 		sync();
-		for (const item of [document, ...mergeWith]) countVersions(item.id);
+		for (const item of [document, ...mergeWith]) join(item);
 	}
 
-	function countVersions(id: string) {
+	/** A document's pages come on the stack: its file now, and its versions. */
+	function join({ id, sha256 }: Mergeable) {
+		originals[id] = sha256;
+		const still = current;
 		void api
 			.GET('/api/v1/documents/{id}/files', { params: { path: { id } } })
 			.then(({ data }) => {
-				if (data) versions = { ...versions, [id]: data.versions.length };
+				if (!data || !still()) return;
+				const last = Math.max(1, ...data.versions.map((version) => version.number));
+				versions = { ...versions, [id]: { count: data.versions.length, last } };
 			})
 			.catch(() => {});
 	}
@@ -257,6 +287,34 @@
 		if (!keep) chosen = new Set();
 	}
 
+	/** Turning the chosen pages: by its icon, on a phone with a word below. */
+	const TURNS = [
+		{ by: -90, icon: RotateCcw, label: m.page_edit_turn_left, short: m.page_edit_left_short },
+		{ by: 90, icon: RotateCw, label: m.page_edit_turn_right, short: m.page_edit_right_short }
+	] as const;
+
+	// --- moving the chosen pages without dragging: by one place, or to one of them -------------
+
+	const toFront = $derived(moveBy(stack, chosen, -1));
+	const toEnd = $derived(moveBy(stack, chosen, 1));
+	const places = $derived(
+		placesFor(stack, chosen).map(({ at, after }) => ({
+			value: String(at),
+			label:
+				after === null ? m.page_edit_move_start() : m.page_edit_move_after({ page: String(after) })
+		}))
+	);
+
+	/** The stack with the chosen pages moved, the first of them in view. */
+	async function moved(next: Stack | null) {
+		if (!next) return;
+		change(next);
+		await tick();
+		boxes()
+			[stack.findIndex((page) => chosen.has(page.key))]?.closest('[data-page-tile]')
+			?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });
+	}
+
 	// --- the keyboard: one tab stop, the arrows move it, Ctrl + arrow moves the page ---------
 
 	function boxes(): HTMLInputElement[] {
@@ -296,6 +354,7 @@
 
 	const drag = new PageDrag({
 		tiles: () => [...(grid?.querySelectorAll('[data-page-tile]') ?? [])],
+		scroller: () => grid && scrollerOf(grid),
 		with: (key) => (chosen.has(key) ? chosen : new Set([key])),
 		move: (keys, at) => {
 			const before = stack.slice(0, at).filter((page) => !keys.has(page.key)).length;
@@ -306,12 +365,18 @@
 
 	// Closed in the middle of a press: the window's listeners and the timer go with the editor.
 	onDestroy(drag.release);
-	// Closed: the parts it showed in the Beam, an added file's images among them, go too.
+	// Closed: the parts it showed in the Beam, an added file's images among them, go too, and the
+	// pages of a file still being read come on no stack.
 	onChange(
 		() => open,
-		(now) => now || forgetParts()
+		(now) => now || layAside()
 	);
-	onDestroy(forgetParts);
+	onDestroy(layAside);
+
+	function layAside() {
+		forgetParts();
+		lay();
+	}
 
 	// A finger that rested moves the page instead of scrolling the dialog.
 	$effect(() => {
@@ -327,6 +392,7 @@
 	// --- adding the pages of a file -------------------------------------------------------------
 
 	async function add(file: File) {
+		const still = current;
 		adding = true;
 		try {
 			const form = new FormData();
@@ -338,19 +404,20 @@
 				bodySerializer: () => form
 			});
 			if (!data) throw await apiError(response, error);
+			if (!still()) return;
 			put({ file }, data.pages);
 			toast.success(m.page_edit_added({ count: formatNumber(data.pages.length), file: file.name }));
 		} catch (problem) {
-			toast.error(describeError(problem));
+			if (still()) toast.error(describeError(problem));
 		} finally {
-			adding = false;
+			if (still()) adding = false;
 		}
 	}
 
 	/** The pages of another document joined to the stack (a merge). */
 	function addDocument(other: Candidate) {
 		put({ document: other }, imagesOf(other));
-		countVersions(other.id);
+		join(other);
 	}
 
 	/** The pages of `source` put after the last chosen page (at the end without one), chosen. */
@@ -402,6 +469,22 @@
 
 	/** What the summary's "Übernehmen" does: the edit. */
 	async function apply() {
+		const still = here();
+		applying = true;
+		try {
+			// Where the document goes, what is typed in its form goes with it: asked before.
+			const goes = replacing === null || (merging && target !== document.id);
+			if (goes) await unsaved.before(() => send(still));
+			else await send(still);
+		} catch (problem) {
+			if (still()) throw problem;
+			reportError(problem);
+		} finally {
+			applying = false;
+		}
+	}
+
+	async function send(still: () => boolean) {
 		const form = new FormData();
 		const place = requestPlaces(
 			sources.map((source) => 'file' in source),
@@ -409,6 +492,8 @@
 		);
 		form.append('parts', JSON.stringify(partsRequest(stack, replacing, place)));
 		for (const file of files) form.append('files', file, file.name);
+		const read = documents.map(({ id }) => [id, originals[id]]);
+		form.append('originals', JSON.stringify(Object.fromEntries(read)));
 		if (merging) {
 			form.append('documents', JSON.stringify(others.map((other) => other.id)));
 			if (target !== document.id) form.append('target', target);
@@ -419,8 +504,10 @@
 			bodySerializer: () => form
 		});
 		if (!data) throw await apiError(response, error);
+		toast.success(data.merged.length > 0 ? m.merge_done() : m.page_edit_done());
+		if (!still()) return;
 		open = false;
-		onedited(data, replacing === null ? null : merging ? target : document.id);
+		await onedited(replacing === null ? null : merging ? target : document.id);
 	}
 
 	const selected = $derived(
@@ -430,26 +517,31 @@
 				? m.page_edit_chosen_one()
 				: m.page_edit_chosen({ count: formatNumber(chosen.size) })
 	);
-	const pageCount = $derived(
-		stack.length === 1
-			? m.page_edit_pages_one()
-			: m.page_edit_pages({ count: formatNumber(stack.length) })
-	);
+	const pagesOf = (number: number) =>
+		number === 1 ? m.page_edit_pages_one() : m.page_edit_pages({ count: formatNumber(number) });
+	const pageCount = $derived(pagesOf(stack.length));
 	const partCount = $derived(
 		parts.length === 1
 			? m.page_edit_parts_one()
 			: m.page_edit_parts_count({ count: formatNumber(parts.length) })
 	);
-	/** What a part becomes and what the edit deletes, in the question before applying. */
+	/** What a part becomes and what goes to the trash, in the question before applying. */
 	const summary = $derived(summaryOf(documents, { target, replacing, versions }));
-	/** The question before applying: a row per part, then what is deleted. */
+	/** The pages of the documents that are in no part. */
+	const removed = $derived(
+		others.reduce((sum, other) => sum + (other.page_count ?? 0), count) -
+			stack.filter((page) => documentOf(page.source)).length
+	);
+	/** The question before applying: a row per part, then the pages removed and what goes to the
+	 * trash. */
 	const changes = $derived<DetailRow[]>([
 		...parts.map((_, index): DetailRow => [
 			`${m.page_edit_part({ number: String(index + 1) })} · ${pageRange(...ranges[index])}`,
 			becoming,
 			String(index)
 		]),
-		...(summary.gone ? [[m.page_edit_deleted(), deleted] as DetailRow] : [])
+		...(removed > 0 ? [[m.page_edit_removed(), left] as DetailRow] : []),
+		...(summary.gone ? [[m.page_edit_to_trash(), gone] as DetailRow] : [])
 	]);
 	const runs = $derived(
 		parts.length === 1
@@ -470,27 +562,52 @@
 {#snippet pageActions()}
 	{@const size = phone.current ? 'stack' : 'sm'}
 	{@const none = chosen.size === 0}
-	<Button
-		type="button"
-		variant="outline"
-		{size}
-		disabled={none}
-		onclick={() => act((s, k) => turn(s, k, -90))}
-	>
-		<RotateCcw aria-hidden="true" />
-		{m.page_edit_left_short()}
-	</Button>
-	<Button
-		type="button"
-		variant="outline"
-		{size}
-		disabled={none}
-		onclick={() => act((s, k) => turn(s, k, 90))}
-	>
-		<RotateCw aria-hidden="true" />
-		{m.page_edit_right_short()}
-	</Button>
-	<Button type="button" variant="outline" {size} disabled={none} onclick={() => act(remove, false)}>
+	{#each TURNS as { by, icon: Icon, label, short } (by)}
+		{@const props = {
+			variant: 'outline',
+			disabled: none,
+			onclick: () => act((s, k) => turn(s, k, by))
+		} as const}
+		{#if phone.current}
+			<Button type="button" {...props} {size} aria-label={label()}>
+				<Icon aria-hidden="true" />
+				{short()}
+			</Button>
+		{:else}
+			<IconButton {...props} size="sm" label={label()}>
+				<Icon aria-hidden="true" />
+			</IconButton>
+		{/if}
+	{/each}
+	<DropdownMenu.Root>
+		<DropdownMenu.Trigger disabled={none}>
+			{#snippet child({ props })}
+				<Button {...props} type="button" variant="outline" {size}>
+					<ArrowLeftRight aria-hidden="true" />
+					{m.page_edit_move()}
+					{#if !phone.current}<ChevronDown aria-hidden="true" />{/if}
+				</Button>
+			{/snippet}
+		</DropdownMenu.Trigger>
+		<DropdownMenu.Content align="start">
+			<DropdownMenu.Item disabled={!toFront} onSelect={() => moved(toFront)}>
+				{m.page_edit_move_front()}
+			</DropdownMenu.Item>
+			<DropdownMenu.Item disabled={!toEnd} onSelect={() => moved(toEnd)}>
+				{m.page_edit_move_back()}
+			</DropdownMenu.Item>
+			<DropdownMenu.Item
+				disabled={chosen.size === stack.length}
+				onSelect={() => {
+					destination = places[0].value;
+					placing = true;
+				}}
+			>
+				{m.page_edit_move_to()}
+			</DropdownMenu.Item>
+		</DropdownMenu.Content>
+	</DropdownMenu.Root>
+	<Button type="button" variant="outline" {size} disabled={none} onclick={() => act(remove)}>
 		<Trash2 aria-hidden="true" />
 		{m.page_edit_remove()}
 	</Button>
@@ -515,7 +632,14 @@
 		lead={phone.current ? undefined : chooser}
 		trail={phone.current ? chooser : undefined}
 	>
-		{#snippet actions()}{@render pageActions()}{/snippet}
+		{#snippet actions()}
+			{#if phone.current}
+				<!-- Each as wide as its word asks; what does not fit on the narrowest goes below. -->
+				<div class="flex flex-wrap gap-1.5 *:grow">{@render pageActions()}</div>
+			{:else}
+				{@render pageActions()}
+			{/if}
+		{/snippet}
 	</SelectionBar>
 {/snippet}
 
@@ -532,11 +656,7 @@
 
 {#snippet tools()}
 	<div class="flex items-center gap-2">
-		{#if !phone.current}
-			<SidewaysRow label={m.page_edit_parts()} class="flex-1">
-				{@render partBadges()}
-			</SidewaysRow>
-		{/if}
+		{#if !phone.current}{@render partsRow('flex-1')}{/if}
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger disabled={adding}>
 				{#snippet child({ props })}
@@ -602,22 +722,21 @@
 			{/each}
 		</SidewaysRow>
 	{/if}
-	{#if phone.current}
-		<SidewaysRow label={m.page_edit_parts()}>
-			<span class="mr-1 text-meta text-muted-foreground">{pageCount}</span>
-			{@render partBadges()}
-		</SidewaysRow>
-	{:else}
-		{@render bar()}
-	{/if}
+	{#if phone.current}{@render partsRow()}{:else}{@render bar()}{/if}
 {/snippet}
 
-{#snippet partBadges()}
-	{#each ranges as range, index (index)}
-		<Badge variant="muted">
-			{m.page_edit_part({ number: String(index + 1) })} · {pageRange(...range)}
-		</Badge>
-	{/each}
+<!-- In the frame of a phone the number of pages stands here, not under the title. -->
+{#snippet partsRow(className?: string)}
+	<SidewaysRow label={m.page_edit_parts()} class={className}>
+		{#if phoneFrame.current}
+			<span class="mr-1 text-meta text-muted-foreground">{pageCount}</span>
+		{/if}
+		{#each ranges as range, index (index)}
+			<Badge variant="muted">
+				{m.page_edit_part({ number: String(index + 1) })} · {pageRange(...range)}
+			</Badge>
+		{/each}
+	</SidewaysRow>
 {/snippet}
 
 {#snippet phoneBottom()}
@@ -636,13 +755,11 @@
 	bind:open
 	{title}
 	shortTitle={merging ? m.merge_short() : m.page_edit_short()}
-	description={phone.current
-		? step === 'parts'
-			? m.page_edit_parts_hint()
-			: undefined
-		: step === 'pages'
-			? `${pageCount} · ${partCount}`
-			: m.page_edit_parts_hint()}
+	description={step === 'parts'
+		? m.page_edit_parts_hint()
+		: phoneFrame.current
+			? undefined
+			: `${pageCount} · ${partCount}`}
 	size="xl"
 	fixed
 	stay
@@ -658,6 +775,7 @@
 	top={step === 'pages' ? tools : undefined}
 	bottom={step === 'pages' && phone.current ? phoneBottom : undefined}
 	footNote={step === 'pages' ? m.page_edit_keys() : undefined}
+	dirty={canUndo && !applying}
 >
 	{#if step === 'pages'}
 		<!-- The clicks after a move or a long press are swallowed before the tiles see them. -->
@@ -764,10 +882,7 @@
 						{ value: 'replace', label: m.page_edit_version() },
 						{ value: 'new', label: m.page_edit_new() }
 					]}
-					onchange={(value) => {
-						if (value === 'replace') replacing = index;
-						else if (replacing === index) replacing = null;
-					}}
+					onchange={(value) => (replacing = value === 'replace' ? index : null)}
 				/>
 			</Card.Root>
 		{/each}
@@ -789,7 +904,16 @@
 	{/if}
 {/snippet}
 
-{#snippet deleted()}
+{#snippet left()}
+	<span class="block">{pagesOf(removed)}</span>
+	{#if replacing !== null}
+		<span class="block text-muted-foreground">
+			{removed === 1 ? m.page_edit_removed_kept_one() : m.page_edit_removed_kept()}
+		</span>
+	{/if}
+{/snippet}
+
+{#snippet gone()}
 	<!-- Struck through in red, as a removed tag in the question before saving a document. -->
 	<span class="flex flex-wrap gap-x-2">
 		<!-- Keyed by place, not by title. -->
@@ -816,3 +940,18 @@ where the original is lost. -->
 </ChangeDialog>
 
 <DocumentChoice bind:open={picking} there={documents.map((item) => item.id)} onpick={addDocument} />
+
+<FormDialog
+	bind:open={placing}
+	size="sm"
+	title={chosen.size === 1
+		? m.page_edit_move_title_one()
+		: m.page_edit_move_title({ count: formatNumber(chosen.size) })}
+	submitLabel={m.page_edit_move()}
+	action={() => moved(moveTo(stack, chosen, Number(destination)))}
+>
+	<Field.Field>
+		<Field.Label for="page-place">{m.page_edit_move_where()}</Field.Label>
+		<Select id="page-place" bind:value={destination} options={places} />
+	</Field.Field>
+</FormDialog>

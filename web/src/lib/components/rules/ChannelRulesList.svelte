@@ -32,9 +32,9 @@
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import RuleListRow from '#lib/components/rules/RuleListRow.svelte';
 	import { buttonVariants } from '#lib/components/ui/button/index.ts';
-	import { withChanged } from '#lib/entries.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { reasonText, type Reason } from '#lib/reasons.ts';
+	import type { SwitchList } from '#lib/switch-list.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 
 	// The rules of one kind of intake channel (mail rules, folder rules): one section per
@@ -45,7 +45,7 @@
 	let {
 		kind,
 		channels,
-		rules = $bindable(),
+		list,
 		channelOf,
 		channelHref,
 		summaryOf,
@@ -56,7 +56,7 @@
 		/** Where its rules live: `/rules/<kind>/…`; a new one takes the channel as `?<kind>=`. */
 		kind: RuleChannelKind;
 		channels: readonly C[];
-		rules: R[];
+		list: SwitchList<R>;
 		channelOf: (rule: R) => string;
 		channelHref: (channel: C) => string;
 		summaryOf: (rule: R) => string;
@@ -65,8 +65,6 @@
 		onswitch: (id: string, enabled: boolean) => Promise<R | null>;
 	} = $props();
 
-	let busy = $state<string | null>(null);
-
 	/** How the new rule names its channel in the URL. */
 	const param = $derived(kind === 'mail' ? 'mailbox' : 'folder');
 	const textLink = cn(buttonVariants({ variant: 'link', size: 'inline' }));
@@ -74,20 +72,13 @@
 	// 24 px with a mouse and a finger's 44 px on a phone (web/DESIGN.md, "Touch targets").
 	const ownLink = cn(
 		textLink,
-		'relative after:absolute after:inset-x-0 after:-inset-y-0.5 max-sm:after:-inset-y-3'
+		'relative after:absolute after:inset-x-0 after:-inset-y-0.5 max-sm:hit-area'
 	);
 
 	const fallback = (channel: C) =>
 		channel.fallback === 'everything'
 			? m.mail_rules_fallback_everything({ name: userName(channel.fallback_user_id) })
 			: m.mail_rules_fallback_nothing();
-
-	async function switchOne(rule: R, enabled: boolean) {
-		busy = rule.id;
-		const changed = await onswitch(rule.id, enabled);
-		if (changed) rules = withChanged(rules, changed);
-		busy = null;
-	}
 </script>
 
 {#if channels.length === 0}
@@ -103,7 +94,7 @@
 {:else}
 	<div class="flex flex-col gap-6">
 		{#each channels as channel (channel.id)}
-			{@const own = rules.filter((rule) => channelOf(rule) === channel.id)}
+			{@const own = (list.items ?? []).filter((rule) => channelOf(rule) === channel.id)}
 			<section class="flex flex-col gap-2" aria-labelledby="{kind}-rules-{channel.id}">
 				<div class="flex flex-wrap items-center justify-between gap-2">
 					<SectionTitle size="card" id="{kind}-rules-{channel.id}">
@@ -128,9 +119,9 @@
 							editHref={ruleEditHref(rule.id, kind)}
 							name={rule.name}
 							enabled={rule.enabled}
-							busy={busy === rule.id}
+							busy={list.busy.has(rule.id)}
 							disabledReason={rule.disabled_reason ? reasonText(rule.disabled_reason) : null}
-							onswitch={(enabled) => switchOne(rule, enabled)}
+							onswitch={(enabled) => void list.switch(rule.id, () => onswitch(rule.id, enabled))}
 						>
 							{#snippet summary()}{summaryOf(rule)}{/snippet}
 						</RuleListRow>
@@ -138,7 +129,9 @@
 				</ul>
 				<p class="text-sm text-muted-foreground">
 					{fallback(channel)}
-					<a href={channelHref(channel)} class={textLink}>{texts.fallbackChange}</a>
+					<a href={channelHref(channel)} class={cn(textLink, 'underline underline-offset-2')}>
+						{texts.fallbackChange}
+					</a>
 				</p>
 			</section>
 		{/each}

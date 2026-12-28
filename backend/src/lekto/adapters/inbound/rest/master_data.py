@@ -36,6 +36,7 @@ from lekto.adapters.inbound.rest.schemas.master_data import (
     FieldAssignmentsIn,
     FieldComputedOut,
     FieldCreate,
+    FieldDocumentCountOut,
     FieldOut,
     FieldPatch,
     FieldRecomputeOut,
@@ -260,7 +261,7 @@ def _spared(given: dict[str, Any]) -> dict[str, Any]:
 
 
 def _document_type_arguments(given: dict[str, Any]) -> dict[str, Any]:
-    """The fields of a new type's body as required or not, by field; its retention period."""
+    """The fields of a type's body as required or not, by field; its retention period."""
     if given.get("fields") is not None:
         given["fields"] = {FieldId(item.field_id): item.required for item in given["fields"]}
     if given.get("retention") is not None:
@@ -643,8 +644,9 @@ async def tag_retention_outlook(
         + " Exactly these fields belong to the type besides the global ones, each "
         "required or optional; in one transaction. A field taken off is no longer for the "
         "type: 409 while documents of the type have a value for it or the type's title "
-        "pattern uses it; 422 for a field of no other type, or a global one. Returns the "
-        "fields of the type, global ones aside."
+        "pattern uses it; 422 for a field of no other type, or a global one. A job computes a "
+        "template field the type takes on its documents; 422 if template fields then read each "
+        "other in a cycle. Returns the fields of the type, global ones aside."
     ),
     response_model=list[FieldOut],
     responses=problem_responses(401, 403, 404, 409, 422),
@@ -727,6 +729,26 @@ async def create_field(body: FieldCreate, user: CurrentUser, context: Context) -
 )
 async def get_field(id: UUID, user: CurrentUser, context: Context) -> FieldOut:
     return FieldOut.of(await context.services.master_data.get_field(user, FieldId(id)))
+
+
+@fields.get(
+    "/{id}/documents/count",
+    openapi_extra=right(TokenRight.DOCUMENTS_COUNT),
+    summary="How many documents have a value for a field",
+    description=(
+        needs(TokenRight.MANAGE_FIELDS)
+        + " Every document with a value for it, also those outside the caller's reach and those "
+        "in the trash, and only their number: how many values go with a field computed from a "
+        "template when it is deleted, and how many a template replaces."
+    ),
+    response_model=FieldDocumentCountOut,
+    responses=problem_responses(401, 403, 404, 422),
+)
+async def count_documents_with_value(
+    id: UUID, user: CurrentUser, context: Context
+) -> FieldDocumentCountOut:
+    counted = await context.services.master_data.documents_with_value(user, FieldId(id))
+    return FieldDocumentCountOut.of(counted)
 
 
 @fields.get(

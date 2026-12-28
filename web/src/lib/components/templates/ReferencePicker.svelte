@@ -10,10 +10,12 @@
 <script lang="ts">
 	import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
 	import { untrack } from 'svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import PickerShell from '#lib/components/PickerShell.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Command from '#lib/components/ui/command/index.ts';
 	import { searchTyped } from '#lib/document-search.ts';
+	import { loader } from '#lib/loader.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { newestReferences } from '#lib/templates/preview.ts';
 
@@ -46,7 +48,8 @@
 
 	let open = $state(false);
 	let query = $state('');
-	let recent = $state<Reference[]>([]);
+	/** The newest documents; null until they are read. */
+	let recent = $state<Reference[] | null>(null);
 	let found = $state<Reference[] | null>(null);
 
 	const short = (item: { id: string; title: string; original_filename: string }): Reference => ({
@@ -55,23 +58,15 @@
 		filename: item.original_filename
 	});
 
+	const newest = loader(
+		() => newestReferences(documentTypes, documentType),
+		(documents) => {
+			recent = documents.map(short);
+			if (preselect && value === null) value = recent[0] ?? null;
+		}
+	);
 	$effect(() => {
-		if (!preselect && !open) return;
-		const asked = newestReferences(documentTypes, documentType);
-		let current = true;
-		void (async () => {
-			try {
-				const items = (await asked).map(short);
-				if (!current) return;
-				recent = items;
-				if (preselect && untrack(() => value) === null) value = items[0] ?? null;
-			} catch {
-				if (current) recent = [];
-			}
-		})();
-		return () => {
-			current = false;
-		};
+		if (preselect || open) void newest.load();
 	});
 
 	$effect(() =>
@@ -82,7 +77,8 @@
 		})
 	);
 
-	const shown = $derived((found ?? recent).filter((item) => item.id !== exclude));
+	const listed = $derived(found ?? recent);
+	const shown = $derived((listed ?? []).filter((item) => item.id !== exclude));
 
 	function choose(item: Reference) {
 		value = item;
@@ -114,20 +110,27 @@
 			placeholder={m.template_reference_search()}
 			aria-label={m.template_reference_search()}
 		/>
-		<Command.List aria-label={label ?? m.template_reference_choose()}>
-			<Command.Empty class="py-4 text-center text-sm text-muted-foreground">
-				{m.template_reference_empty()}
-			</Command.Empty>
-			{#each shown as item (item.id)}
-				<Command.Item
-					value={item.id}
-					onSelect={() => choose(item)}
-					class="flex-col items-start gap-0"
-				>
-					<span class="max-w-full truncate">{item.title}</span>
-					<span class="max-w-full truncate text-xs text-muted-foreground">{item.filename}</span>
-				</Command.Item>
-			{/each}
-		</Command.List>
+		{#if listed === null || (newest.problem && !found)}
+			<div class="p-2">
+				<PanelState problem={newest.problem} loading={listed === null} onretry={newest.load} />
+			</div>
+		{/if}
+		{#if listed}
+			<Command.List aria-label={label ?? m.template_reference_choose()}>
+				<Command.Empty class="py-4 text-center text-sm text-muted-foreground">
+					{m.template_reference_empty()}
+				</Command.Empty>
+				{#each shown as item (item.id)}
+					<Command.Item
+						value={item.id}
+						onSelect={() => choose(item)}
+						class="flex-col items-start gap-0"
+					>
+						<span class="max-w-full truncate">{item.title}</span>
+						<span class="max-w-full truncate text-xs text-muted-foreground">{item.filename}</span>
+					</Command.Item>
+				{/each}
+			</Command.List>
+		{/if}
 	</Command.Root>
 </PickerShell>

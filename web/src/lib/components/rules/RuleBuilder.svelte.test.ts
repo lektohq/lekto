@@ -1,13 +1,23 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { RuleForm } from '#lib/rules/form.svelte.ts';
-import { newAction, newCondition, newModel, type RuleModel } from '#lib/rules/model.ts';
+import {
+	LIMITS,
+	newAction,
+	newCondition,
+	newGroup,
+	newModel,
+	type RuleModel
+} from '#lib/rules/model.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import RuleBuilder from './RuleBuilder.svelte';
 import { fakeApi, recording, type Sent, ruleDates } from '#lib/testing/api.ts';
+import { typePartially } from '#lib/testing/date.ts';
 import { fieldOf, lookupOf, memberOf } from '#lib/testing/master-data.ts';
 import { previewRoutes } from '#lib/testing/templates.ts';
+import { choose } from '#lib/testing/select.ts';
 import type { ComponentProps } from 'svelte';
 
 const lookup = lookupOf({
@@ -50,6 +60,19 @@ function builder() {
 	build(model);
 	return model;
 }
+
+describe('what the check refuses in a rule', () => {
+	it('is said at its condition, and at the actions where one is missing', () => {
+		const model = $state(newModel());
+		model.conditions.items = [newCondition('contact')];
+		model.actions = [];
+		build(model, {
+			errors: { [model.conditions.items[0].key]: 'no contact', actions: 'no action' }
+		});
+		expect(screen.getByText('no contact')).toBeTruthy();
+		expect(screen.getByText('no action')).toBeTruthy();
+	});
+});
 
 describe('the rows of a rule by keyboard', () => {
 	it('names each button by its row', () => {
@@ -150,6 +173,35 @@ describe('a period in an action', () => {
 	});
 });
 
+describe('a date typed in part', () => {
+	const DAY = '0199a6c4-0000-7000-8000-0000000000f4';
+	const days = lookupOf({ fields: [fieldOf({ id: DAY, name: 'Zahlbar bis', data_type: 'date' })] });
+
+	it('does not save, in an action and in a condition', async () => {
+		for (const place of ['action', 'condition']) {
+			const model = $state(newModel());
+			model.name = 'Fällig';
+			model.actions = [newAction('remove_tags')];
+			if (place === 'action') {
+				model.actions = [newAction('set_field', { field_id: DAY, value: '2026-10-26' })];
+			} else {
+				model.conditions.items = [
+					{ ...newCondition('document_date'), op: 'gt', value: '2026-10-26' }
+				];
+			}
+			const view = build(model, { lookup: days });
+			const save = screen.getByRole('button', { name: m.rule_save() }) as HTMLButtonElement;
+			const day = document.querySelector<HTMLElement>('[data-stand="DateInput"]')!;
+			expect(save.disabled).toBe(false);
+			await typePartially(day);
+			expect(save.disabled, place).toBe(true);
+			await fireEvent.input(day, { target: { value: '2026-11-01' } });
+			expect(save.disabled).toBe(false);
+			view.unmount();
+		}
+	});
+});
+
 describe('the trigger date in the builder', () => {
 	const dated = lookupOf({
 		fields: [fieldOf({ id: 'due', name: 'Kündbar bis', key: 'kuendbar_bis', data_type: 'date' })]
@@ -197,7 +249,7 @@ describe('the trigger date in the builder', () => {
 		model.triggers = ['date'];
 		model.actions = [newAction('remove_tags')];
 		Object.assign(model.date, { base: 'field', fieldId: 'due', count: 0 });
-		const form = new RuleForm();
+		const form = new RuleForm(() => () => true);
 		form.check(model, dated.fields);
 		expect(form.errors.date).toBeTruthy();
 		build(model, {
@@ -350,5 +402,104 @@ describe('the documents a rule by date previews its templates with', () => {
 		const previewed = dated(null);
 		await waitFor(() => expect(previewed()).toContain('d1'));
 		expect(previewed()).not.toContain('d9');
+	});
+});
+
+describe('what the builder writes into the rule', () => {
+	const mode = (group: HTMLElement) =>
+		within(group).getAllByRole('combobox', { name: m.rule_mode() })[0];
+
+	it('writes how the conditions go together, and groups them the other way round', async () => {
+		const model = $state(newModel());
+		model.conditions.items = [newCondition('contact'), newCondition('text')];
+		build(model);
+		const root = screen.getByRole('group', { name: m.rule_conditions() });
+		const user = userEvent.setup();
+		await choose(user, mode(root), m.rule_mode_any());
+		expect(model.conditions.mode).toBe('any');
+		await choose(user, mode(root), m.rule_mode_all());
+		expect(model.conditions.mode).toBe('all');
+		await choose(user, mode(root), m.rule_mode_any());
+		await user.click(within(root).getByRole('checkbox', { name: m.rule_negate() }));
+		expect(model.conditions.negate).toBe(true);
+		await user.click(button(m.rule_add_group()));
+		expect(model.conditions.items[2]).toMatchObject({ kind: 'group', mode: 'all' });
+	});
+
+	it('removes the condition or the group that was chosen', async () => {
+		const model = $state(newModel());
+		const inner = newGroup('any', [newCondition('contact'), newCondition('text')]);
+		model.conditions.items = [newCondition('channel'), inner];
+		build(model);
+		const group = screen.getByRole('group', { name: m.rule_row_group({ number: 2 }) });
+		await userEvent.click(
+			within(group).getByRole('button', { name: m.rule_remove_of({ name: condition(2) }) })
+		);
+		expect(model.conditions.items[1]).toMatchObject({ items: [{ field: 'contact' }] });
+		await userEvent.click(button(m.rule_remove_of({ name: m.rule_row_group({ number: 2 }) })));
+		expect(model.conditions.items).toMatchObject([{ field: 'channel' }]);
+	});
+
+	it('adds a trigger to those chosen', async () => {
+		const model = $state(newModel());
+		model.triggers = ['ingest'];
+		build(model);
+		await userEvent.click(screen.getByRole('checkbox', { name: m.rule_trigger_change() }));
+		expect(model.triggers).toEqual(['ingest', 'change']);
+	});
+
+	it('tells the page where the rule shall belong', async () => {
+		const onplace = vi.fn();
+		const model = $state(newModel());
+		build(model, {
+			place: 'global',
+			places: [
+				{ value: 'global', label: 'Global' },
+				{ value: 's1', label: 'Haushalt' }
+			],
+			onplace
+		});
+		await choose(userEvent.setup(), screen.getByLabelText(m.rule_scope()), 'Haushalt');
+		expect(onplace).toHaveBeenCalledExactlyOnceWith('s1');
+	});
+
+	it('moves the step chosen up, not another', async () => {
+		const model = $state(newModel());
+		model.actions = [newAction('remove_tags'), newAction('add_tags'), newAction('set_title')];
+		build(model);
+		const name = m.rule_row_action({ number: 3, kind: m.rule_action_set_title() });
+		await userEvent.click(button(m.rule_move_up_of({ name })));
+		expect(model.actions.map((action) => action.type)).toEqual([
+			'remove_tags',
+			'set_title',
+			'add_tags'
+		]);
+	});
+
+	it('does not save while the date of a condition step is typed in part', async () => {
+		const model = $state(newModel());
+		model.name = 'Fällig';
+		const step = newAction('condition');
+		step.conditions.items = [
+			{ ...newCondition('step'), path: 'answer.due', op: 'gt', value: '2026-10-26' }
+		];
+		model.actions = [step];
+		build(model);
+		const save = button(m.rule_save()) as HTMLButtonElement;
+		expect(save.disabled).toBe(false);
+		await typePartially(document.querySelector<HTMLElement>('[data-stand="DateInput"]')!);
+		expect(save.disabled).toBe(true);
+	});
+});
+
+describe('the steps of a rule at their most', () => {
+	it.each([
+		['one less than all', LIMITS.actions - 1, false],
+		['all', LIMITS.actions, true]
+	])('offers another step with %s', (_, count, off) => {
+		const model = $state(newModel());
+		model.actions = Array.from({ length: count }, () => newAction('force_review'));
+		build(model);
+		expect(isOff(button(m.rule_add_action()))).toBe(off);
 	});
 });

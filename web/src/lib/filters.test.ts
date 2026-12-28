@@ -48,7 +48,7 @@ describe('the kinds of the filters, listed once', () => {
 			expect(writeFilters(new URLSearchParams(), filters).getAll(param)).toEqual(['x1', 'x2']);
 			expect(apiQuery(filters)).toMatchObject({ [api]: ['x1', 'x2'] });
 			expect(lensFilter(filters)).toMatchObject({ [lens]: ['x1', 'x2'] });
-			expect(filtersOf(lensFilter(filters), new Date())).toEqual(filters);
+			expect(filtersOf(lensFilter(filters), '2026-09-15')).toEqual(filters);
 			expect(filterChips(filters, NO_LOOKUP).map((chip) => [chip.kind, chip.name])).toEqual([
 				[row, 'x1'],
 				[row, 'x2']
@@ -58,7 +58,7 @@ describe('the kinds of the filters, listed once', () => {
 	);
 
 	it('lets go of a row with what goes with it, and of nothing else', () => {
-		const today = new Date(2026, 8, 15);
+		const today = '2026-09-15';
 		const filters: Filters = {
 			...NO_FILTERS,
 			...quickPick('last_year', today),
@@ -195,9 +195,8 @@ describe('filters in the URL', () => {
 			field_from: '2026-07-01',
 			field_to: '2026-09-30'
 		});
-		// Without the field the days mean nothing; a day that is none is dropped.
+		// Without the field the days mean nothing.
 		expect(parseFilters(new URLSearchParams('field_from=2026-07-01'))).toEqual(NO_FILTERS);
-		expect(parseFilters(new URLSearchParams('field=f1&field_to=x')).fieldTo).toBeNull();
 		const open = { ...NO_FILTERS, field: 'f1', fieldFrom: '2026-07-01' };
 		expect(writeFilters(new URLSearchParams(), open).has('field_to')).toBe(false);
 		expect(apiQuery(open).field_to).toBeUndefined();
@@ -231,7 +230,7 @@ describe('filters in the URL', () => {
 		});
 	});
 
-	it('leaves out what is not set, and a day that is none', () => {
+	it('leaves out what is not set', () => {
 		expect(writeFilters(new URLSearchParams(), NO_FILTERS).toString()).toBe('');
 		expect(apiQuery(NO_FILTERS)).toEqual({
 			contact_id: undefined,
@@ -247,7 +246,6 @@ describe('filters in the URL', () => {
 			fact: undefined,
 			all_users: undefined
 		});
-		expect(parseFilters(new URLSearchParams('date_from=gestern')).dateFrom).toBeNull();
 		expect(parseFilters(new URLSearchParams('contact_group=&contact=c1&field='))).toEqual({
 			...NO_FILTERS,
 			contacts: ['c1']
@@ -261,8 +259,34 @@ describe('filters in the URL', () => {
 		expect(isFiltered({ ...NO_FILTERS, dateTo: '2026-01-01' })).toBe(true);
 	});
 
+	it.each(['gestern', '2026-02-31', '2026-13-01', '0000-00-00'])(
+		'leaves out %s, a day the calendar has not',
+		(day) => {
+			const dated = parseFilters(new URLSearchParams(`date_from=${day}&date_to=2026-09-30`));
+			expect([dated.dateFrom, dated.dateTo]).toEqual([null, '2026-09-30']);
+			const field = parseFilters(
+				new URLSearchParams(`field=f1&field_from=2026-07-01&field_to=${day}`)
+			);
+			expect([field.fieldFrom, field.fieldTo]).toEqual(['2026-07-01', null]);
+		}
+	);
+
+	it('takes a period written the wrong way round the right way', () => {
+		const read = parseFilters(
+			new URLSearchParams(
+				'date_from=2026-09-30&date_to=2026-07-01&field=f1&field_from=2025-12-31&field_to=2025-01-01'
+			)
+		);
+		expect(read).toMatchObject({
+			dateFrom: '2026-07-01',
+			dateTo: '2026-09-30',
+			fieldFrom: '2025-01-01',
+			fieldTo: '2025-12-31'
+		});
+	});
+
 	it('reads a quick pick as its days of today, and writes it by its name', () => {
-		const today = new Date(2026, 10, 21);
+		const today = '2026-11-21';
 		const read = parseFilters(new URLSearchParams('period=last_year'), today);
 		expect(read).toMatchObject({
 			dateFrom: '2025-01-01',
@@ -270,9 +294,10 @@ describe('filters in the URL', () => {
 			period: 'last_year'
 		});
 		// It moves with the day: the same address a year later.
-		expect(
-			parseFilters(new URLSearchParams('period=last_year'), new Date(2027, 0, 1))
-		).toMatchObject({ dateFrom: '2026-01-01', dateTo: '2026-12-31' });
+		expect(parseFilters(new URLSearchParams('period=last_year'), '2027-01-01')).toMatchObject({
+			dateFrom: '2026-01-01',
+			dateTo: '2026-12-31'
+		});
 		expect(writeFilters(new URLSearchParams('date_from=2020-01-01'), read).toString()).toBe(
 			'period=last_year'
 		);
@@ -297,7 +322,7 @@ describe('filters in the URL', () => {
 });
 
 describe('each value of the filters, through the address, the API and a lens', () => {
-	const today = new Date(2026, 10, 21);
+	const today = '2026-11-21';
 	/** What a value set alone is, and the address it stands in. A value of `Filters` without its
 	 * row here does not compile. */
 	type Case = { set: Partial<Filters>; address: string; inLens?: false };
@@ -366,6 +391,7 @@ describe('each value of the filters, through the address, the API and a lens', (
 describe('the period of the document date', () => {
 	it('is a whole year, a whole month or a span', () => {
 		expect(yearPeriod(2026)).toEqual({ dateFrom: '2026-01-01', dateTo: '2026-12-31' });
+		expect(yearPeriod(26)).toEqual({ dateFrom: '0026-01-01', dateTo: '0026-12-31' });
 		expect(monthPeriod('2026-02')).toEqual({ dateFrom: '2026-02-01', dateTo: '2026-02-28' });
 		expect(monthPeriod('2024-02').dateTo).toBe('2024-02-29');
 		expect(periodOf(yearPeriod(2026))).toEqual({ kind: 'year', year: 2026 });
@@ -419,7 +445,7 @@ describe('a value chosen, left out or neither', () => {
 			expired: false,
 			hidden: 'any'
 		});
-		expect(filtersOf(lensFilter(filters), new Date())).toEqual(filters);
+		expect(filtersOf(lensFilter(filters), '2026-09-15')).toEqual(filters);
 		expect(cleared(filters, 'status')).toEqual(NO_FILTERS);
 		// The hidden ones are left out by default: no parameter, nothing sent, nothing narrowed.
 		expect(parseFilters(new URLSearchParams('hidden=bogus')).hidden).toBe('false');

@@ -109,35 +109,41 @@
 		const wanted = document.id;
 		const current = begin();
 		if (!manageable) return;
+		void loadExtras(wanted, current);
 		try {
-			const [log, ...kept] = await Promise.all([
-				unwrap(api.GET('/api/v1/documents/{id}/log', { params: { path: { id: wanted } } })),
-				...MODEL_NODES.map((node) =>
-					unwrap(
-						api.GET('/api/v1/documents/{id}/exchanges/{node}', {
-							params: { path: { id: wanted, node } }
-						})
-					)
-				)
-			]);
+			const log = await unwrap(
+				api.GET('/api/v1/documents/{id}/log', { params: { path: { id: wanted } } })
+			);
 			if (!current()) return;
 			entries = log;
-			exchanges = Object.fromEntries(MODEL_NODES.map((node, index) => [node, kept[index]]));
 			problem = null;
-			void loadExtras(wanted, current);
 		} catch (error) {
 			if (current()) problem = describeError(error);
 		}
 	}
 
-	/** The files, beside the log; a failure leaves them out, not the log. The reading comes with
-	 * the page, which loads it with the document anew at every event. */
+	/** The files and the prompts kept, beside the log: one that fails leaves out itself, not the
+	 * log, and stays as it was read before. The reading comes with the page, which loads it with
+	 * the document anew at every event. */
 	async function loadExtras(wanted: string, current: () => boolean) {
-		const found = await unwrap(
-			api.GET('/api/v1/documents/{id}/files', { params: { path: { id: wanted } } })
-		).catch(() => null);
+		const [found, ...kept] = await Promise.all([
+			unwrap(api.GET('/api/v1/documents/{id}/files', { params: { path: { id: wanted } } })).catch(
+				() => null
+			),
+			...MODEL_NODES.map((node) =>
+				unwrap(
+					api.GET('/api/v1/documents/{id}/exchanges/{node}', {
+						params: { path: { id: wanted, node } }
+					})
+				).catch(() => null)
+			)
+		]);
 		if (!current()) return;
-		files = found && typeof found === 'object' && 'original' in found ? found : null;
+		if (found && typeof found === 'object' && 'original' in found) files = found;
+		for (const [index, node] of MODEL_NODES.entries()) {
+			const read = kept[index];
+			if (read) exchanges[node] = read;
+		}
 	}
 
 	// Loaded once per document and after completed nodes; a new state of the document (every
@@ -151,6 +157,7 @@
 			if (loadedFor !== id) {
 				entries = null;
 				files = null;
+				exchanges = {};
 				problem = null;
 				loadedFor = id;
 			}
@@ -323,7 +330,7 @@
 	const phaseDurationOf = (phase: string) =>
 		phaseDuration(groups.find((group) => group.phase === phase)?.steps ?? []);
 
-	const time = formatTime;
+	const time = (moment: string) => formatTime(moment, true);
 
 	/** The band's reading line for a step: when it ran (in its own run, for a step kept from an
 	 * earlier one) and what it did. */
@@ -385,11 +392,7 @@
 		if (!asked) return;
 		prompt = {
 			title: m.prompt_title({ node: NODE_LABELS[asked.node]() }),
-			meta: [
-				entry.model_version,
-				formatTime(entry.started_at),
-				m.log_run({ run: asked.exchange.run })
-			]
+			meta: [entry.model_version, time(entry.started_at), m.log_run({ run: asked.exchange.run })]
 				.filter(Boolean)
 				.join(' · '),
 			calls: asked.exchange.calls

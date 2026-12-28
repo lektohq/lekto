@@ -17,8 +17,8 @@
 	// plain text whatever the type (`contains`, `matches`); `template`: an action's value, which
 	// may be a template (a text field's always; another type's with `templated`, switched with
 	// `ontemplated`), `fields` the definitions a template may name, `date` the rule's trigger
-	// `date` it sees (`trigger.*`). `onunreadable` says while a period's text cannot be read (the
-	// value then is not what the field shows; see `PeriodInput`).
+	// `date` it sees (`trigger.*`). `onunreadable` says while a period's text cannot be read or a
+	// date is typed in part (the value then is not what the field shows; see `PeriodInput`).
 	let {
 		field,
 		value,
@@ -184,7 +184,14 @@
 			onchange={(next) => onchange(next)}
 		/>
 	{:else if dateField}
-		<DateInput {id} {label} {invalid} value={text} onchange={(next) => onchange(next)} />
+		<DateInput
+			{id}
+			{label}
+			{invalid}
+			value={text}
+			onchange={(next) => onchange(next)}
+			{onunreadable}
+		/>
 	{:else}
 		<Input
 			{id}

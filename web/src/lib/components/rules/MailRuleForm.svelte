@@ -1,5 +1,6 @@
 <script lang="ts">
 	import AddActionMenu from '#lib/components/rules/AddActionMenu.svelte';
+	import RuleChannelSelect from '#lib/components/rules/RuleChannelSelect.svelte';
 	import RuleFormFoot from '#lib/components/rules/RuleFormFoot.svelte';
 	import MailValueInput from '#lib/components/rules/MailValueInput.svelte';
 	import RuleFormHead from '#lib/components/rules/RuleFormHead.svelte';
@@ -9,7 +10,6 @@
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import SearchSelect from '#lib/components/SearchSelect.svelte';
 	import Select from '#lib/components/Select.svelte';
-	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import {
 		addableSteps,
@@ -33,7 +33,7 @@
 	import { MAIL_FIELD_LABELS, MAIL_FIELD_OPERATORS, MAIL_TEXT_MAX } from '#lib/mail-traits.ts';
 	import { mailOperatorLabel } from '#lib/rules/describe.ts';
 	import { folderLabel, LIMITS as MAILBOX_LIMITS, type Mailbox } from '#lib/mailboxes.ts';
-	import type { DocumentType, Space, UserName } from '#lib/masterdata.svelte.ts';
+	import type { DocumentType, IntakeSpace, UserName } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { move } from '#lib/rules/tree.ts';
 
@@ -45,28 +45,28 @@
 	// the trash last). `errors` are by key as `validate` gives them (name, priority, mailbox,
 	// user, a condition's, a group's or a step's key); `error` is the line above the buttons.
 	let {
-		form,
+		form = $bindable(),
 		mailboxes,
 		users,
 		spaces,
 		types,
+		stored,
 		errors = {},
 		busy = false,
 		error = null,
 		cancelHref,
-		oncancel,
 		onsubmit
 	}: {
 		form: MailRuleForm;
 		mailboxes: Mailbox[];
 		users: UserName[];
-		spaces: Space[];
+		spaces: IntakeSpace[];
 		types: DocumentType[];
+		stored: boolean;
 		errors?: Record<string, string>;
 		busy?: boolean;
 		error?: string | null;
 		cancelHref: string;
-		oncancel?: () => void;
 		onsubmit: () => void;
 	} = $props();
 
@@ -105,19 +105,15 @@
 		priorityInfo={m.mail_rule_priority_info()}
 	/>
 
-	<Field.Field>
-		<Field.Label for="mail-rule-mailbox">{m.mail_rule_mailbox()}</Field.Label>
-		<Select
-			id="mail-rule-mailbox"
-			bind:value={form.mailboxId}
-			options={mailboxes.map((entry) => ({ value: entry.id, label: entry.name }))}
-			aria-invalid={errors.mailbox ? true : undefined}
-			aria-describedby={errors.mailbox ? 'mail-rule-mailbox-error' : undefined}
-		/>
-		{#if errors.mailbox}<Field.Error id="mail-rule-mailbox-error">
-				{errors.mailbox}
-			</Field.Error>{/if}
-	</Field.Field>
+	<RuleChannelSelect
+		id="mail-rule-mailbox"
+		label={m.mail_rule_mailbox()}
+		hint={m.mail_rule_mailbox_hint()}
+		bind:value={form.mailboxId}
+		channels={mailboxes}
+		{stored}
+		error={errors.mailbox}
+	/>
 
 	<section class="flex flex-col gap-3" aria-labelledby="mail-rule-conditions">
 		<SectionTitle id="mail-rule-conditions">{m.rule_conditions()}</SectionTitle>
@@ -176,7 +172,7 @@
 			</RuleRow>
 		{/snippet}
 		<ConditionGroup
-			group={form.conditions}
+			bind:group={form.conditions}
 			root
 			{errors}
 			row={conditionRow}
@@ -296,5 +292,5 @@
 		{/if}
 	</section>
 
-	<RuleFormFoot {error} held={busy} {cancelHref} {oncancel} />
+	<RuleFormFoot {error} held={busy} {cancelHref} />
 </form>

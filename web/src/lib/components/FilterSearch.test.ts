@@ -1,11 +1,25 @@
 import { screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { toast } from 'svelte-sonner';
+import { describe, expect, it, vi } from 'vitest';
 import { NO_FILTERS, yearPeriod } from '#lib/filters.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { fakeApi, held, problem } from '#lib/testing/api.ts';
 import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
+import { asTold, sealedAs } from '#lib/testing/refs.ts';
+import { settled } from '#lib/testing/time.ts';
 import { coarsePointer } from '#lib/touch.svelte.ts';
-import { dialog, panel, sealing, withCounter } from '#lib/testing/filter-bar.ts';
+import {
+	BETRAG,
+	dialog,
+	FAELLIG,
+	followed,
+	panel,
+	sealing,
+	withCounter,
+	withFields,
+	ZAEHLER
+} from '#lib/testing/filter-bar.ts';
 
 describe('FilterSearch', () => {
 	const field = () => screen.getByRole('combobox', { name: m.filter_search() });
@@ -38,8 +52,9 @@ describe('FilterSearch', () => {
 		expect(options[0].getAttribute('aria-selected')).toBe('true');
 		await user.keyboard('{ArrowDown}');
 		expect(field().getAttribute('aria-activedescendant')).toBe(options[1].id);
+		expect(options[1].textContent).toContain('Nord');
 		await user.keyboard('{Enter}');
-		expect(onchange).toHaveBeenCalledTimes(1);
+		expect(onchange.mock.calls).toEqual([[{ ...NO_FILTERS, contacts: ['nord'] }]]);
 		expect((field() as HTMLInputElement).value).toBe('');
 	});
 
@@ -68,6 +83,29 @@ describe('FilterSearch', () => {
 		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
 	});
 
+	it('lets a chosen year go', async () => {
+		const user = userEvent.setup();
+		const { onchange } = panel({ ...NO_FILTERS, ...yearPeriod(2025), period: null });
+		await user.type(field(), '2025{Enter}');
+		expect(onchange.mock.calls).toEqual([[{ ...NO_FILTERS, period: null }]]);
+	});
+
+	it('says why a field was not taken, and keeps the words', async () => {
+		const user = userEvent.setup();
+		const told = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'POST /api/v1/documents/conditions': () => problem(500, { detail: 'boom' })
+			})
+		);
+		const { onchange } = panel(NO_FILTERS, true, { lookup: withFields });
+		await user.type(field(), 'betrag{Enter}');
+		await waitFor(() => expect(told).toHaveBeenCalledExactlyOnceWith('boom'));
+		expect(onchange).not.toHaveBeenCalled();
+		expect((field() as HTMLInputElement).value).toBe('betrag');
+	});
+
 	it('takes a field as a condition, and lets the field of an older address go', async () => {
 		const user = userEvent.setup();
 		const sealed = sealing();
@@ -87,6 +125,110 @@ describe('FilterSearch', () => {
 		// The field of the older address taken again lets it go, with its period.
 		await user.type(field(), 'bezugs{Enter}');
 		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
+	});
+
+	describe('while the conditions with a field taken are being sealed', () => {
+		/** A contact chosen and "Betrag" taken, the answer still held. */
+		async function taking() {
+			const user = userEvent.setup();
+			const seal = held();
+			const sealed = sealing(seal.route);
+			const { onchange, rerender, unmount } = panel({ ...NO_FILTERS, contacts: ['nord'] }, true, {
+				lookup: withFields
+			});
+			followed(onchange, rerender);
+			await user.type(field(), 'betrag{Enter}');
+			await waitFor(() => expect(seal.asked).toBe(1));
+			return { user, seal, sealed, onchange, unmount };
+		}
+
+		it('takes it though the sheet of the bar closes', async () => {
+			const { seal, onchange, unmount } = await taking();
+			onchange.mockReset();
+			unmount();
+			seal.answer();
+			await settled();
+			expect(onchange.mock.calls).toEqual([
+				[{ ...NO_FILTERS, contacts: ['nord'], conditions: 'r1' }]
+			]);
+		});
+
+		it('keeps what else changed, and the words typed since', async () => {
+			const { user, seal, onchange } = await taking();
+			await user.keyboard('{Escape}nord{Enter}'); // lets the contact go
+			await user.type(field(), 'west');
+			seal.answer();
+			await waitFor(() =>
+				expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r1' })
+			);
+			expect((field() as HTMLInputElement).value).toBe('west');
+		});
+
+		it('takes a second field after it, beside the first', async () => {
+			const { user, seal, sealed, onchange } = await taking();
+			await user.keyboard('{Escape}fällig{Enter}');
+			seal.answer();
+			await waitFor(() => expect(seal.asked).toBe(2));
+			seal.answer(undefined, 1);
+			await waitFor(() =>
+				expect(onchange).toHaveBeenLastCalledWith({
+					...NO_FILTERS,
+					contacts: ['nord'],
+					conditions: 'r2'
+				})
+			);
+			// The page sends the first back as the API answered with it.
+			expect(sealed).toEqual([
+				{ all: [BETRAG], not: false },
+				{ all: [asTold(BETRAG), FAELLIG], not: false }
+			]);
+		});
+	});
+
+	it('takes fields beside conditions the API tells only later', async () => {
+		const user = userEvent.setup();
+		const told = held();
+		const sealed = sealing(undefined, { late: told.route });
+		const { onchange, rerender } = panel({ ...NO_FILTERS, conditions: 'late' }, true, {
+			lookup: withFields
+		});
+		followed(onchange, rerender);
+		await user.type(field(), 'fällig{Enter}');
+		await user.keyboard('{Escape}zähler{Enter}');
+		expect(sealed).toEqual([]);
+		told.answer({ ref: 'late', conditions: sealedAs({ all: [BETRAG] }) });
+		await waitFor(() =>
+			expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r2' })
+		);
+		expect(sealed).toEqual([
+			{ all: [asTold(BETRAG), FAELLIG], not: false },
+			{ all: [asTold(BETRAG), asTold(FAELLIG), ZAEHLER], not: false }
+		]);
+	});
+
+	it('leaves the filters reset before the API told the conditions as they are', async () => {
+		const user = userEvent.setup();
+		const told = held();
+		const sealed = sealing(undefined, { reset: told.route });
+		const { onchange, rerender } = panel({ ...NO_FILTERS, conditions: 'reset' }, true, {
+			lookup: withFields
+		});
+		followed(onchange, rerender);
+		await user.type(field(), 'fällig{Enter}');
+		await user.click(screen.getByRole('button', { name: m.filters_reset() }));
+		told.answer({ ref: 'reset', conditions: sealedAs({ all: [BETRAG] }) });
+		await settled();
+		expect(onchange.mock.calls).toEqual([[NO_FILTERS]]);
+		expect(sealed).toEqual([]);
+	});
+
+	it('takes a field in place of conditions that cannot be read', async () => {
+		const user = userEvent.setup();
+		const sealed = sealing(undefined, { foreign: () => problem(422) });
+		panel({ ...NO_FILTERS, conditions: 'foreign' }, true, { lookup: withFields });
+		await screen.findByText(m.filter_conditions_unknown());
+		await user.type(field(), 'fällig{Enter}');
+		await waitFor(() => expect(sealed).toEqual([{ all: [FAELLIG], not: false }]));
 	});
 
 	it('finds every word in any order, and marks each as it is written', async () => {

@@ -9,8 +9,8 @@
 	import DateInput from '#lib/components/DateInput.svelte';
 
 	// The input for one field, by its data type; the caller labels it (`id`). An empty field
-	// removes the value. `onunreadable` says while a period's text cannot be read (the value
-	// then is not what the field shows; see `PeriodInput`).
+	// removes the value. `onunreadable` says while a period's text cannot be read or a date is
+	// typed in part (the value then is not what the field shows; see `PeriodInput`, `DateInput`).
 	let {
 		field,
 		value = $bindable(),
@@ -96,6 +96,7 @@
 		{disabled}
 		invalid={!!error}
 		describedby={errorId}
+		{onunreadable}
 	/>
 {:else if typeof value === 'string'}
 	<Input

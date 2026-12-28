@@ -1,10 +1,10 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { afterEach, describe, expect, it } from 'vitest';
-import { ApiError, type Problem } from '#lib/api/problem.ts';
+import { ApiError, ForeignAnswer, type Problem } from '#lib/api/problem.ts';
 import { problemOf, refusal } from '#lib/testing/api.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
-import { describeError, describeLoad, fieldErrors } from './errors.ts';
+import { describeError, describeLoad, fieldErrors, formErrors } from './errors.ts';
 
 const before = getLocale();
 afterEach(() => setLocale(before, { reload: false }));
@@ -46,8 +46,9 @@ describe('describeError', () => {
 
 	it('tells how long to wait', () => {
 		expect(describeError(new ApiError(429, problemOf(429), 12))).toBe(
-			m.error_too_many({ seconds: 12 })
+			m.error_too_many({ count: 12 })
 		);
+		expect(describeError(new ApiError(429, problemOf(429), 1))).toBe(m.error_too_many_one());
 		expect(describeError(new ApiError(429, null, null))).toBe(m.error_too_many_later());
 	});
 
@@ -109,12 +110,18 @@ describe('describeError', () => {
 		}
 		// A fault in the code is no unreachable server.
 		expect(describeError(new TypeError("Cannot read properties of undefined (reading 'id')"))).toBe(
-			m.error_unexpected({ status: 0 })
+			m.error_fault()
 		);
 	});
 
 	it('falls back to the status', () => {
 		expect(describeError(new ApiError(418, null, null))).toBe(m.error_unexpected({ status: 418 }));
+	});
+
+	it('says of a page in place of an answer that it is not Lekto’s, and of a proxy’s limit what is too large', () => {
+		expect(describeError(new ForeignAnswer())).toBe(m.answer_not_lekto());
+		expect(describeError(new ApiError(413, null, null))).toBe(m.error_too_large());
+		expect(describeError(refusal(413, { detail: 'At most 1 MB.' }))).toBe('At most 1 MB.');
 	});
 
 	it('names an unreachable server when a proxy answers for it', () => {
@@ -172,9 +179,39 @@ describe('fieldErrors', () => {
 		});
 	});
 
+	it('names a field confirmed with its document as a changed one', () => {
+		const error = refusal(422, {
+			detail: 'changes.title: too short; changes.fields.abc-1: bad value'
+		});
+		expect(fieldErrors(error)).toEqual({ title: 'too short', 'field:abc-1': 'bad value' });
+	});
+
 	it('is empty for other errors', () => {
 		expect(fieldErrors(refusal(409, { detail: 'title: x' }))).toEqual({});
 		expect(fieldErrors(new Error('x'))).toEqual({});
 		expect(fieldErrors(refusal(422, { detail: 'Name is taken.' }))).toEqual({});
+	});
+});
+
+describe('formErrors', () => {
+	const shows = (field: string) => field === 'title';
+
+	it('says at the field what it shows, and in a line what no field does', () => {
+		const error = refusal(422, { detail: 'title: too short; tag_ids: too many; note: no text' });
+		expect(formErrors(error, shows, (field) => (field === 'tag_ids' ? 'Tags' : field))).toEqual({
+			fields: { title: 'too short' },
+			line: 'Tags: too many note: no text'
+		});
+		expect(formErrors(refusal(422, { detail: 'title: too short' }), shows)).toEqual({
+			fields: { title: 'too short' },
+			line: null
+		});
+	});
+
+	it('says in the line what names no field', () => {
+		expect(formErrors(refusal(409, { detail: 'Name taken.' }), shows)).toEqual({
+			fields: {},
+			line: 'Name taken.'
+		});
 	});
 });

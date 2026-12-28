@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-lists.md`.
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -16,7 +17,7 @@
 	// the first and the last (`pageSlots`). Nothing of it shows while there is only one page but
 	// the count. A `table` offers its page sizes in a small menu beside the count, while there
 	// are more items than the smallest size; the choice is remembered for that table wherever
-	// it shows (`page-size.ts`).
+	// it shows (`page-size.ts`). The button pressed keeps the focus, to turn on.
 	let {
 		page,
 		total,
@@ -33,7 +34,8 @@
 		size: number;
 		/** The table whose page sizes to offer; none offers no choice. */
 		table?: PagedTable;
-		onchange: (page: number) => void;
+		/** Shows the page chosen; a promise ends once it shows. */
+		onchange: (page: number) => void | Promise<void>;
 		/** Called with the size the person chose, after it is remembered. */
 		onsize?: (size: number) => void;
 	} = $props();
@@ -50,9 +52,22 @@
 		rememberPageSize(table, next);
 		onsize?.(next);
 	}
+
+	let bar = $state<HTMLElement | null>(null);
+
+	async function turn({ currentTarget }: MouseEvent, to: number) {
+		await onchange(to);
+		// A page in the link comes by a navigation, which shows it from its top and lets go of the
+		// focus. At either end the button is disabled: the number of the page has it then.
+		if (document.activeElement !== document.body) return;
+		const pressed = currentTarget as HTMLButtonElement;
+		const button = pressed.isConnected && !pressed.disabled ? pressed : null;
+		(button ?? bar?.querySelector<HTMLElement>('[aria-current]'))?.focus({ preventScroll: true });
+	}
 </script>
 
 <nav
+	bind:this={bar}
 	aria-label={m.pagination_label()}
 	class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-meta text-muted-foreground"
 >
@@ -95,11 +110,11 @@
 				size="sm"
 				label={m.pagination_previous()}
 				disabled={page <= 1}
-				onclick={() => onchange(page - 1)}
+				onclick={(event: MouseEvent) => void turn(event, page - 1)}
 			>
 				<ChevronLeft aria-hidden="true" />
 			</IconButton>
-			{#each slots as slot, index (`${slot}-${index}`)}
+			{#each slots as slot, index (typeof slot === 'number' ? slot : `gap-${index}`)}
 				{#if typeof slot === 'number'}
 					<IconButton
 						variant={slot === page ? 'default' : 'outline'}
@@ -107,7 +122,7 @@
 						class="tabular-nums"
 						label={m.pagination_page({ page: formatNumber(slot) })}
 						aria-current={slot === page ? 'page' : undefined}
-						onclick={() => slot !== page && onchange(slot)}
+						onclick={(event: MouseEvent) => slot !== page && void turn(event, slot)}
 					>
 						{formatNumber(slot)}
 					</IconButton>
@@ -120,7 +135,7 @@
 				size="sm"
 				label={m.pagination_next()}
 				disabled={page >= last}
-				onclick={() => onchange(page + 1)}
+				onclick={(event: MouseEvent) => void turn(event, page + 1)}
 			>
 				<ChevronRight aria-hidden="true" />
 			</IconButton>

@@ -67,9 +67,9 @@ webhook's own headers and the signature. The body is what the webhook's **Body**
    "url": {{ link | json }}}
   ```
 
-  The template is checked when it is saved and when the webhook is switched on. A request whose
+  The template is checked when it is saved and when the webhook is activated. A request whose
   template gives no JSON, or writes a missing value without a default, is not sent; the log says
-  why. An update that drops a kind of fact switches off each webhook whose template writes it,
+  why. An update that drops a kind of fact pauses each webhook whose template writes it,
   and says why; it goes on again with a template that no longer writes it.
 
 `id` is the event's id, the same in
@@ -136,9 +136,10 @@ A webhook without **Sign requests**, or whose secret was removed, sends `webhook
 ## Secrets
 
 Lekto makes the secret and shows it once: when the webhook is created and when its secret is
-renewed. After renewing, the old secret signs beside the new one for `LEKTO_WEBHOOK_SECRET_GRACE`
-(24 hours), so the receiver can switch without a gap; renewing again ends that at once. Removing
-the secret ends signing at once.
+renewed; closed before you copied it, Lekto asks first. After renewing, the old secret signs beside
+the new one for `LEKTO_WEBHOOK_SECRET_GRACE` (24 hours), so the receiver can switch without a gap;
+the webhook's page says until when. Renewing again ends that at once. Removing the secret ends
+signing at once.
 
 Secrets and header values are encrypted with `LEKTO_SECRET_KEY`. If the key changes, they cannot
 be read any more and deliveries give up: renew the secret and enter the header values anew.
@@ -174,8 +175,8 @@ A rule's action **Send webhook** sends a request through a webhook of whoever sa
 Its type is `rule.send`, its body names the rule (`rule`: `id`, `name`) and follows the webhook's
 **Body**. On arrival it goes once the document is filed: a green one at once, a yellow one after
 a person confirmed it, a red one never, and none twice. After a change, a move or applying a rule
-to documents already there, it goes once that is stored. Deleting a webhook switches the rules
-that send through it off.
+to documents already there, it goes once that is stored. Deleting a webhook pauses the rules that
+use it.
 
 A rule can also ask a webhook and wait for the answer: [Tasks and model calls](tasks.md).
 

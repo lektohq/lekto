@@ -4,8 +4,9 @@
  * space they file for, where the API's errors lie, the bodies of a save and a dry run, a rule in
  * one line. Each channel adds its conditions and its actions.
  */
+import { tooLong } from '#lib/characters.ts';
 import { formatNumber } from '#lib/i18n.ts';
-import type { Space } from '#lib/masterdata.svelte.ts';
+import type { IntakeSpace } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { keyInTree, partsOf, type Places } from '#lib/rules/errors.ts';
 import { LIMITS } from '#lib/rules/model.ts';
@@ -51,8 +52,8 @@ export interface Names {
 }
 
 /** Whether the person edits the space. */
-export const editsSpace = (userId: string, space: Space): boolean =>
-	space.members.some((item) => item.user_id === userId && item.role === 'edit');
+export const editsSpace = (userId: string, space: Pick<IntakeSpace, 'editors'>): boolean =>
+	space.editors.includes(userId);
 
 /** The tree of a stored rule's conditions; empty for one without (every item). */
 export function conditionTree<A extends { field: unknown }, C extends TreeCondition>(
@@ -81,12 +82,12 @@ export function canAddGroup<C extends TreeCondition>(
 export function headProblems<C extends TreeCondition>(
 	form: IntakeRuleForm<C>,
 	head: IntakeHead,
-	spaces?: readonly Space[]
+	spaces?: readonly IntakeSpace[]
 ): Record<string, string> {
 	const problems: Record<string, string> = {};
 	const name = form.name.trim();
 	if (name === '') problems.name = m.rule_error_name();
-	else if (name.length > LIMITS.name) {
+	else if (tooLong(name, LIMITS.name)) {
 		problems.name = m.rule_error_text_long({ max: formatNumber(LIMITS.name) });
 	}
 	const priority = Number(form.priority);

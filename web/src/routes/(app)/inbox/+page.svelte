@@ -1,8 +1,9 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes-documents.md`.
 	import CheckCheck from '@lucide/svelte/icons/check-check';
 	import Upload from '@lucide/svelte/icons/upload';
 	import { onMount } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { toast } from 'svelte-sonner';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -22,18 +23,31 @@
 	import { GROUP_TITLES, documentsOnce, groupTone, sections } from '#lib/inbox-groups.ts';
 	import TabBar from '#lib/components/TabBar.svelte';
 	import ShortcutTip from '#lib/components/ShortcutTip.svelte';
+	import SharedWaiting from '#lib/components/SharedWaiting.svelte';
 	import UploadDialog from '#lib/components/UploadDialog.svelte';
 	import UploadSummary from '#lib/components/UploadSummary.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { MAX_CHOSEN } from '#lib/bulk.ts';
-	import { BulkRun, type BulkAction, type BulkSelection } from '#lib/bulk.svelte.ts';
+	import {
+		BulkRun,
+		type BulkAction,
+		type BulkOperation,
+		type BulkSelection
+	} from '#lib/bulk.svelte.ts';
 	import { Chosen } from '#lib/chosen.svelte.ts';
 	import { coalesced, LIST_PAUSE_MS } from '#lib/coalesce.ts';
+	import { entryState, ownState } from '#lib/entry-state.ts';
 	import { describeError, reportError } from '#lib/errors.ts';
 	import { events } from '#lib/events.svelte.ts';
 	import { listRefresh } from '#lib/list-events.ts';
-	import { inbox, type InboxSummary } from '#lib/inbox.svelte.ts';
-	import { inboxTabHref, inboxTabOf, type InboxItem, type InboxTab } from '#lib/inbox-view.ts';
+	import { inbox } from '#lib/inbox.svelte.ts';
+	import {
+		inboxTabHref,
+		inboxTabOf,
+		TAB_BAR,
+		type InboxItem,
+		type InboxTab
+	} from '#lib/inbox-view.ts';
 	import { readDrop } from '#lib/intake.ts';
 	import { shortcutWay } from '#lib/key-shortcut.ts';
 	import { listKeys } from '#lib/list-keys.ts';
@@ -52,6 +66,7 @@
 	import { onChange } from '#lib/watch.svelte.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import Loading from '#lib/components/Loading.svelte';
+	import LoadMore from '#lib/components/LoadMore.svelte';
 
 	// The inbox, the way in: documents come here by the upload button (with the dialog) or by
 	// dropping files and folders on the page (at once into the personal space; not on a phone),
@@ -63,8 +78,8 @@
 	const tab = $derived(inboxTabOf(page.url.searchParams));
 	// The names the rows show; without them the rows stand as they are.
 	const lookup = new PageLookup();
-	// The document whose row runs an action.
-	let busy = $state<string | null>(null);
+	// The documents whose rows run an action.
+	const busy = new SvelteSet<string>();
 	let askAll = $state(false);
 	let dragging = $state(false);
 	// Dropping on the page: not on a phone, and not while the dialog takes drops itself.
@@ -116,11 +131,10 @@
 		void list.reload();
 	});
 
-	// After a reconnect the pages shown so far stay, and with them what is chosen.
-	onChange(
-		() => events.generation,
-		() => void refreshed()
-	);
+	// An event reads the list again where it stands, at most once in a while; so does a reconnect
+	// of the event stream. The pages shown so far stay, and with them what is chosen.
+	const refresh = coalesced(() => void refreshed(), LIST_PAUSE_MS);
+	onChange(() => events.generation, refresh);
 
 	// Again when an admin switches the reach.
 	onChange(
@@ -146,21 +160,20 @@
 	});
 
 	onMount(() => {
-		place.want(page.state.place);
+		place.want(entryState().place);
 		place.cameFrom(returnTo.takeDocument());
 		// U from another page leads here with its wish in the history entry (`GlobalShortcuts`):
 		// the dialog "Hochladen" opens, and the wish leaves the entry, so that Back and Forward to
 		// it show the inbox without the dialog.
-		if (page.state.upload) {
+		if (entryState().upload) {
 			uploadDialog.open = true;
-			const state = { ...page.state };
+			const state = ownState(entryState());
 			delete state.upload;
 			void goto(page.url.href, { shallow: true, replace: true, state, persistState: true });
 		}
 		void lookup.load();
-		// An event fetches the list again, at most once in a while; a step of a document being
-		// processed only if the inbox shows that document (`lib/list-events.ts`).
-		const refresh = coalesced(() => void refreshed(), LIST_PAUSE_MS);
+		// A step of a document being processed reads the list only if the inbox shows that
+		// document (`lib/list-events.ts`).
 		const stop = events.subscribe((event) => {
 			const wanted = listRefresh(event, (id) => list.items.some((item) => item.document.id === id));
 			if (wanted !== 'none') refresh();
@@ -184,11 +197,16 @@
 	const selecting = $derived(selectionMode && deciding !== null);
 	const chosen = new Chosen();
 	let all = $state(false);
-	const run = new BulkRun((taken) => {
-		if (taken) chosen.drop(taken);
-		else all = false;
-		void Promise.all([refreshed(), inbox.refresh()]);
+	const run = new BulkRun({
+		onended: (taken) => {
+			if (taken) chosen.drop(taken);
+			else all = false;
+		},
+		onchanged: () => void changed(),
+		ondetails: (operation) => (skipped = operation)
 	});
+	// The action whose skipped documents are shown ("Details").
+	let skipped = $state<BulkOperation | null>(null);
 	const loaded = $derived(documentsOnce(list.items));
 	const total = $derived(deciding === null ? null : (inbox.summary?.[deciding] ?? null));
 	// "Alle … auswählen" is worth offering: more stand there than are loaded, or more are loaded
@@ -242,18 +260,22 @@
 		if (await list.refresh()) chosen.follow(before, loaded, list.hasMore);
 	}
 
-	// After seen or new again the list starts over.
+	// After seen or new again the list is read again where it stands: the document leaves it, the
+	// others stay, with the focus on the next one.
 	async function changed() {
-		await Promise.all([list.reload(), inbox.refresh()]);
+		await Promise.all([refreshed(), inbox.refresh()]);
 	}
 
 	async function more() {
+		const before = loaded;
 		await list.more();
 		if (list.error instanceof ApiError && list.error.status === 422) await list.reload();
+		// The next page may bring those shown anew (`PagedList.more`).
+		chosen.follow(before, loaded, list.hasMore);
 	}
 
 	async function mark(id: string, seen: boolean) {
-		busy = id;
+		busy.add(id);
 		try {
 			const params = { params: { path: { id } } };
 			await unwrap(
@@ -266,7 +288,7 @@
 		} catch (error) {
 			reportError(error);
 		} finally {
-			busy = null;
+			busy.delete(id);
 		}
 	}
 
@@ -278,15 +300,6 @@
 		void changed();
 	}
 
-	const TABS: { tab: InboxTab | null; label: () => string; count: (s: InboxSummary) => number }[] =
-		[
-			{ tab: null, label: m.inbox_all, count: (summary) => summary.open },
-			{ tab: 'new', label: m.inbox_new, count: (summary) => summary.new },
-			{ tab: 'review', label: m.inbox_review, count: (summary) => summary.review },
-			{ tab: 'intervene', label: m.inbox_intervene, count: (summary) => summary.intervene },
-			{ tab: 'processing', label: m.inbox_processing, count: (summary) => summary.processing },
-			{ tab: 'done', label: m.inbox_done, count: (summary) => summary.done }
-		];
 	// J, K, Shift+Enter, X and M through the list (`lib/list-keys.ts`): X turns on the selection
 	// mode where there is one, M for a new one, as its button; 1 to 6 to the tabs.
 	let listElement = $state<HTMLElement | null>(null);
@@ -300,7 +313,7 @@
 		},
 		seen: (id) => {
 			const item = list.items.find((entry) => entry.document.id === id);
-			if (item?.tab === 'new' && busy === null) void mark(id, true);
+			if (item?.tab === 'new' && !busy.has(id)) void mark(id, true);
 		}
 	});
 
@@ -308,7 +321,7 @@
 		const at = shortcutWay(event, SHORTCUTS.inboxTabs);
 		if (at >= 0) {
 			event.preventDefault();
-			void goto(inboxTabHref(TABS[at].tab));
+			void goto(inboxTabHref(TAB_BAR[at].tab));
 			return;
 		}
 		void listKey(event);
@@ -365,11 +378,12 @@
 	</PageHeader>
 
 	<UploadSummary />
+	<SharedWaiting />
 
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<TabBar
 			label={m.inbox_tabs_label()}
-			tabs={TABS.map((entry, index) => ({
+			tabs={TAB_BAR.map((entry, index) => ({
 				key: entry.tab ?? '',
 				href: inboxTabHref(entry.tab),
 				label: entry.label(),
@@ -396,8 +410,10 @@
 
 	{#if selecting && !phone.current}{@render bulkBar()}{/if}
 
-	{#if list.error}
+	{#if list.error && !list.loaded}
 		<LoadProblem problem={describeError(list.error)} onretry={() => list.reload()} />
+	{:else if !list.loaded}
+		<Loading />
 	{:else if list.empty}
 		<!-- The owl only when nothing at all waits (web/DESIGN.md, "Logo and owl"). -->
 		<EmptyNote mascot={!tab}>{EMPTY[tab ?? 'all']()}</EmptyNote>
@@ -427,7 +443,7 @@
 									{item}
 									lookup={lookup.value}
 									grouped={group !== null}
-									busy={busy === item.document.id}
+									busy={busy.has(item.document.id)}
 									chosen={selecting && isChosen(item.document.id)}
 									onchoose={selecting ? (on) => choose(item.document.id, on) : undefined}
 									onseen={(id) => mark(id, true)}
@@ -444,22 +460,13 @@
 				</section>
 			{/each}
 		</div>
-		{#if list.loading && !list.loaded}
-			<Loading />
-		{/if}
-		{#if list.hasMore}
-			<div class="flex justify-center">
-				<Button variant="outline" disabled={list.loading} onclick={more}>
-					{m.load_more()}
-				</Button>
-			</div>
-		{/if}
+		<LoadMore {list} onmore={more} />
 	{/if}
 
 	{#if selecting && phone.current}{@render bulkBar()}{/if}
 </div>
 
-<BulkSkipped operation={run.skipped} onclose={() => (run.skipped = null)} />
+<BulkSkipped operation={skipped} lookup={lookup.value} onclose={() => (skipped = null)} />
 
 <ConfirmDialog
 	bind:open={askAll}

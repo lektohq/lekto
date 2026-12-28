@@ -202,7 +202,7 @@ async def test_later_ends_only_the_reviews_of_the_rules_by_the_resubmission(worl
     owner = await world.user()
     document = await r.arrive(owner)
     await review_rule(r, "Wiedervorlage", DateBase.RESUBMISSION)
-    await review_rule(r, "Hinzugefügt", DateBase.ADDED)
+    await review_rule(r, "Eingang", DateBase.ADDED)
     acme = await r.contact("ACME")
     other = await r.personal_rule(
         owner,
@@ -219,7 +219,7 @@ async def test_later_ends_only_the_reviews_of_the_rules_by_the_resubmission(worl
     stored = await r.world.reload(document)
     assert sorted(review.reason.text for review in stored.reviews) == [
         "rule 'Andere': sonst",
-        "rule 'Hinzugefügt': Hinzugefügt",
+        "rule 'Eingang': Eingang",
     ]
     assert other.id in {review.rule_id for review in stored.reviews}
     assert stored.resubmission is not None
@@ -338,7 +338,7 @@ async def test_the_hint_names_the_enabled_rules_by_the_resubmission_that_reach_t
     document = await r.arrive(owner)
     elsewhere = await r.arrive(other)
     reaching = await review_rule(r, "Wiedervorlage", DateBase.RESUBMISSION)
-    await review_rule(r, "Hinzugefügt", DateBase.ADDED)
+    await review_rule(r, "Eingang", DateBase.ADDED)
     paused = await review_rule(r, "Pausiert", DateBase.RESUBMISSION)
     await r.rules.set_enabled(Actor(r.admin.id), paused.id, False)
     space = await r.world.spaces.create(Actor(owner.id), "Office")

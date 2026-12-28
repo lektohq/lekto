@@ -1,30 +1,34 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { fieldLabel } from '#lib/describe.ts';
+import { BEAM_REVEAL_WAIT } from '#lib/document-view.ts';
 import { kindLabel } from '#lib/identifiers.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { documentOf, processingOf, reviewOf, openNode, openCheck } from '#lib/testing/documents.ts';
-import { calls, fakeApi, notFound, pdf } from '#lib/testing/api.ts';
+import {
+	calls,
+	fakeApi,
+	held,
+	notFound,
+	pdf,
+	pdfWorker,
+	problem,
+	type Routes
+} from '#lib/testing/api.ts';
 import { leaveBeam, openBeam, showPages } from '#lib/beam.svelte.ts';
-import { contactOf, fieldOf } from '#lib/testing/master-data.ts';
+import { contactOf, documentTypeOf, fieldOf } from '#lib/testing/master-data.ts';
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
+import { signIn } from '#lib/testing/session.ts';
+import { elapse, elapseUntil, fakeTime, settled } from '#lib/testing/time.ts';
+import { left } from '#lib/testing/layers.ts';
+import { session } from '#lib/session.svelte.ts';
 import Beam from './Beam.svelte';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
-// pdf.js stands in: the archive opens as two A4 pages that are never drawn.
-vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
-	getDocument: () => ({
-		promise: Promise.resolve({
-			numPages: 2,
-			getPage: async () => ({ getViewport: () => ({ width: 595, height: 842 }) })
-		}),
-		destroy: async () => {}
-	}),
-	GlobalWorkerOptions: { workerSrc: '' }
-}));
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => import('#lib/testing/pdfjs.ts'));
 vi.mock('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url', () => ({ default: 'worker.js' }));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
@@ -44,6 +48,11 @@ beforeEach(() => {
 			disconnect() {}
 		}
 	);
+	serve();
+});
+
+/** The API with the documents the cases open, `more` before its routes. */
+function serve(more: Routes = {}) {
 	vi.stubGlobal(
 		'fetch',
 		fakeApi({
@@ -58,6 +67,7 @@ beforeEach(() => {
 					processing
 				}),
 			'GET /api/v1/documents/a/archive': () => pdf(),
+			...pdfWorker,
 			'GET /api/v1/documents/b': () => notFound('document', 'b'),
 			'GET /api/v1/contacts/c1': () => contactOf({ id: 'c1', name: 'Stadtwerke' }),
 			'GET /api/v1/documents/a/review': () =>
@@ -89,7 +99,6 @@ beforeEach(() => {
 				document_id: 'a',
 				title: 'Stromrechnung März',
 				date: '2026-03-31',
-				role: 'refers',
 				excerpt: null,
 				occurrences: [{ own: true, locations: [{ page: 1, boxes: [BOX] }] }]
 			}),
@@ -99,7 +108,6 @@ beforeEach(() => {
 						document_id: 'a',
 						title: 'Stromrechnung März',
 						date: '2026-03-31',
-						role: 'contact',
 						excerpt: null,
 						occurrences: [
 							{ own: false, locations: [{ page: 1, boxes: [BOX] }] },
@@ -120,14 +128,15 @@ beforeEach(() => {
 							]
 						};
 			},
-			'GET /api/v1/document-types/t1': () => ({ id: 't1', name: 'Rechnung' })
+			'GET /api/v1/document-types/t1': () => documentTypeOf({ id: 't1', name: 'Rechnung' }),
+			...more
 		})
 	);
-});
+}
 
 afterEach(() => {
-	vi.restoreAllMocks();
 	processing = processingOf();
+	session.clear();
 	goTo('/ui/inbox');
 });
 
@@ -155,7 +164,7 @@ describe('Beam', () => {
 		expect(screen.getAllByRole('img', { name: /1|2/ }).length).toBeGreaterThan(0);
 		expect(screen.queryByRole('button', { name: m.beam_open_document() })).toBeNull();
 		expect(calls(vi.mocked(fetch))).toEqual([]);
-		leaveBeam(); // the entry it pushed; the next test starts without one
+		void leaveBeam(); // the entry it pushed; the next test starts without one
 	});
 
 	it('stays closed without a Beam in the history entry', () => {
@@ -168,7 +177,8 @@ describe('Beam', () => {
 		const api = fakeApi({
 			'GET /api/v1/documents/a': () =>
 				documentOf({ id: 'a', title: 'Stromrechnung März', page_count: 2 }),
-			'GET /api/v1/documents/a/archive': () => new Response(new Uint8Array([37, 80, 68, 70]))
+			'GET /api/v1/documents/a/archive': () => pdf(),
+			...pdfWorker
 		});
 		vi.stubGlobal('fetch', api);
 		goTo(LIST, {}, { beam: beam(0) });
@@ -221,18 +231,24 @@ describe('Beam', () => {
 		});
 	});
 
-	it('opens the document in place of the Beam it opened, so the way back leaves it closed', async () => {
+	it('leaves the entry it opened in before it opens the document, so the way back finds it closed', async () => {
+		const back = vi.spyOn(history, 'back').mockImplementation(() => {});
 		goTo(LIST);
 		openBeam(['a', 'b'], 'a', 'Dokumente');
 		goTo(LIST, {}, { beam: beam(0) });
 		render(Beam);
 		await screen.findByRole('dialog', { name: 'Stromrechnung März' });
+		vi.mocked(goto).mockClear();
 		await userEvent.click(screen.getByRole('button', { name: m.beam_open_document() }));
-		expect(goto).toHaveBeenLastCalledWith('/ui/documents/a', {
-			state: { from: { label: 'Dokumente' } },
-			persistState: true,
-			replace: true
-		});
+		expect(back).toHaveBeenCalledOnce();
+		expect(goto).not.toHaveBeenCalled();
+		// The browser arrives at the place, then the jump leads on, in an entry of its own.
+		testPage.state = {};
+		window.dispatchEvent(new PopStateEvent('popstate'));
+		await left('dialog', 'Stromrechnung März');
+		expect(vi.mocked(goto).mock.calls).toEqual([
+			['/ui/documents/a', { state: { from: { label: 'Dokumente' } }, persistState: true }]
+		]);
 	});
 
 	it("opens a document of the document list with the list's neighbours", async () => {
@@ -254,6 +270,20 @@ describe('Beam', () => {
 		});
 	});
 
+	it('does not open on what someone else left in the history: neither documents nor words', async () => {
+		signIn('user', { id: 'u2' });
+		const asked = vi.mocked(fetch) as ReturnType<typeof fakeApi>;
+		const source = { kind: 'search', words: 'Strom Rechnung' } as const;
+		goTo(LIST, {}, { beam: { ...beam(0), source }, by: 'u1' });
+		render(Beam);
+		await settled(asked);
+		expect(screen.queryByRole('dialog')).toBeNull();
+		expect(calls(asked)).toEqual([]);
+		// Their own opens.
+		goTo(LIST, {}, { beam: beam(0), by: 'u2' });
+		expect(await screen.findByRole('dialog', { name: 'Stromrechnung März' })).toBeTruthy();
+	});
+
 	it('closes when its document is gone, and says so', async () => {
 		const info = vi.spyOn(toast, 'info');
 		goTo(LIST, {}, { words: 'Strom', beam: beam(1) });
@@ -266,6 +296,94 @@ describe('Beam', () => {
 			state: { words: 'Strom' },
 			persistState: true
 		});
+	});
+
+	it('says why its document could not be read', async () => {
+		serve({ 'GET /api/v1/documents/a': () => problem(500, { detail: 'boom' }) });
+		goTo(LIST, {}, { beam: beam(0) });
+		render(Beam);
+		const sheet = await screen.findByRole('dialog');
+		await waitFor(() => expect(sheet.textContent).toContain('boom'));
+	});
+
+	/** The second document, with a contact of its own. */
+	const second: Routes = {
+		'GET /api/v1/documents/b': () =>
+			documentOf({ id: 'b', title: 'Wasser', contact_id: 'c2', processing: READING }),
+		'GET /api/v1/contacts/c2': () => contactOf({ id: 'c2', name: 'Wasserwerk' })
+	};
+
+	it('keeps quiet about a document it has moved on from', async () => {
+		const first = held();
+		serve({ ...second, 'GET /api/v1/documents/a': first.route });
+		goTo(LIST, {}, { beam: beam(0) });
+		const { rerender } = render(Beam);
+		await waitFor(() => expect(first.asked).toBe(1));
+		goTo(LIST, {}, { beam: beam(1) });
+		const sheet = await screen.findByRole('dialog', { name: 'Wasser' });
+		first.answer(problem(500, { detail: 'boom' }));
+		await settled();
+		expect(sheet.textContent).not.toContain('boom');
+		await rerender({});
+	});
+
+	it('keeps the names of its document when those of the one before come late', async () => {
+		processing = READING;
+		const contact = held();
+		serve({ ...second, 'GET /api/v1/contacts/c1': contact.route });
+		goTo(LIST, {}, { beam: beam(0) });
+		render(Beam);
+		await waitFor(() => expect(contact.asked).toBe(1));
+		goTo(LIST, {}, { beam: beam(1) });
+		const sheet = await screen.findByRole('dialog', { name: 'Wasser' });
+		await waitFor(() => expect(sheet.textContent).toContain('Wasserwerk'));
+		contact.answer(contactOf({ id: 'c1', name: 'Stadtwerke' }));
+		await settled();
+		expect(sheet.textContent).toContain('Wasserwerk');
+	});
+
+	it('asks anew what to mark once it was closed', async () => {
+		const source = { kind: 'search', words: 'Strom Rechnung' } as const;
+		goTo(LIST, {}, { beam: { ...beam(0), source } });
+		render(Beam);
+		const asked = vi.mocked(fetch) as ReturnType<typeof fakeApi>;
+		const searches = () =>
+			calls(asked).filter((call) => call === 'POST /api/v1/documents/a/search-places');
+		await waitFor(() => expect(searches()).toHaveLength(1));
+		await settled(asked);
+		goTo(LIST);
+		await left('dialog');
+		goTo(LIST, {}, { beam: { ...beam(0), source } });
+		await waitFor(() => expect(searches()).toHaveLength(2));
+	});
+
+	it('leaves ← → to the pages, to fields and to the keys of the browser', async () => {
+		processing = READING;
+		goTo(LIST, {}, { beam: beam(0) });
+		render(Beam);
+		const sheet = await screen.findByRole('dialog', { name: 'Stromrechnung März' });
+		const pages = await within(sheet).findByRole('document');
+		vi.mocked(goto).mockClear();
+		await fireEvent.keyDown(pages, { key: 'ArrowRight' });
+		for (const modifier of ['altKey', 'ctrlKey', 'metaKey']) {
+			await fireEvent.keyDown(sheet, { key: 'ArrowRight', [modifier]: true });
+		}
+		expect(goto).not.toHaveBeenCalled();
+		await fireEvent.keyDown(sheet, { key: 'ArrowRight' });
+		expect(goto).toHaveBeenCalledOnce();
+	});
+
+	it('closes where the parts of an edit are gone', async () => {
+		goTo(LIST, {}, { beam: { ids: [], parts: 'parts-gone', index: 0, from: 'PDF bearbeiten' } });
+		render(Beam);
+		await waitFor(() =>
+			expect(goto).toHaveBeenLastCalledWith('http://lekto/ui/documents?tag=t1', {
+				shallow: true,
+				replace: true,
+				state: {},
+				persistState: true
+			})
+		);
 	});
 
 	it('marks each place of its source, the own one with its kind and a halo', async () => {
@@ -306,6 +424,43 @@ describe('Beam', () => {
 		expect(sheet.textContent).toContain(m.beam_position({ current: 1, total: 2 }));
 	});
 
+	it('marks what it knows when the names of the fields cannot be read', async () => {
+		serve({ 'GET /api/v1/fields': () => problem(500) });
+		goTo('/ui/inbox', {}, { beam: { ...beam(0), from: 'Eingang', source: { kind: 'review' } } });
+		render(Beam);
+		const sheet = await screen.findByRole('dialog', { name: 'Stromrechnung März' });
+		await waitFor(() => expect(sheet.querySelectorAll('[data-mark="found"]')).toHaveLength(2));
+		expect(sheet.textContent).toContain(fieldLabel('contact', null));
+		// Nor the reference the API names the other by.
+		expect(sheet.textContent).not.toContain('field:f1');
+	});
+
+	it('names a mark once the names are read, and does not scroll there again', async () => {
+		fakeTime(); // the Beam waits a moment before it scrolls to a mark
+		const names = held();
+		serve({ 'GET /api/v1/fields': names.route });
+		// The pages are taller than the sheet.
+		vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(2000);
+		const scroll = vi.fn();
+		Element.prototype.scrollBy = scroll;
+		onTestFinished(() => {
+			delete (Element.prototype as Partial<Element>).scrollBy;
+		});
+		goTo('/ui/inbox', {}, { beam: { ...beam(0), from: 'Eingang', source: { kind: 'review' } } });
+		render(Beam);
+		const sheet = await elapseUntil(() =>
+			screen.getByRole('dialog', { name: 'Stromrechnung März' })
+		);
+		await elapseUntil(() => expect(sheet.querySelectorAll('[data-mark="found"]')).toHaveLength(2));
+		await elapse(BEAM_REVEAL_WAIT);
+		expect(scroll).toHaveBeenCalledOnce();
+		names.answer([fieldOf({ id: 'f1', name: 'Betrag' })]);
+		await elapse(BEAM_REVEAL_WAIT);
+		expect(sheet.textContent).toContain('Betrag');
+		await elapse(BEAM_REVEAL_WAIT);
+		expect(scroll).toHaveBeenCalledOnce();
+	});
+
 	it('marks nothing on the page images: the places belong to the archive', async () => {
 		processing = READING;
 		goTo(
@@ -328,7 +483,6 @@ describe('Beam', () => {
 			document_id: id,
 			title: id,
 			date: '2026-03-31',
-			role: 'refers',
 			excerpt: null,
 			occurrences: [{ own: true, locations: [{ page: 1, boxes: [BOX] }] }]
 		});
@@ -349,6 +503,7 @@ describe('Beam', () => {
 					'GET /api/v1/documents/a': read('a', 'Erstes'),
 					'GET /api/v1/documents/b': read('b', 'Zweites'),
 					'GET /api/v1/documents/a/archive': () => pdf(),
+					...pdfWorker,
 					'GET /api/v1/documents/b/archive': () => pdf(),
 					'GET /api/v1/documents/a/places/invoice_number/NDcxMQ': place('a'),
 					'GET /api/v1/documents/b/places/invoice_number/NDcxMQ': place('b')
@@ -416,7 +571,7 @@ describe('Beam', () => {
 			render(Beam);
 			await screen.findByRole('dialog', { name: 'Erstes' });
 			goTo(LIST);
-			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			await left('dialog');
 			goTo(LIST, {}, marked(0));
 			await waitFor(() => expect(again).not.toBeNull());
 			expect(await screen.findByRole('dialog', { name: '…' })).toBeTruthy();
@@ -499,6 +654,8 @@ describe('Beam', () => {
 		const sheet = await screen.findByRole('dialog', { name: 'Stromrechnung März' });
 		await waitFor(() => expect(sheet.querySelectorAll('[data-mark="found"]')).toHaveLength(3));
 		expect(sheet.textContent).toContain('Stadtwerke Musterstadt …');
+		// The second condition hits on two places, its words above the first.
+		expect(sheet.textContent?.split('Nr\\. \\d{4}')).toHaveLength(2);
 		expect(sheet.querySelectorAll('[data-pinned]')).toHaveLength(1);
 	});
 });

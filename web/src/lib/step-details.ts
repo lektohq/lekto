@@ -59,7 +59,14 @@ export function ocrNotes(output: Json): string[] {
 	if (output.pdfa === false) notes.push(m.details_not_pdfa());
 	if (output.rgb === true) notes.push(m.details_rgb());
 	if (output.read_again === true) notes.push(m.details_read_again());
-	if (model) notes.push(m.details_vision({ model, calls: formatNumber(count(vision.calls)) }));
+	const calls = count(vision.calls);
+	if (model) {
+		notes.push(
+			calls === 1
+				? m.details_vision_one({ model })
+				: m.details_vision({ model, count: formatNumber(calls) })
+		);
+	}
 	return notes;
 }
 

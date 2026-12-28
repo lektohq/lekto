@@ -1,15 +1,22 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatNumber } from '#lib/i18n.ts';
+import { formatDate, formatNumber } from '#lib/i18n.ts';
+import { reasonText } from '#lib/reasons.ts';
+import { documentTypeOf } from '#lib/testing/master-data.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
 import { LIMITS, type ConnectionTest } from '#lib/mailboxes.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { choose } from '#lib/testing/select.ts';
+import { left } from '#lib/testing/layers.ts';
+import { choose, optionsOf } from '#lib/testing/select.ts';
+import { FAR_EAST, fixedDate, settled } from '#lib/testing/time.ts';
 import MailboxDialog from './MailboxDialog.svelte';
 import {
 	fakeApi,
+	held,
 	json,
 	noContent,
 	problem,
@@ -49,23 +56,28 @@ const FOUND: ConnectionTest = {
 	error: null
 };
 
-beforeEach(() => {
-	signIn('admin', { id: 'erika', username: 'erika' });
-	sent.length = 0;
-	// Each request is kept in `sent`.
+/** The API of the dialog, `more` before it; each request is kept in `sent`. */
+function serve(more: Routes = {}) {
 	const routes: Routes = {
 		'GET /api/v1/users': () => [
 			{ id: 'erika', username: 'erika', display_name: 'Erika', active: true }
 		],
-		'GET /api/v1/document-types': () => [],
+		'GET /api/v1/document-types': () => [documentTypeOf({ id: 't1', name: 'Brief' })],
 		'GET /api/v1/mailboxes/oauth': () => ({ redirect_uri: REDIRECT_URI }),
 		[SIGN_IN]: () => ({ authorization_url: AT_PROVIDER }),
 		'POST /api/v1/mailboxes/test': () => FOUND,
 		'POST /api/v1/mailboxes': () => json(STORED, 201),
 		[`PATCH /api/v1/mailboxes/${STORED.id}`]: () => STORED,
-		[`DELETE /api/v1/mailboxes/${STORED.id}`]: () => noContent()
+		[`DELETE /api/v1/mailboxes/${STORED.id}`]: () => noContent(),
+		...more
 	};
 	vi.stubGlobal('fetch', fakeApi(recording(routes, sent)));
+}
+
+beforeEach(() => {
+	signIn('admin', { id: 'erika', username: 'erika' });
+	sent.length = 0;
+	serve();
 });
 
 afterEach(() => {
@@ -96,6 +108,16 @@ describe('MailboxDialog', () => {
 		expect(testButton().disabled).toBe(true); // a new mailbox needs its password
 		await user.type(screen.getByLabelText(m.mail_password()), 'secret');
 		expect(testButton().disabled).toBe(false);
+		// Each of the two it needs besides.
+		for (const [label, text] of [
+			[m.mail_host(), 'imap.example.test'],
+			[m.mail_username(), 'haushalt@example.test']
+		]) {
+			await user.clear(screen.getByLabelText(label));
+			expect(testButton().disabled, label).toBe(true);
+			await user.type(screen.getByLabelText(label), text);
+			expect(testButton().disabled, label).toBe(false);
+		}
 		await user.click(testButton());
 		expect(await screen.findByText(m.mail_test_ok({ count: 2 }))).toBeTruthy();
 		const test = sent.find((call) => call.path === '/api/v1/mailboxes/test');
@@ -125,7 +147,7 @@ describe('MailboxDialog', () => {
 		await user.type(screen.getByLabelText(m.mail_password()), 'secret');
 		expect(create.disabled).toBe(false);
 		await user.click(create);
-		await vi.waitFor(() => expect(onsaved).toHaveBeenCalled());
+		await waitFor(() => expect(onsaved).toHaveBeenCalled());
 		expect(sent.find((call) => call.path === '/api/v1/mailboxes')).toEqual({
 			method: 'POST',
 			path: '/api/v1/mailboxes',
@@ -145,6 +167,23 @@ describe('MailboxDialog', () => {
 				body_type_id: null
 			}
 		});
+	});
+
+	it('starts from a day on with today as the server counts it', async () => {
+		fixedDate('2026-12-15T11:00:00Z', FAR_EAST); // there the 16th already
+		const user = userEvent.setup();
+		render(MailboxDialog, { open: true, mailbox: null, onsaved: vi.fn(), ondeleted: vi.fn() });
+		expect(await screen.findByLabelText(m.mail_host())).toBeTruthy();
+		await fillConnection(user);
+		await user.type(screen.getByLabelText(m.mail_password()), 'secret');
+		await choose(user, screen.getByLabelText(m.mail_start()), 'since_date');
+		await user.click(screen.getByRole('button', { name: m.create() }));
+		await waitFor(() =>
+			expect(sent.find((call) => call.path === '/api/v1/mailboxes')?.body).toMatchObject({
+				start: 'since_date',
+				since: '2026-12-15'
+			})
+		);
 	});
 
 	it('tests and changes a stored mailbox without its password, which stays', async () => {
@@ -169,7 +208,7 @@ describe('MailboxDialog', () => {
 		await user.clear(screen.getByLabelText(m.field_name()));
 		await user.type(screen.getByLabelText(m.field_name()), 'Zuhause');
 		await user.click(screen.getByRole('button', { name: m.save() }));
-		await vi.waitFor(() => expect(onsaved).toHaveBeenCalled());
+		await waitFor(() => expect(onsaved).toHaveBeenCalled());
 		const patch = sent.find((call) => call.method === 'PATCH');
 		expect(patch?.path).toBe('/api/v1/mailboxes/m1');
 		expect(patch?.body).toEqual({
@@ -188,22 +227,136 @@ describe('MailboxDialog', () => {
 		});
 	});
 
-	it('offers every mail, however old, read or unread', async () => {
+	const open = async (mailbox = STORED) => {
 		const user = userEvent.setup();
-		render(MailboxDialog, {
-			open: true,
-			mailbox: mailboxOf({ start: 'since_date', since: '2026-01-01' }),
-			onsaved: vi.fn(),
-			ondeleted: vi.fn()
-		});
-		await user.click(screen.getByText(m.mailbox_part_fetch()).closest('button')!);
-		await choose(user, screen.getByLabelText(m.mail_start()), m.mail_start_all());
+		const onsaved = vi.fn();
+		render(MailboxDialog, { open: true, mailbox, onsaved, ondeleted: vi.fn() });
+		await screen.findByLabelText(m.mail_host());
+		return { user, onsaved };
+	};
+	const toFetch = (user: ReturnType<typeof userEvent.setup>) =>
+		user.click(screen.getByRole('button', { name: m.mailbox_part_fetch() }));
+	const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
+	const saved = () => sent.find((call) => call.method === 'PATCH')?.body;
+
+	it('stores every field as changed', async () => {
+		const { user, onsaved } = await open();
+		await choose(user, field(m.mail_security()), m.mail_security_starttls());
+		expect(field(m.mail_port()).value).toBe('143');
+		await choose(user, field(m.mail_security()), m.mail_security_tls());
+		expect(field(m.mail_port()).value).toBe('993');
+		await choose(user, field(m.mail_security()), m.mail_security_none());
+		for (const [label, text] of [
+			[m.field_name(), 'Zuhause'],
+			[m.mail_host(), 'mail.example.test'],
+			[m.mail_port(), '1143'],
+			[m.mail_username(), 'zuhause@example.test'],
+			[m.mail_password(), 'geheim']
+		]) {
+			await user.clear(field(label));
+			await user.type(field(label), text);
+		}
+		await user.click(testButton());
+		await screen.findByText(m.mail_test_ok({ count: 2 }));
+		await toFetch(user);
+		await user.click(screen.getByRole('checkbox', { name: 'Archiv' }));
+		await choose(user, field(m.mail_interval()), '15');
+		await choose(user, field(m.mail_fallback()), 'erika');
+		await choose(user, field(m.mail_start()), 'unread');
+		expect(screen.queryByLabelText(m.mail_start_day())).toBeNull();
+		await choose(user, field(m.mail_body_type()), 'Brief');
 		await user.click(screen.getByRole('button', { name: m.save() }));
-		await vi.waitFor(() => expect(sent.some((call) => call.method === 'PATCH')).toBe(true));
-		expect(sent.find((call) => call.method === 'PATCH')?.body).toMatchObject({
-			start: 'all',
-			since: null
+		await waitFor(() => expect(onsaved).toHaveBeenCalled());
+		expect(saved()).toEqual({
+			name: 'Zuhause',
+			host: 'mail.example.test',
+			port: 1143,
+			security: 'none',
+			username: 'zuhause@example.test',
+			password: 'geheim',
+			folders: ['INBOX', 'Archiv'],
+			interval_minutes: 15,
+			start: 'unread',
+			since: null,
+			fallback: 'everything',
+			fallback_user_id: 'erika',
+			body_type_id: 't1'
 		});
+	});
+
+	it('keeps the day to start from where "from a day" is chosen again', async () => {
+		const { user, onsaved } = await open(mailboxOf({ start: 'since_date', since: '2026-01-05' }));
+		await toFetch(user);
+		await choose(user, field(m.mail_start()), 'unread');
+		await choose(user, field(m.mail_start()), 'since_date');
+		await user.click(screen.getByRole('button', { name: m.save() }));
+		await waitFor(() => expect(onsaved).toHaveBeenCalled());
+		expect(saved()).toMatchObject({ since: '2026-01-05' });
+	});
+
+	it('names the day a stored mailbox was set up as a start', async () => {
+		await open();
+		expect(screen.queryByLabelText(m.mail_start_day())).toBeNull();
+		const options = await optionsOf(field(m.mail_start()));
+		expect(options[0].label).toBe(m.mail_start_since_setup({ day: formatDate(STORED.created_at) }));
+	});
+
+	it.each([
+		['running', true, STORED],
+		['paused', false, mailboxOf({ enabled: false })]
+	])('offers to fetch a %s mailbox now only while it runs', async (_, enabled, mailbox) => {
+		await open(mailbox);
+		expect(screen.queryByRole('button', { name: m.mailbox_fetch() }) !== null).toBe(enabled);
+		expect(screen.getByText(m.mail_password_keep(), { exact: false })).toBeTruthy();
+	});
+
+	it('says why a test failed and stays on the connection', async () => {
+		const error = reasonOf('mail_too_large', { subject: 'Fotos', size: 180, max: 134 });
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/users': () => [],
+				'GET /api/v1/document-types': () => [],
+				'POST /api/v1/mailboxes/test': () => ({ ...FOUND, ok: false, folders: [], error })
+			})
+		);
+		render(MailboxDialog, { open: true, mailbox: null, onsaved: vi.fn(), ondeleted: vi.fn() });
+		const user = userEvent.setup();
+		await screen.findByLabelText(m.mail_host());
+		await fillConnection(user);
+		await user.type(field(m.mail_password()), 'secret');
+		await user.click(testButton());
+		expect(await screen.findByText(reasonText(error).replace(/\s/g, ' '))).toBeTruthy();
+		expect(
+			screen.getByRole('button', { name: m.mailbox_part_connection(), pressed: true })
+		).toBeTruthy();
+		expect(screen.queryByText(m.mail_password_keep(), { exact: false })).toBeNull();
+	});
+
+	it('offers a chosen folder the test did not find, and says that keywords are missing', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/users': () => [],
+				'GET /api/v1/document-types': () => [],
+				'POST /api/v1/mailboxes/test': () => ({ ...FOUND, own_keywords: false })
+			})
+		);
+		const { user } = await open(mailboxOf({ folders: ['Alt'] }));
+		await user.click(testButton());
+		expect(await screen.findByText(m.mail_test_no_own_keywords())).toBeTruthy();
+		await toFetch(user);
+		expect(screen.getByRole('checkbox', { name: 'Alt' })).toBeTruthy();
+		expect(screen.getByRole('checkbox', { name: 'Archiv' })).toBeTruthy();
+	});
+
+	it('offers every mail, however old, read or unread', async () => {
+		const { user, onsaved } = await open(mailboxOf({ start: 'since_date', since: '2026-01-01' }));
+		await toFetch(user);
+		await choose(user, field(m.mail_start()), m.mail_start_all());
+		await user.click(screen.getByRole('button', { name: m.save() }));
+		await waitFor(() => expect(onsaved).toHaveBeenCalled());
+		expect(saved()).toMatchObject({ start: 'all', since: null });
 	});
 
 	it('takes at most the folders the API does, and says so', async () => {
@@ -283,7 +436,7 @@ describe('MailboxDialog', () => {
 			expect(create.disabled).toBe(true); // the secret is still missing
 			await user.type(screen.getByLabelText(m.mail_client_secret()), 'secret');
 			await user.click(create);
-			await vi.waitFor(() => expect(assign).toHaveBeenCalledWith(AT_PROVIDER));
+			await waitFor(() => expect(assign).toHaveBeenCalledWith(AT_PROVIDER));
 			expect(onsaved).toHaveBeenCalled();
 			const body = sent.find((call) => call.path === '/api/v1/mailboxes')?.body;
 			expect(body).toMatchObject({
@@ -310,7 +463,7 @@ describe('MailboxDialog', () => {
 			await user.type(screen.getByLabelText(m.mail_client_id()), 'lekto-mail');
 			await user.type(screen.getByLabelText(m.mail_client_secret()), 'secret');
 			await user.click(submit(m.mail_save_and_sign_in()));
-			await vi.waitFor(() => expect(assign).toHaveBeenCalled());
+			await waitFor(() => expect(assign).toHaveBeenCalled());
 			expect(sent.find((call) => call.method === 'PATCH')?.body).toMatchObject({
 				security: 'tls',
 				oauth: {
@@ -333,7 +486,7 @@ describe('MailboxDialog', () => {
 				mailbox_id: 'm1'
 			});
 			await user.click(submit(m.save()));
-			await vi.waitFor(() => expect(onsaved).toHaveBeenCalled());
+			await waitFor(() => expect(onsaved).toHaveBeenCalled());
 			expect(assign).not.toHaveBeenCalled();
 			expect(sent.find((call) => call.method === 'PATCH')?.body).not.toHaveProperty(
 				'oauth.client_secret'
@@ -345,11 +498,68 @@ describe('MailboxDialog', () => {
 			open(MICROSOFT);
 			await user.type(await screen.findByLabelText(m.field_name()), ' 2');
 			await user.click(await screen.findByRole('button', { name: m.mail_sign_in_again() }));
-			await vi.waitFor(() => expect(assign).toHaveBeenCalledWith(AT_PROVIDER));
+			await waitFor(() => expect(assign).toHaveBeenCalledWith(AT_PROVIDER));
 			expect(sent.map((call) => call.method)).toEqual(expect.arrayContaining(['PATCH', 'POST']));
 			expect(sent.find((call) => call.method === 'PATCH')?.body).toMatchObject({
 				name: 'Haushalt 2'
 			});
+		});
+
+		it.each([
+			['it is saved', `PATCH /api/v1/mailboxes/${STORED.id}`, () => MICROSOFT],
+			['the address is asked for', SIGN_IN, () => ({ authorization_url: AT_PROVIDER })]
+		])(
+			'sends nobody to the provider who went on while %s, and says so',
+			async (_, route, answer) => {
+				const waiting = held();
+				serve({ [route]: waiting.route });
+				const said = vi.spyOn(toast, 'warning').mockImplementation(() => '');
+				const user = userEvent.setup();
+				open(MICROSOFT);
+				await user.click(await screen.findByRole('button', { name: m.mail_sign_in_again() }));
+				await waitFor(() => expect(waiting.asked).toBe(1));
+				cleanup();
+				waiting.answer(answer());
+				await settled();
+				expect(assign).not.toHaveBeenCalled();
+				expect(said).toHaveBeenCalledExactlyOnceWith(m.mail_sign_in_left({ name: MICROSOFT.name }));
+			}
+		);
+
+		it('sends nobody to the provider who closed the dialog while it is saved', async () => {
+			const saving = held();
+			serve({ [`PATCH /api/v1/mailboxes/${STORED.id}`]: saving.route });
+			vi.spyOn(toast, 'warning').mockImplementation(() => '');
+			const user = userEvent.setup();
+			open(MICROSOFT);
+			await user.click(await screen.findByRole('button', { name: m.mail_sign_in_again() }));
+			await waitFor(() => expect(saving.asked).toBe(1));
+			await user.keyboard('{Escape}');
+			await left('dialog');
+			saving.answer(MICROSOFT);
+			await settled();
+			expect(assign).not.toHaveBeenCalled();
+		});
+
+		it('sends nobody to the provider who went on while a new mailbox was made', async () => {
+			const making = held();
+			serve({ 'POST /api/v1/mailboxes': making.route });
+			const said = vi.spyOn(toast, 'warning').mockImplementation(() => '');
+			const user = userEvent.setup();
+			open(null);
+			await user.type(await screen.findByLabelText(m.field_name()), 'Büro');
+			await choose(user, screen.getByLabelText(m.mail_way()), 'Google');
+			await user.type(screen.getByLabelText(m.mail_username()), 'office@example.test');
+			await user.type(screen.getByLabelText(m.mail_client_id()), 'lekto-mail');
+			await user.type(screen.getByLabelText(m.mail_client_secret()), 'secret');
+			await user.click(submit(m.mail_create_and_sign_in({ provider: 'Google' })));
+			await waitFor(() => expect(making.asked).toBe(1));
+			cleanup();
+			making.answer(json(mailboxOf({ name: 'Büro' }), 201));
+			await settled();
+			expect(sent.some(({ path }) => path.endsWith('/oauth/sign-in'))).toBe(false);
+			expect(assign).not.toHaveBeenCalled();
+			expect(said).toHaveBeenCalledExactlyOnceWith(m.mail_sign_in_left({ name: 'Büro' }));
 		});
 
 		it('wants a new sign-in for another user, and no test before it', async () => {
@@ -396,7 +606,7 @@ describe('MailboxDialog', () => {
 			expect(await screen.findByText(m.reason_mail_oauth_no_public_url())).toBeTruthy();
 			expect(screen.getByText(m.mail_not_signed_in())).toBeTruthy();
 			await user.click(submit(m.save()));
-			await vi.waitFor(() => expect(onsaved).toHaveBeenCalled());
+			await waitFor(() => expect(onsaved).toHaveBeenCalled());
 			expect(assign).not.toHaveBeenCalled();
 		});
 
@@ -421,7 +631,7 @@ describe('MailboxDialog', () => {
 				mailboxOf({ ...MICROSOFT, oauth: { ...MICROSOFT.oauth!, signed_in_at: null } })
 			);
 			await user.click(await screen.findByRole('button', { name: m.mail_save_and_sign_in() }));
-			await vi.waitFor(() => expect(onsaved).toHaveBeenCalledWith(MICROSOFT));
+			await waitFor(() => expect(onsaved).toHaveBeenCalledWith(MICROSOFT));
 			expect(assign).not.toHaveBeenCalled();
 		});
 	});

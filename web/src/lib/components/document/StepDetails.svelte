@@ -189,7 +189,9 @@
 										class="text-micro whitespace-nowrap text-muted-foreground"
 										aria-hidden="true"
 									>
-										{m.details_page_words({ words: formatNumber(page.words) })}
+										{page.words === 1
+											? m.details_page_words_one()
+											: m.details_page_words({ count: formatNumber(page.words) })}
 									</span>
 									<span class="sr-only">{page.text}{weak ? ` (${m.details_poor()})` : ''}</span>
 								</li>

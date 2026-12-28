@@ -18,7 +18,7 @@ export type CheckField = (typeof CHECK_FIELDS)[number];
 const PREFIX = 'field:';
 
 /** The name of the custom field `id`. */
-export const fieldKey = (id: string): string => PREFIX + id;
+export const fieldKey = (id: string): `${typeof PREFIX}${string}` => `${PREFIX}${id}`;
 
 /** The id of a custom field from its name; null for another field. */
 export function fieldId(name: string): string | null {

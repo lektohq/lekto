@@ -107,8 +107,9 @@ class MasterDataDialogs {
 		request.resolve(item);
 	}
 
-	/** Every dialog that makes something closed, without (tests start afresh). */
-	finishAll() {
+	/** Every dialog closed, without anything made. */
+	closeAll() {
+		this.close();
 		while (this.nested.length > 0) this.finish(null);
 	}
 }

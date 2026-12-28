@@ -15,6 +15,8 @@ import type { Segment } from '#lib/components/Segmented.svelte';
 import { reportError, describeLoad, type LoadFailure } from '#lib/errors.ts';
 import { events, type AdminEvent, type SystemEventType } from '#lib/events.svelte.ts';
 import { formatNumber } from '#lib/i18n.ts';
+import { latest } from '#lib/latest.ts';
+import { stillHere } from '#lib/still-here.ts';
 import { SummaryPager } from '#lib/summary-pager.svelte.ts';
 import { onChange } from '#lib/watch.svelte.ts';
 
@@ -27,26 +29,44 @@ export interface ChannelLoaderSettings<Channel> {
 
 /** The channel a page's address names; alone for a page that shows no log (its editor). */
 export class ChannelLoader<Channel> {
-	/** Null until it is there. */
+	/** Null until it is there, and again once it is gone or out of reach. */
 	channel = $state<Channel | null>(null);
+	/** Why the last load failed; the channel read before stays. */
 	failure = $state<LoadFailure | null>(null);
 	readonly #settings: ChannelLoaderSettings<Channel>;
+	readonly #begin = latest();
 
 	constructor(settings: ChannelLoaderSettings<Channel>) {
 		this.#settings = settings;
 	}
 
-	/** Load the channel; whether it is there. */
-	async load(wanted: string): Promise<boolean> {
+	/** The address names another channel: nothing of the one before stays. */
+	forget(): void {
+		this.channel = null;
 		this.failure = null;
+	}
+
+	/** The channel as a change of it came back; an answer asked for before is dropped. */
+	take(changed: Channel): void {
+		this.#begin();
+		this.channel = changed;
+	}
+
+	/** Load the channel, if the address still names it, the newest answer counting; whether it
+	 * is there. */
+	async load(wanted: string): Promise<boolean> {
+		const here = () => wanted === this.#settings.id();
+		if (!here()) return false;
+		const newest = this.#begin();
 		try {
 			const found = await this.#settings.load(wanted);
-			const current = wanted === this.#settings.id();
-			if (current) this.channel = found;
-			return current;
+			if (here() && newest()) [this.channel, this.failure] = [found, null];
+			return here() && this.channel !== null;
 		} catch (error) {
-			if (wanted === this.#settings.id())
+			if (here() && newest()) {
 				this.failure = describeLoad(error, this.#settings.notFound);
+				if (this.failure.final) this.channel = null;
+			}
 			return false;
 		}
 	}
@@ -109,6 +129,8 @@ export class ChannelPage<
 		}));
 	});
 	readonly #settings: ChannelPageSettings<Channel, Item, Summary, View>;
+	/** Whether the page has not been left. */
+	readonly #stands = stillHere()();
 
 	constructor(settings: ChannelPageSettings<Channel, Item, Summary, View>) {
 		super(settings);
@@ -125,7 +147,7 @@ export class ChannelPage<
 
 		$effect(() => {
 			const wanted = settings.id();
-			this.channel = null;
+			this.forget();
 			// Only the channel starts the page over, not the choice it reads while it loads. Its
 			// log follows the channel: one that is not there has one problem on the page, not two.
 			untrack(() => {
@@ -133,7 +155,7 @@ export class ChannelPage<
 				this.filter = '';
 				this.log.forget();
 			});
-			this.open(wanted);
+			this.#open(wanted);
 		});
 
 		// Live: the end of a run of this channel shows what became of its items at once.
@@ -155,6 +177,12 @@ export class ChannelPage<
 		);
 	}
 
+	/** The question about deleting the one before goes with it. */
+	override forget(): void {
+		super.forget();
+		this.removing = false;
+	}
+
 	get summary(): Summary | null {
 		return this.log.summary;
 	}
@@ -164,12 +192,25 @@ export class ChannelPage<
 		return this.view !== 'all' || this.filter !== '';
 	}
 
-	/** The channel, then its log: when the page opens and when one tries again after a problem
-	 * (the log was never asked for then). */
-	open(wanted: string): void {
+	/** The channel, then its log. */
+	#open(wanted: string): void {
 		void this.load(wanted).then((found) => {
 			if (found) untrack(() => void this.log.reset());
 		});
+	}
+
+	/** Try again after a problem: what was read before is read anew in its place; a channel that
+	 * never came, and its log with it, as when the page opens. */
+	retry(): void {
+		const wanted = this.#settings.id();
+		if (this.channel) void this.#reload(wanted);
+		else this.#open(wanted);
+	}
+
+	override async load(wanted: string): Promise<boolean> {
+		const there = await super.load(wanted);
+		if (this.failure?.final) this.log.forget();
+		return there;
 	}
 
 	/** The channel again and, if it is there, the log as it stands. */
@@ -210,14 +251,15 @@ export class ChannelPage<
 
 	/** Delete the channel and leave its page. */
 	async remove(): Promise<void> {
-		await this.#settings.remove(this.#settings.id());
-		await this.deleted();
+		const id = this.#settings.id();
+		await this.#settings.remove(id);
+		await this.deleted(id);
 	}
 
-	/** The channel is gone (deleted here, or from its dialog): back to the page of channels, not
-	 * to a page that cannot find it. */
-	async deleted(): Promise<void> {
+	/** The channel `id` is gone (deleted here, or from its dialog): back to the page of channels,
+	 * not to a page that cannot find it, but nobody who went on meanwhile. */
+	async deleted(id: string): Promise<void> {
 		toast.success(this.#settings.deleted());
-		await goto(this.#settings.back);
+		if (this.#stands() && id === this.#settings.id()) await goto(this.#settings.back);
 	}
 }

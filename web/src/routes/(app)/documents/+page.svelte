@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes-documents.md`.
 	import { PAGES, documentHref } from '#lib/addresses.ts';
 	import { Chosen } from '#lib/chosen.svelte.ts';
 	import { scrollBehavior } from '#lib/motion.ts';
@@ -16,8 +16,8 @@
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { toast } from 'svelte-sonner';
-	import { beforeNavigate, goto } from '$app/navigation';
-	import { page } from '$app/state';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
+	import { navigating, page } from '$app/state';
 	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
 	import { keepClear } from '#lib/clear-room.svelte.ts';
@@ -35,8 +35,8 @@
 	import DocumentsBulkBar from '#lib/components/DocumentsBulkBar.svelte';
 	import { countTypes, hitTypes, type TypeCount } from '#lib/components/BulkFieldDialog.svelte';
 	import PageEditor from '#lib/components/document/PageEditorOnDemand.svelte';
-	import { mergeBlocked, type Candidate, type Mergeable } from '#lib/merge.ts';
-	import { BulkRun, type BulkSelection } from '#lib/bulk.svelte.ts';
+	import { mergeBlocked, type Mergeable } from '#lib/merge.ts';
+	import { BulkRun, type BulkOperation, type BulkSelection } from '#lib/bulk.svelte.ts';
 	import { MAX_DOCUMENTS, MAX_HITS } from '#lib/bulk.ts';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { desktop, wideDesktop } from '#lib/desktop.svelte.ts';
@@ -48,17 +48,19 @@
 	import FilterPanel from '#lib/components/FilterPanel.svelte';
 	import InboxMark from '#lib/components/InboxMark.svelte';
 	import LensChanges from '#lib/components/LensChanges.svelte';
-	import LensEditor, { type LensDraft } from '#lib/components/LensEditor.svelte';
+	import type { LensDraft } from '#lib/components/LensEditor.svelte';
 	import LensOrder from '#lib/components/LensOrder.svelte';
 	import Lenses from '#lib/components/Lenses.svelte';
-	import PresetImportDialog, {
-		type PresetWay
-	} from '#lib/components/presets/PresetImportDialog.svelte';
+	import OnDemand from '#lib/components/OnDemand.svelte';
+	import type { PresetWay } from '#lib/components/presets/PresetImportDialog.svelte';
+	import PresetImportDialog from '#lib/components/presets/PresetImportOnDemand.svelte';
 	import Segmented from '#lib/components/Segmented.svelte';
 	import SortMenu from '#lib/components/SortMenu.svelte';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
 	import { coalesced, LIST_PAUSE_MS } from '#lib/coalesce.ts';
 	import { without } from '#lib/entries.ts';
+	import { entryState } from '#lib/entry-state.ts';
+	import { replaceEntry } from '#lib/history-state.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { events } from '#lib/events.svelte.ts';
 	import { listRefresh } from '#lib/list-events.ts';
@@ -71,6 +73,7 @@
 		type Filters
 	} from '#lib/filters.ts';
 	import { filterChips } from '#lib/filter-chips.ts';
+	import { dropChanges } from '#lib/filter-conditions.svelte.ts';
 	import { NO_LOOKUP } from '#lib/masterdata.svelte.ts';
 	import { searchPlaces } from '#lib/header-search.ts';
 	import { isShortcut } from '#lib/key-shortcut.ts';
@@ -126,14 +129,17 @@
 	import { meaningSearch, warmSearch } from '#lib/meaning-search.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { scope } from '#lib/scope.svelte.ts';
+	import { serverDay } from '#lib/server-day.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { canChange } from '#lib/permissions.ts';
 	import DocumentRowMenu from '#lib/components/DocumentRowMenu.svelte';
+	import { stillHere } from '#lib/still-here.ts';
 	import { cn } from '#lib/utils.ts';
 	import { onChange } from '#lib/watch.svelte.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
 	import { returnTo } from '#lib/return-to.svelte.ts';
-	import { gotoSearching, stateWords } from '#lib/words.ts';
+	import { Round } from '#lib/round.ts';
+	import { entryWords, gotoSearching } from '#lib/words.ts';
 	import { selectionOf } from '#lib/selection.ts';
 	import { visibleSections } from '#lib/sections.ts';
 	import PageTitle from '#lib/components/page/PageTitle.svelte';
@@ -163,11 +169,27 @@
 	const lens = $derived(lenses.find((entry) => entry.id === params.get('lens')) ?? null);
 	// The words of the search live in the history entry, never in the URL (`lib/words.ts`); a
 	// plain link to a lens opens it with the lens's words.
-	const query = $derived(stateWords(page.state) ?? lens?.query?.trim() ?? '');
+	const query = $derived(entryWords() ?? lens?.query?.trim() ?? '');
 	const searching = $derived(query !== '');
 	// The documents a link selected (an assistant's, `?ids=`); words search everything.
 	const selected = $derived(searching ? [] : selectionOf(params));
-	const sort = $derived(sortOf(params, searching));
+	// Where the entry holds no words, those of its lens search, and it may get or lose them later:
+	// its hits keep a sort of their own.
+	const sortKey = $derived(searching && entryWords() === undefined ? 'hitsSort' : 'sort');
+	const sort = $derived(sortOf(params, searching, entryState()[sortKey]));
+	// An address without a sort shows the one chosen last. The history entry keeps the one it
+	// showed, as it keeps the words: "back" finds each list as it was, however one sorted since.
+	const unnamedSort = $derived(params.get('sort') === sort ? undefined : sort);
+	function keepSort() {
+		if (unnamedSort && entryState()[sortKey] !== unnamedSort) replaceEntry(sortKey, unnamedSort);
+	}
+	// The remembered filters are on their way into the address (`onMount`), with the sort: a change
+	// of the entry now would end that navigation (`replaceEntry`).
+	let restoring = false;
+	afterNavigate(() => {
+		if (!restoring) keepSort();
+		restoring = false;
+	});
 	const sortField = $derived(sortFieldOf(params, searching));
 	// The search field follows the URL (back button, links) until the user types.
 	let text = $derived(query);
@@ -175,7 +197,13 @@
 	// A link may ask for a layout (`layout=stream`: the stream of a contact).
 	const asked = $derived(LAYOUTS.find((value) => value === params.get('layout')) ?? null);
 	// "Back" from a document returns to the list as it is now (`returnTo`).
-	$effect(() => returnTo.rememberDocuments(page.url, query, searchNote.ratio(query) === 0));
+	$effect(() =>
+		returnTo.rememberDocuments(page.url, {
+			words: query,
+			wordsOnly: searchNote.ratio(query) === 0,
+			sort: unnamedSort
+		})
+	);
 
 	$effect(() => {
 		if (asked) layout = asked;
@@ -216,7 +244,6 @@
 	}
 	// The filter bar beside the list, once it stands there.
 	let asidePanel = $state<FilterPanel | null>(null);
-	const today = new Date();
 	// The editor of a lens: a new one (null) from the page as it stands, or the open one.
 	let editorOpen = $state(false);
 	let editing = $state<Lens | null>(null);
@@ -236,12 +263,15 @@
 	});
 
 	// The page differs from the open lens: keep it there, as a new lens, or go back.
-	const changed = $derived(lens !== null && lensDiffers(lens, params, query, today));
+	const changed = $derived(lens !== null && lensDiffers(lens, params, query, serverDay.today()));
+	// Who went on to another list before a lens was saved stays there.
+	const here = stillHere(() => keyOfList(params, query, sort));
 	let keeping = $state(false);
 
 	async function keep() {
 		// The conditions go into the lens as written: not before they are known.
 		if (!lens || !draft.ready) return;
+		const still = here();
 		keeping = true;
 		try {
 			const kept = await unwrap(
@@ -258,7 +288,7 @@
 			toast.success(m.lens_saved({ name: kept.name }));
 			await loadLenses();
 			// As the lens keeps it (a fact's value normalised): the page no longer differs.
-			go(lensParams(kept, today), kept.query ?? '');
+			if (still()) void go(lensParams(kept, serverDay.today()), kept.query ?? '');
 		} catch (error) {
 			toast.error(describeError(error));
 		} finally {
@@ -266,15 +296,20 @@
 		}
 	}
 
+	let atEdited = here();
 	function edit(target: Lens | null) {
 		editing = target;
+		atEdited = here();
 		editorOpen = true;
+		// Its preview shows a card of the list, which waits while the stream stands.
+		if (streaming) void list.go(pageNumber);
 	}
 
 	async function saved(saved: Lens, created: boolean) {
 		await loadLenses();
+		if (!atEdited()) return;
 		if (created) {
-			go(lensParams(saved, today), saved.query ?? '');
+			void go(lensParams(saved, serverDay.today()), saved.query ?? '');
 			return;
 		}
 		// The page takes the lens's sort and layout; its filters stay as they stand.
@@ -286,16 +321,17 @@
 		else next.delete('sort_field');
 		// The facts as the lens keeps them (their values normalised), so the page is the lens.
 		next.delete('fact');
-		for (const fact of lensParams(saved, today).getAll('fact')) next.append('fact', fact);
+		for (const fact of lensParams(saved, serverDay.today()).getAll('fact'))
+			next.append('fact', fact);
 		layout = saved.layout;
-		go(next);
+		void go(next);
 	}
 
 	function deleted(id: string) {
 		lenses = without(lenses, id);
 		focusAfterDelete(); // the page's title says what it shows now
 		void loadLenses();
-		if (params.get('lens') === id) go(new URLSearchParams(), '');
+		if (params.get('lens') === id) void go(new URLSearchParams(), '');
 	}
 
 	// The header's search names the open lens.
@@ -321,6 +357,20 @@
 	// How many values are chosen: as many as their chips.
 	const activeFilters = $derived(filterChips(filters, lookup ?? NO_LOOKUP, lenses).length);
 
+	// Numbers are asked for once in a round, whoever shows them: a count for the list, "all
+	// documents" and a lens, the facets for the filters and the years of the archive. A round
+	// begins with each list and page one goes to, and when an event or an action may have changed
+	// them.
+	const round = new Round();
+	const countOf = (query: ReturnType<typeof listQuery>) =>
+		round.once(['count', query], () =>
+			unwrap(api.GET('/api/v1/documents/count', { params: { query } }))
+		);
+	const facetsOf = (query: ReturnType<typeof listQuery>) =>
+		round.once(['facets', query], () =>
+			unwrap(api.GET('/api/v1/documents/facets', { params: { query } }))
+		);
+
 	const beginLenses = latest();
 	async function loadLenses() {
 		const current = beginLenses();
@@ -333,6 +383,9 @@
 			// Without lenses the documents stand as ever.
 			lenses = [];
 		}
+		// Whether a lens searches shows only now. Not once the person goes on: that would end their
+		// navigation, or change the entry of the next page.
+		if (!gone && lens && !navigating.to) keepSort();
 		void loadLensCounts();
 	}
 
@@ -345,7 +398,8 @@
 		const counted = await Promise.all([
 			...[null, ...lenses].map(async (entry) => {
 				try {
-					return [entry?.id ?? 'all', await lensCount(entry, today, scope.allUsers)] as const;
+					const count = await lensCount(entry, serverDay.today(), scope.allUsers, countOf);
+					return [entry?.id ?? 'all', count] as const;
 				} catch {
 					return null;
 				}
@@ -376,11 +430,7 @@
 	async function loadArchive() {
 		const current = beginArchive();
 		try {
-			const found = await unwrap(
-				api.GET('/api/v1/documents/facets', {
-					params: { query: { all_users: scope.allUsers || undefined } }
-				})
-			);
+			const found = await facetsOf(apiQuery(NO_FILTERS, scope.allUsers));
 			if (current()) archiveYears = found.years.map((year) => year.year);
 		} catch {
 			// The axis then spans the years of the choice.
@@ -396,7 +446,7 @@
 		const query = listQuery();
 		try {
 			untrack(() => (sumsVersion += 1));
-			const found = await unwrap(api.GET('/api/v1/documents/facets', { params: { query } }));
+			const found = await facetsOf(query);
 			if (current()) facets = found;
 		} catch {
 			// The list stands without counts; it says what went wrong itself.
@@ -408,18 +458,31 @@
 	// nothing of it where the installation has no search by meaning.
 	const searchNote = new SearchNote();
 	let meaning = $state(false);
-	// What the words of a search found, where the meaning took part: the meaning ranks every
-	// document, so the hits beyond are "similar ones by meaning", not a count of hits.
-	let worded = $state<{ total: number; meaning: boolean } | null>(null);
-	// The total of a search is a lower bound, and so is that of its words: with a filter the
-	// index does not hold, it has more hits than the search checks. No action takes all of them
-	// then.
-	let atLeast = $state(false);
+	/** How many documents an answer counted. */
+	interface Tally {
+		/** Of which: as `asking` was then. */
+		of: string;
+		total: number;
+		/** What the words of a search found, where the meaning took part: the meaning ranks every
+		 * document, so the hits beyond are "similar ones by meaning", not a count of hits. */
+		words: number | null;
+		/** The total of a search is a lower bound, and so is that of its words: with a filter the
+		 * index does not hold, it has more hits than the search checks. No action takes all of them
+		 * then. */
+		atLeast: boolean;
+	}
+	// The numbers of the last answer count for the documents it was asked for, and for no others:
+	// not as the hits of a search still on its way.
+	let lastTally = $state.raw<Tally | null>(null);
+	const asking = $derived(JSON.stringify([documentsOf(params, query), scope.allUsers]));
+	const tally = $derived(lastTally?.of === asking ? lastTally : null);
 
 	// One page of documents at a time, 50 to a page or as chosen and remembered (25, 50, 100);
 	// the page stands in the link (`?page=`). The list counts its documents as the filters do; a
-	// search estimates its hits.
+	// search estimates its hits. Of an answer that a later request overtook nothing is taken.
+	const newest = latest();
 	const list = new Pager<Item>(async (offset, limit) => {
+		const [current, of] = [newest(), asking];
 		const base = apiQuery(filters, scope.allUsers);
 		if (searching) {
 			const words = query;
@@ -438,16 +501,21 @@
 					body: { q: words }
 				})
 			);
-			if (offset === 0) {
+			const total = data.estimated_total;
+			if (current()) {
 				searchNote.answered(words, data);
-				worded = { total: data.word_total, meaning: data.mode === 'hybrid' };
-				atLeast = data.total_at_least;
+				lastTally = {
+					of,
+					total,
+					words: data.mode === 'hybrid' ? data.word_total : null,
+					atLeast: data.total_at_least
+				};
 			}
 			const items = data.items.map((hit) => ({ document: hit.document, snippet: hit.snippet }));
-			return { items, total: data.estimated_total };
+			return { items, total };
 		}
 		const listed = listQuery();
-		const [data, counted] = await Promise.all([
+		const [data, { total }] = await Promise.all([
 			unwrap(
 				api.GET('/api/v1/documents', {
 					params: {
@@ -461,32 +529,30 @@
 					}
 				})
 			),
-			unwrap(api.GET('/api/v1/documents/count', { params: { query: listed } }))
+			countOf(listed)
 		]);
-		return {
-			items: data.items.map((document) => ({ document, snippet: [] })),
-			total: counted.total
-		};
+		if (current()) lastTally = { of, total, words: null, atLeast: false };
+		return { items: data.items.map((document) => ({ document, snippet: [] })), total };
 	}, rememberedPageSize('documents'));
 
 	const pageNumber = $derived(pageOf(page.url.searchParams));
 
-	/** Show another page: a new entry in the history (`replace`: none, the list changed). */
-	function goToPage(next: number, replace = false) {
-		void gotoSearching(pageHref(page.url, next), query, { replace });
+	/** Show another page: a new entry in the history, from the top of the page (`replace`:
+	 * neither, the list changed). */
+	function goToPage(next: number, replace = false): Promise<void> {
+		const entry = { sort: unnamedSort, replace, reset: !replace };
+		return gotoSearching(pageHref(page.url, next), query, entry);
 	}
 
 	/** Show `size` documents per page, on the page that holds the first one shown so far; that
 	 * page goes into the link (`replace`: the list did not change). */
 	async function resize(size: number) {
 		await list.resize(size);
-		if (list.page !== pageNumber) goToPage(list.page, true);
+		if (list.page !== pageNumber) await goToPage(list.page, true);
 	}
 
 	// How many documents the filters leave: estimated while searching, unknown until then.
-	const shownCount = $derived(
-		searching ? (list.loaded ? list.total : null) : (facets?.total ?? null)
-	);
+	const shownCount = $derived((searching ? tally : facets)?.total ?? null);
 
 	// Documents chosen for an action on many (web/DESIGN.md, "Choosing many"), in the selection
 	// mode the button beside the sort turns on: by id across the pages, or every hit of the
@@ -497,9 +563,7 @@
 	let allHits = $state(false);
 	const pageIds = $derived(list.items.map((item) => item.document.id));
 	const isChosen = (id: string) => allHits || chosen.has(id);
-	const hits = $derived(
-		!list.loaded ? null : searching ? Math.min(list.total, MAX_HITS) : list.total
-	);
+	const hits = $derived(tally && (searching ? Math.min(tally.total, MAX_HITS) : tally.total));
 	const chosenCount = $derived(allHits ? (hits ?? 0) : chosen.size);
 	const beyondPage = $derived(!allHits && hits !== null && hits > pageIds.length);
 
@@ -555,11 +619,11 @@
 		void listKey(event);
 	}
 
-	// The list whose every hit the action started last takes; null: documents by id.
+	// What the action started last takes every hit of (as `asking` was); null: documents by id.
 	let takenFrom: string | null = null;
 
 	function selection(): BulkSelection {
-		takenFrom = allHits ? shownKey : null;
+		takenFrom = allHits ? asking : null;
 		if (!allHits) return { ids: [...chosen], query: {} };
 		return { ids: null, query: listQuery(), words: searching ? query : undefined };
 	}
@@ -571,8 +635,8 @@
 	}
 
 	// Merging the chosen documents (web/DESIGN.md, "Page stack"): "PDF bearbeiten" with the
-	// pages of all of them in the order they were chosen, the first the one edited. The page
-	// knows the chosen documents it has shown; one it has not is asked for when merging starts.
+	// pages of all of them in the order they were chosen, the first the one edited. The page keeps
+	// every document it has shown: one chosen on another page is known here.
 	const seen = new SvelteMap<string, Document>();
 	$effect(() => {
 		for (const item of list.items) seen.set(item.document.id, item.document);
@@ -589,7 +653,7 @@
 		allHits
 			? searching || !facets
 				? null
-				: hitTypes(facets.document_types, filters.types)
+				: hitTypes(facets.document_types, filters)
 			: chosenDocuments.length === chosen.size
 				? countTypes(chosenDocuments.map((document) => document.document_type_id ?? null))
 				: null
@@ -601,62 +665,36 @@
 	let merging = $state<{ document: Mergeable; others: Mergeable[] } | null>(null);
 	let mergeOpen = $state(false);
 
-	async function startMerge() {
-		try {
-			const documents: Candidate[] = [];
-			for (const id of chosen) {
-				documents.push(
-					seen.get(id) ??
-						(await unwrap(api.GET('/api/v1/documents/{id}', { params: { path: { id } } })))
-				);
-			}
-			const blocked = mergeBlocked(documents, documents.length, false, session.user);
-			if (blocked) {
-				toast.error(blocked);
-				return;
-			}
-			const [first, ...others] = documents;
-			merging = { document: first, others };
-			mergeOpen = true;
-		} catch (error) {
-			toast.error(describeError(error));
-		}
-	}
-
-	// A row's menu changed its document: the list, its numbers and the lenses anew.
-	function rowChanged() {
-		void list.refresh();
-		void loadFacets();
-		void loadLensCounts();
-		void loadArchive();
+	function startMerge() {
+		const [document, ...others] = chosenDocuments;
+		merging = { document, others };
+		mergeOpen = true;
 	}
 
 	function merged() {
-		toast.success(m.merge_done());
 		letGo();
-		void list.refresh();
-		void loadFacets();
-		void loadLensCounts();
-		void loadArchive();
+		refreshAll();
 	}
 
 	// The action on the choice, followed by the page until it ends, whichever bar shows it.
 	// Then what it took is let go of: the documents by id, or with every hit all that is chosen
 	// in that list. What was chosen beside them while it ran stays.
-	const bulk = new BulkRun((taken) => {
-		if (taken) chosen.drop(taken);
-		else if (takenFrom === shownKey) letGo();
-		void list.refresh();
-		void loadFacets();
-		void loadLensCounts();
-		void loadArchive();
+	const bulk = new BulkRun({
+		onended: (taken) => {
+			if (taken) chosen.drop(taken);
+			else if (takenFrom === asking) letGo();
+		},
+		onchanged: refreshAll,
+		ondetails: (operation) => (skipped = operation)
 	});
+	// The action whose skipped documents are shown ("Details").
+	let skipped = $state<BulkOperation | null>(null);
 	onDestroy(() => bulk.stop());
 	// The bar shows from the start of the mode, and while an action runs; not in the stream.
 	const showBar = $derived((selecting || bulk.busy) && !streaming);
 
 	// While a search waits for its first page, the hint says when it takes long.
-	$effect(() => searchNote.waiting(meaning && searching && list.loading && !list.loaded));
+	$effect(() => searchNote.waiting(meaning && searching && list.loading && !tally));
 	// The index is not reachable: the list without words still works.
 	const indexDown = $derived(
 		list.error instanceof ApiError &&
@@ -664,52 +702,83 @@
 	);
 	const note = $derived(meaning && searching ? searchNote.about(query) : null);
 
-	// Reload when the words, filters or sort change: the choice is let go and the first page
-	// shows. Another page of the same list only loads that page.
-	// After a reconnect of the event stream the page shown is loaded again as it stands: nobody
-	// is thrown back to the first page by it.
-	let shownKey: string | null = null;
-	let seenGeneration = 0;
+	/** Which documents an address and the words show, in no order: not its sort, its page nor its
+	 * layout. */
+	function documentsOf(params: URLSearchParams, words: string): string {
+		const beside = ['page', 'layout', 'sort', 'sort_field'];
+		return JSON.stringify([[...params].filter(([name]) => !beside.includes(name)), words]);
+	}
+
+	/** Which list they show: its documents in the sort that holds there, with the one the history
+	 * entry `kept`. */
+	function keyOfList(params: URLSearchParams, words: string, kept?: string): string {
+		const order = [sortOf(params, words !== '', kept), sortFieldOf(params, words !== '')];
+		return JSON.stringify([documentsOf(params, words), order]);
+	}
+
+	// Another list (words, filters, sort) loads at the page of its address: the first (`go`), or
+	// after "back" the one it was left at. It lets go of the choice; another page of the same list
+	// only loads that page. The reach stands in no address: another one starts at the first page.
+	// While the stream stands instead of the list, the list waits, and loads once it is back.
+	let shown: { key: string; allUsers: boolean; listed: boolean } | null = null;
 	$effect(() => {
-		const shown = [...params].filter(([name]) => name !== 'page');
-		const shownList = `${JSON.stringify([shown, query])}|${scope.allUsers}`;
-		const generation = events.generation;
+		const key = keyOfList(params, query, sort);
+		const now = { key, allUsers: scope.allUsers, listed: !streaming };
 		const wanted = pageNumber;
-		const before = shownKey;
-		const reconnected = before !== null && generation !== seenGeneration;
-		shownKey = shownList;
-		seenGeneration = generation;
-		if (before !== shownList || reconnected) void loadFacets();
-		if (before !== null && before !== shownList) {
-			letGo();
-			if (wanted !== 1) {
-				goToPage(1, true);
-				return;
-			}
-		}
+		const before = shown;
+		shown = now;
+		const otherReach = before !== null && before.allUsers !== now.allUsers;
+		const same = before?.key === now.key && !otherReach;
+		if (before && !same) letGo();
 		// Not tracked: the pager's own state (its page, its size) is read while it loads.
 		untrack(() => {
-			if (before !== null && before === shownList && wanted === list.page) {
-				// The same list on the same page (the link took the page the pager is on, after a
-				// resize): only a reconnect loads it again, as it stands.
-				if (reconnected) void list.refresh();
-				return;
-			}
-			void list.go(wanted);
+			// The same list on the same page: the link took the page the pager is on, after a resize.
+			const there = same && before?.listed && wanted === list.page;
+			if (there || (same && !now.listed)) return;
+			round.begin();
+			if (now.listed) void list.go(otherReach ? 1 : wanted);
+			if (!same) void loadFacets();
+			if (otherReach && wanted !== 1) void goToPage(1, true);
 		});
 	});
 
-	// Back from a document one stands where one stood (`lib/list-place.svelte.ts`): the back
-	// button brings the place in the snapshot, the document's way back in its history entry; the
-	// focus on that document.
+	// What the page shows is read again where it stands, once for a burst: its rows for a step of
+	// a document being processed, its numbers too (the count, the facets, the lenses, the years,
+	// the stream) for an event that may change them, after a reconnect of the event stream and
+	// after an action of the page, whose own event comes with it.
+	let numbers = false;
+	const refresh = coalesced(() => {
+		if (numbers) round.begin();
+		if (!streaming) void list.refresh();
+		if (!numbers) return;
+		numbers = false;
+		void loadFacets();
+		void loadLensCounts();
+		void loadArchive();
+		streamVersion += 1;
+	}, LIST_PAUSE_MS);
+	function refreshAll() {
+		if (gone) return; // an action taken back from its toast, later
+		numbers = true;
+		refresh();
+	}
+	onChange(() => events.generation, refreshAll);
+
+	// Back from a document one stands where one stood (`lib/list-place.svelte.ts`), once the list
+	// or the lanes of the stream stand, those of its own filters: the back button brings the place
+	// in the snapshot, the document's way back in its history entry; the focus on that document.
 	const place = new ListPlace();
 	export const snapshot = {
 		capture: (): Place => ({ y: window.scrollY }),
 		restore: (kept: Place) => place.want(kept)
 	};
 	beforeNavigate(() => returnTo.rememberPlace('documents', { y: window.scrollY }));
+	const streamQuery = $derived(apiQuery(filters, scope.allUsers));
+	let lanesOf = $state.raw<typeof streamQuery | null>(null);
+	const lanesStand = $derived(JSON.stringify(lanesOf) === JSON.stringify(streamQuery));
 	$effect(() => {
-		if (place.wanted && list.loaded && !list.loading) void place.reach(() => listElement);
+		const stands = streaming ? lanesStand : list.loaded && !list.loading;
+		if (place.wanted && stands) void place.reach(() => listElement);
 	});
 
 	// Again when an admin switches the reach.
@@ -723,7 +792,7 @@
 	);
 
 	onMount(() => {
-		place.want(page.state.place);
+		place.want(entryState().place);
 		place.cameFrom(returnTo.takeDocument());
 		// Opened without filters, words or a lens: the filters this browser last set apply, in
 		// the URL as if the link had brought them. A link's own filters, its words and a lens go
@@ -732,7 +801,8 @@
 		const plain = !isFiltered(filters) && !searching && selected.length === 0;
 		if (remembered && plain && !params.has('lens')) {
 			const next = writeFilters(new URLSearchParams(page.url.search), remembered);
-			void gotoSearching(`?${next}`, query, { replace: true, reset: false });
+			restoring = true;
+			void go(next, query, { replace: true });
 		}
 		void pageLookup.load();
 		void loadLenses();
@@ -742,25 +812,10 @@
 		// from it on another page, the field takes the focus at once.
 		const withdrawSearch = offerPageSearch(showSearch);
 		if (location.hash === '#search') void tick().then(showSearch);
-		// An event fetches the list again, at most once in a while. Its numbers (the count, the
-		// facets, the lenses, the stream) only for an event that may change them; a step of a
-		// document being processed reads the rows alone, and only if the page shows that
-		// document (`lib/list-events.ts`).
-		let numbers = false;
-		const refresh = coalesced(() => {
-			void list.refresh();
-			if (!numbers) return;
-			numbers = false;
-			void loadFacets();
-			void loadLensCounts();
-			void loadArchive();
-			streamVersion += 1;
-		}, LIST_PAUSE_MS);
 		const stop = events.subscribe((event) => {
 			const wanted = listRefresh(event, (id) => list.items.some((item) => item.document.id === id));
-			if (wanted === 'none') return;
-			if (wanted === 'all') numbers = true;
-			refresh();
+			if (wanted === 'all') refreshAll();
+			else if (wanted === 'rows') refresh();
 		});
 		const stopMeaning = events.on('search.meaning_ready', (event) =>
 			searchNote.meaningReady(typeof event.query === 'string' ? event.query : '')
@@ -774,10 +829,25 @@
 		};
 	});
 
-	/** Show the list of `next`, searching for `words` (the words searched for so far). */
-	function go(next: URLSearchParams, words = query) {
+	// Filters that waited for the API (conditions being sealed) and the way back of an action may
+	// come once the page is left.
+	let gone = false;
+	onDestroy(() => {
+		gone = true;
+		dropChanges();
+	});
+
+	/** Show the list of `next`, searching for `words` (the words searched for so far): another
+	 * list from its first page on. A new entry in the history, unless it is to `replace` this.
+	 * Done once the address holds it. */
+	async function go(next: URLSearchParams, words = query, entry: { replace?: true } = {}) {
+		if (gone) return;
+		// Between a list and a search the remembered sort of the mode holds.
+		const kept = (words !== '') === searching ? unnamedSort : undefined;
+		if (keyOfList(next, words, kept) !== keyOfList(params, query, sort)) next.delete('page');
 		const search = next.toString();
-		void gotoSearching(search ? `?${search}` : page.url.pathname, words, { reset: false });
+		const url = search ? `?${search}` : page.url.pathname;
+		await gotoSearching(url, words, { ...entry, sort: kept, reset: false });
 	}
 
 	// What the page shows outside a lens is remembered for the next opening, whether a chip or
@@ -787,37 +857,37 @@
 		if (isFiltered(filters) && !params.has('lens')) rememberFilters(filters, session.user?.id);
 	});
 
-	function change(next: Filters) {
+	async function change(next: Filters) {
+		if (gone) return;
 		if (!params.has('lens')) rememberFilters(next, session.user?.id);
-		go(writeFilters(new URLSearchParams(page.url.search), next));
+		await go(writeFilters(new URLSearchParams(page.url.search), next));
 	}
 
 	function search(term: string) {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const next = new URLSearchParams(page.url.search);
-		// Between a list and a search the remembered sort of the mode holds.
 		next.delete('sort');
 		next.delete('sort_field');
 		// Words search every document: a selection by link ends.
 		if (term) next.delete('ids');
-		go(next, term);
+		void go(next, term);
 	}
 
 	function clearSelection() {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const next = new URLSearchParams(page.url.search);
 		next.delete('ids');
-		go(next);
+		void go(next);
 	}
 
 	function sortBy(value: string) {
 		const chosen = value as Sort;
-		rememberSort(chosen, searching);
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const next = new URLSearchParams(page.url.search);
 		next.set('sort', chosen);
 		if (!isFieldSort(chosen)) next.delete('sort_field');
-		go(next);
+		void go(next);
+		rememberSort(chosen, searching);
 	}
 
 	function show(next: Layout) {
@@ -828,7 +898,7 @@
 			// eslint-disable-next-line svelte/prefer-svelte-reactivity
 			const next = new URLSearchParams(page.url.search);
 			next.delete('layout');
-			go(next);
+			void go(next);
 		}
 	}
 
@@ -852,13 +922,13 @@
 		groupDocuments(list.items, lens?.grouping ?? 'sort', (item) => item.document, {
 			sort,
 			dueField: lens?.due_field_id ?? null,
-			today,
+			today: serverDay.today(),
 			lookup
 		})
 	);
 	function linesOf(item: Item) {
 		return cardFields.length > 0
-			? cardLines(item.document.fields, cardFields, lens?.due_field_id ?? null, today)
+			? cardLines(item.document.fields, cardFields, lens?.due_field_id ?? null, serverDay.today())
 			: [];
 	}
 	// The fields a lens shows on its cards, in its order.
@@ -964,7 +1034,7 @@
 
 {#snippet snippetLine(item: Item)}
 	{#if item.snippet.length > 0}
-		<span class="line-clamp-2 text-sm text-muted-foreground">
+		<span class="line-clamp-2 text-sm break-words text-muted-foreground">
 			{#each item.snippet as part, index (index)}
 				{#if part.match}
 					<Mark>{part.text}</Mark>
@@ -1033,7 +1103,7 @@ row of filters, on a desktop narrow by the title. -->
 		{lenses}
 		{variant}
 		active={lens?.id ?? null}
-		href={(entry) => `?${lensParams(entry, today)}`}
+		href={(entry) => `?${lensParams(entry, serverDay.today())}`}
 		allHref={page.url.pathname}
 		{changed}
 		counts={lensCounts}
@@ -1060,12 +1130,12 @@ row of filters, on a desktop narrow by the title. -->
 	<DocumentsBulkBar
 		count={chosenCount}
 		all={allHits}
-		offerAll={beyondPage && hits !== null && (searching ? !atLeast : hits <= MAX_DOCUMENTS)
+		offerAll={beyondPage && hits !== null && (searching ? !tally?.atLeast : hits <= MAX_DOCUMENTS)
 			? hits
 			: null}
-		unknown={searching && list.loaded && atLeast}
+		unknown={tally?.atLeast}
 		limit={!allHits && !searching && hits !== null && hits > MAX_DOCUMENTS ? MAX_DOCUMENTS : null}
-		capped={allHits && searching && list.loaded && list.total > MAX_HITS ? MAX_HITS : null}
+		capped={allHits && searching && tally && tally.total > MAX_HITS ? MAX_HITS : null}
 		{selection}
 		run={bulk}
 		{lookup}
@@ -1153,22 +1223,20 @@ is its own. -->
 				{/if}
 			</IconButton>
 			<PageTitle>{lens?.name ?? m.nav_documents()}</PageTitle>
-			{#if searching && list.loaded}
-				<p class="text-sm text-muted-foreground" aria-live="polite">
-					{#if !worded?.meaning || list.total <= worded.total}
-						{(atLeast ? m.search_total_at_least : m.search_total)({
-							count: formatNumber(list.total)
+			<p class="text-sm text-muted-foreground" aria-live="polite">
+				{#if searching && tally}
+					{#if tally.words === null || tally.total <= tally.words}
+						{(tally.atLeast ? m.search_total_at_least : m.search_total)({
+							count: formatNumber(tally.total)
 						})}
-					{:else if worded.total > 0}
-						{(atLeast ? m.search_total_meaning_at_least : m.search_total_meaning)({
-							count: formatNumber(worded.total)
+					{:else if tally.words > 0}
+						{(tally.atLeast ? m.search_total_meaning_at_least : m.search_total_meaning)({
+							count: formatNumber(tally.words)
 						})}
 					{:else}
 						{m.search_meaning_only()}
 					{/if}
-				</p>
-			{:else if facets && !searching}
-				<p class="text-sm text-muted-foreground" aria-live="polite">
+				{:else if facets && !searching}
 					{m.documents_total({ count: formatNumber(facets.total) })}
 					{#each summed as field (field.id)}
 						{@const text = sums && sumText(sums, field)}
@@ -1180,8 +1248,8 @@ is its own. -->
 							</span>
 						{/if}
 					{/each}
-				</p>
-			{/if}
+				{/if}
+			</p>
 			<div class="ml-auto flex items-center gap-2">
 				{@render searchForm(true)}
 				{#if lens && lookup}
@@ -1300,7 +1368,7 @@ is its own. -->
 						<Button
 							variant="ghost"
 							disabled={!isFiltered(filters)}
-							onclick={() => change(NO_FILTERS)}
+							onclick={() => void change(NO_FILTERS)}
 						>
 							{m.filters_reset()}
 						</Button>
@@ -1355,7 +1423,7 @@ is its own. -->
 						problem={draft.unreadable ? m.lens_conditions_unreadable() : undefined}
 						onsave={keep}
 						onsaveas={() => edit(null)}
-						ondiscard={() => lens && go(lensParams(lens, today), lens.query ?? '')}
+						ondiscard={() => lens && void go(lensParams(lens, serverDay.today()), lens.query ?? '')}
 					/>
 				{/if}
 				{#if lookup}
@@ -1391,8 +1459,10 @@ is its own. -->
 							variant="outline"
 							size="sm"
 							onclick={() => {
+								// Other hits in another order: from the first page on.
 								searchNote.withMeaning();
 								void list.reload();
+								if (pageNumber > 1) void goToPage(1);
 							}}
 						>
 							{m.search_with_meaning()}
@@ -1403,9 +1473,14 @@ is its own. -->
 
 			{#if showBar && !phone.current}{@render bulkBar()}{/if}
 			{#if streaming}
-				<StreamView query={apiQuery(filters, scope.allUsers)} {lookup} version={streamVersion} />
+				<StreamView
+					query={streamQuery}
+					{lookup}
+					version={streamVersion}
+					onread={(query) => (lanesOf = query)}
+				/>
 			{:else if list.error}
-				<LoadProblem problem={describeError(list.error)} onretry={() => list.reload()}>
+				<LoadProblem problem={describeError(list.error)} onretry={() => list.retry()}>
 					{#if indexDown}
 						<Button
 							variant="outline"
@@ -1500,7 +1575,7 @@ is its own. -->
 														<DocumentRowMenu
 															document={item.document}
 															href={documentHref(item.document.id, 'list')}
-															onchanged={rowChanged}
+															onchanged={refreshAll}
 														/>
 													{/if}
 												{/snippet}
@@ -1529,21 +1604,29 @@ is its own. -->
 	</div>
 </div>
 
-<BulkSkipped operation={bulk.skipped} onclose={() => (bulk.skipped = null)} />
+<BulkSkipped operation={skipped} {lookup} onclose={() => (skipped = null)} />
 
-{#if lookup}
-	<LensEditor
-		bind:open={editorOpen}
-		initial={editing}
-		{draft}
-		{lookup}
-		sample={list.items[0]?.document ?? null}
-		{today}
-		{lenses}
-		onsaved={saved}
-		ondeleted={deleted}
-	/>
-{/if}
+<OnDemand
+	load={() => import('#lib/components/LensEditor.svelte')}
+	wanted={editorOpen}
+	onfail={() => (editorOpen = false)}
+>
+	{#snippet children(LensEditor)}
+		{#if lookup}
+			<LensEditor
+				bind:open={editorOpen}
+				initial={editing}
+				{draft}
+				{lookup}
+				sample={list.items[0]?.document ?? null}
+				today={serverDay.today()}
+				{lenses}
+				onsaved={saved}
+				ondeleted={deleted}
+			/>
+		{/if}
+	{/snippet}
+</OnDemand>
 
 <LensOrder bind:open={ordering} {lenses} onchanged={() => void loadLenses()} />
 <PresetImportDialog

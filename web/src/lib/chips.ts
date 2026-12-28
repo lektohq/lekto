@@ -3,6 +3,7 @@
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
+import { tooLong } from '#lib/characters.ts';
 import { nameKey } from '#lib/name-key.ts';
 
 /** What a chip field takes, as the API does: the length of one value, the number of values. */
@@ -25,7 +26,7 @@ export function addChips(
 		const value = line.trim();
 		const known = next.some((other) => nameKey(other) === nameKey(value));
 		if (value === '' || known) continue;
-		if (value.length > maxlength || next.length >= max) left.push(value);
+		if (tooLong(value, maxlength) || next.length >= max) left.push(value);
 		else next.push(value);
 	}
 	return { values: next, left: left.join(' ') };

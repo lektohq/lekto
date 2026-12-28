@@ -273,3 +273,18 @@ describe('changesOf', () => {
 		expect(changesOf(log, graph, 2, [2, 1], lookup)).toBeNull();
 	});
 });
+
+describe('a space the document had none of', () => {
+	it('is no change told, whichever run had none', () => {
+		const [without, within] = [null, JOHNS].map((space) => ({
+			fields: [{ field: 'space', outcome: 'ok', value: space }]
+		}));
+		for (const [before, after] of [
+			[without, within],
+			[within, without]
+		]) {
+			const log = [entry('judge', 1, 'ok', before), entry('judge', 2, 'ok', after)];
+			expect(changesOf(log, graph, 2, [2, 1], lookup)).toBeNull();
+		}
+	});
+});

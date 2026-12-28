@@ -1,19 +1,20 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { createRawSnippet } from 'svelte';
+import { createRawSnippet, flushSync } from 'svelte';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { ReasonError } from '#lib/errors.ts';
-import { phone } from '#lib/phone.svelte.ts';
+import { low, phone } from '#lib/phone.svelte.ts';
 import { reasonText, type Reason } from '#lib/reasons.ts';
 import { leave } from '#lib/testing/leaving.ts';
+import { left } from '#lib/testing/layers.ts';
 import CodeDialog from './CodeDialog.svelte';
 import EditorShell from './EditorShell.svelte';
 import FormDialog from './FormDialog.svelte';
 import PasswordDialog from './PasswordDialog.svelte';
 
-vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
+vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
 // What the frames of a dialog with a form do alike, and where each has its own way: which
 // buttons stand there and in which order, what deleting asks and does, when closing asks, and
@@ -97,7 +98,7 @@ const press = (name: string) => screen.getByRole('button', { name });
 
 afterEach(() => {
 	phone.override(null);
-	vi.restoreAllMocks();
+	low.override(null);
 });
 
 describe('the buttons of a dialog', () => {
@@ -177,6 +178,71 @@ describe('the buttons of a dialog', () => {
 	);
 });
 
+describe('the frame in a low window (a phone held sideways)', () => {
+	const back = () => {};
+
+	it.each(FRAMES)('$name: is that of a phone', async ({ frame, given }) => {
+		const all = { ...given, back, description: 'What it is' };
+		phone.override(true);
+		show(frame, all);
+		await screen.findByRole('dialog');
+		const upright = [buttons(), screen.getByRole('dialog').className];
+		cleanup();
+		phone.override(false);
+		low.override(true);
+		show(frame, all);
+		const dialog = await screen.findByRole('dialog');
+		expect([buttons(), dialog.className]).toEqual(upright);
+		// The whole screen also where the window is as wide as a desktop's.
+		const from = (start: string) =>
+			dialog.className.split(' ').filter((is) => is.startsWith(start));
+		expect(from('sm:top-')).toEqual(['sm:top-0']);
+		expect(from('sm:max-h-')).toEqual(['sm:max-h-dvh']);
+		expect(from('sm:max-w-')).toEqual(['sm:max-w-none']);
+	});
+
+	it.each(FORMS)('$name: says why its action failed as on a phone', async ({ frame, given }) => {
+		const action = () => Promise.reject(new ReasonError({ code: 'input_missing', params: {} }));
+		const failed = async () => {
+			show(frame, { ...given, action });
+			await screen.findByRole('dialog');
+			await userEvent.setup().click(press('Create'));
+			return (await screen.findByRole('alert')).className;
+		};
+		phone.override(true);
+		const upright = await failed();
+		cleanup();
+		phone.override(false);
+		low.override(true);
+		expect(await failed()).toBe(upright);
+	});
+
+	it.each(FRAMES)(
+		'$name: keeps the field, the focus and what is typed as the window turns',
+		async ({ frame, given }) => {
+			phone.override(false);
+			show(frame, given);
+			const field = await screen.findByLabelText<HTMLInputElement>('Name');
+			await userEvent.setup().type(field, 'Haushalt');
+			for (const [narrow, flat] of [
+				[false, true],
+				[true, false],
+				[false, false]
+			]) {
+				phone.override(narrow);
+				low.override(flat);
+				flushSync();
+				expect(screen.queryByRole('button', { name: m.close() })).toEqual(
+					narrow || flat ? null : expect.anything()
+				);
+				expect(screen.getByLabelText('Name')).toBe(field);
+				expect(document.activeElement).toBe(field);
+				expect(field.value).toBe('Haushalt');
+			}
+		}
+	);
+});
+
 describe('the word on the button of a dialog', () => {
 	// The dialogs that ask for the password or a code hand it on to theirs.
 	const asking = { title: 'Codes', description: 'Confirm it.', onsubmit: () => Promise.resolve() };
@@ -237,7 +303,7 @@ describe('deleting in a dialog', () => {
 					.map((button) => button.textContent.trim())
 			).toEqual([m.cancel(), word]);
 			await user.click(within(asked).getByRole('button', { name: m.cancel() }));
-			await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+			await left('alertdialog');
 			expect(ondelete).not.toHaveBeenCalled();
 			expect(props.open).toBe(true);
 			// Back where the person was.
@@ -261,7 +327,7 @@ describe('deleting in a dialog', () => {
 			expect(screen.getByRole('alertdialog')).toBeTruthy();
 			expect(props.open).toBe(true);
 			finish();
-			await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+			await left('alertdialog');
 			expect(props.open).toBe(!closes);
 		}
 	);
@@ -374,7 +440,7 @@ describe('closing a dialog with a form', () => {
 			await question();
 			leave(LIST);
 			expect(props.open).toBe(false);
-			await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+			await left('alertdialog');
 		}
 	);
 
@@ -417,7 +483,7 @@ describe('closing a dialog with a form', () => {
 			await user.click(press('Create'));
 			await screen.findByRole('alert');
 			await user.click(press(m.cancel()));
-			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			await left('dialog');
 			props.open = true;
 			await screen.findByRole('dialog');
 			expect(screen.queryByRole('alert')).toBeNull();
@@ -538,7 +604,7 @@ describe('a second way to finish a dialog', () => {
 		await user.click(button('Reject'));
 		await screen.findByRole('alert');
 		await user.click(button(m.cancel()));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		props.open = true;
 		await screen.findByRole('dialog');
 		expect(screen.queryByRole('alert')).toBeNull();

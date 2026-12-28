@@ -34,7 +34,7 @@
 {#if back}
 	<BackLink href={back.href} label={back.label} />
 {/if}
-<div class="flex flex-col gap-1">
+<div class="flex flex-col gap-1 break-words">
 	<!-- As high as a button beside it, with actions or without (web/DESIGN.md, "Steady
 	     layout"). -->
 	<div class="flex min-h-10 flex-wrap items-center justify-between gap-3 max-sm:min-h-11">

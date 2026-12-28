@@ -9,6 +9,7 @@
  */
 import { fieldKey } from '#lib/check-fields.ts';
 import type { components } from '#lib/api/schema.ts';
+import { tooLong } from '#lib/characters.ts';
 import { everyOf } from '#lib/every-of.ts';
 import {
 	conditionsOf,
@@ -469,7 +470,7 @@ function actionFromApi(action: ApiAction): ActionNode {
 	return { ...clone(action), key: nextKey() };
 }
 
-function groupFromApi(group: ApiGroup): GroupNode {
+export function groupFromApi(group: ApiGroup): GroupNode {
 	return treeFromApi(group as ApiTree<ApiCondition>, conditionFromApi);
 }
 
@@ -755,9 +756,11 @@ export function allConditions(model: RuleModel): ConditionNode[] {
 /** The names of the steps that ask before the step at `index`: what its conditions and
  * templates may look at (`steps.<name>`). */
 export function asksBefore(model: RuleModel, index: number): string[] {
-	return model.actions
+	const names = model.actions
 		.slice(0, index)
 		.flatMap((action) => (action.type === 'ask_webhook' && action.name ? [action.name] : []));
+	// Two steps may bear one name while the rule is edited (saving refuses it).
+	return [...new Set(names)];
 }
 
 export function canAddCondition(model: RuleModel): boolean {
@@ -774,13 +777,23 @@ export function canAddGroup(model: RuleModel, group: GroupNode): boolean {
 	return canAddCondition(model) && level < LIMITS.depth;
 }
 
-/** The field an action sets alone; two such actions contradict each other. */
-function singleKey(action: ApiAction | ActionNode): string | null {
-	if (action.type === 'set_field') return fieldKey(action.field_id);
-	if (action.type === 'send_webhook') return `send_webhook:${action.webhook_id}`;
-	if (action.type === 'ask_webhook') return `step:${action.name}`;
-	if (action.type === 'add_tags' || action.type === 'remove_tags') return null;
-	if (action.type === 'force_review' || action.type === 'condition') return null;
+/** What a rule holds at most once (`_single_key` of the core): the field an action sets, a webhook
+ * it sends to, a step's name. Null for a step that may repeat. */
+function singleKey(action: ActionNode): string | null {
+	switch (action.type) {
+		case 'set_field':
+			return fieldKey(action.field_id);
+		case 'send_webhook':
+			return `send_webhook:${action.webhook_id}`;
+		case 'ask_webhook':
+			return `step:${action.name}`;
+		case 'add_tags':
+		case 'remove_tags':
+		case 'force_review':
+		case 'notify':
+		case 'condition':
+			return null;
+	}
 	return action.type;
 }
 
@@ -872,7 +885,7 @@ export function validate(model: RuleModel, fields: readonly FieldInfo[]): Record
 	const problems: Record<string, Problem> = {};
 	const name = model.name.trim();
 	if (name === '') problems.name = { code: 'name' };
-	else if (name.length > LIMITS.name)
+	else if (tooLong(name, LIMITS.name))
 		problems.name = { code: 'name_long', params: { max: LIMITS.name } };
 	if (
 		!Number.isInteger(model.priority) ||
@@ -1059,7 +1072,7 @@ function checkStepValue(op: Operator, value: Value): Problem | null {
 
 function checkText(value: Value, max: number): Problem | null {
 	if (typeof value !== 'string' || value.trim() === '') return { code: 'value' };
-	return value.length > max ? { code: 'text_long', params: { max } } : null;
+	return tooLong(value, max) ? { code: 'text_long', params: { max } } : null;
 }
 
 function checkFieldValue(field: FieldInfo, value: Value): Problem | null {
@@ -1215,7 +1228,7 @@ function checkAction(action: ActionNode, fields: readonly FieldInfo[]): Problem 
 		case 'set_resubmission':
 			return (
 				checkDate(dateFromApi(action.date), fields) ??
-				(action.note.length > LIMITS.text
+				(tooLong(action.note, LIMITS.text)
 					? { code: 'text_long', params: { max: LIMITS.text } }
 					: null)
 			);

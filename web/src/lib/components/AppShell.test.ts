@@ -3,14 +3,15 @@ import { createRawSnippet, tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LANGUAGE_NAMES, locales } from '#lib/i18n.ts';
 import { summaryOf } from '#lib/testing/documents.ts';
-import { openMenu } from '#lib/testing/layers.ts';
+import { openMenu, takeFromMenu } from '#lib/testing/layers.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { badgeLabel, inbox } from '#lib/inbox.svelte.ts';
 import { offerPageSearch } from '#lib/page-search.ts';
+import { goto } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { scope } from '#lib/scope.svelte.ts';
-import { SETTINGS } from '#lib/sections.ts';
+import { href, SETTINGS } from '#lib/sections.ts';
 import { session } from '#lib/session.svelte.ts';
 import { shortcutsDialog } from '#lib/shortcuts-dialog.svelte.ts';
 import AppShell from './AppShell.svelte';
@@ -24,10 +25,9 @@ afterEach(async () => {
 	session.clear();
 	phone.override(null);
 	scope.set(false);
-	// The shell reacts to the reach in an effect: let it run while the spies still stand.
+	// The shell reacts to the reach in an effect: let it run within this test.
 	await tick();
 	inbox.summary = null;
-	vi.restoreAllMocks();
 });
 
 function mainNavigation() {
@@ -183,6 +183,17 @@ describe('AppShell', () => {
 		expect(within(menu).getAllByRole('menuitemradio').length).toBeGreaterThanOrEqual(5);
 		expect(within(menu).getByText(m.theme_label())).toBeTruthy();
 		expect(within(menu).getByText(m.language_label())).toBeTruthy();
+	});
+
+	it('leads from the account menu to the settings', async () => {
+		phone.override(false);
+		signIn('user');
+		render(AppShell, { children });
+		await takeFromMenu(
+			screen.getByRole('button', { name: m.account_menu({ username: 'john' }) }),
+			SETTINGS.label()
+		);
+		expect(goto).toHaveBeenCalledWith(href(SETTINGS));
 	});
 
 	it('moves the account into the navigation sheet on a phone', async () => {

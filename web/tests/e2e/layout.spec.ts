@@ -1,26 +1,30 @@
-// The layout rules of web/DESIGN.md in a browser, for every area at the narrowest width a page
-// must reflow to, a phone's, a laptop's and a desktop's: nothing scrolls sideways, no step of a
-// run breaks its name letter by letter, every control is a finger's size on the phone (44
-// pixels, a larger invisible hit area counts) and at least 24 pixels wider, no page logs an
-// error, and none falls to the error page. Every area, with something in it: the spec creates
-// what the pages show (a contact, a type with a title pattern, a tag, a rule, a webhook, a
-// paused mailbox with a mail rule, a paused intake folder with a folder rule, a document, a
-// document in the trash, a deleted user where the instance has none yet) and deletes it again,
-// as far as the API lets it: a deleted user stays deleted, at most one per instance. The deleted
-// users stand unfolded when measured, the trash also in its selection mode (`STATES`). And
-// every frame a page opens, one of each: the navigation sheet and the filter sheet of the
-// phone, a dialog, a form dialog, an editor, a question, a menu. In a window lower than the
-// sidebar beside the documents, the sidebar scrolls and none of its parts is cut. Signs in as
-// the admin of the environment, as `areas.spec.ts` does. CI runs it
-// (`.github/workflows/ci.yml`, job `e2e`). `tests/layout-paths.test.ts` holds the pages and tabs
-// it measures against those of the app.
+// The layout rules of web/DESIGN.md in a browser, for every area from the narrowest width a page
+// must reflow to up to a desktop's (`WIDTHS`): nothing scrolls sideways, no text sticks
+// out of the box that holds it, no step of a run breaks its name letter by letter, every control
+// is a finger's size on the phone (44 pixels, a larger invisible hit area counts) and at least 24
+// pixels wider, no page logs an error, and none falls to the error page. Every area, with
+// something in it: the spec creates what the pages show (a contact, a type with a title pattern
+// and a field, a tag, a space, a rule, a webhook, a paused mailbox with a mail rule, a paused
+// intake folder with a folder rule, all with a word in their names that is wider than a phone; a
+// document, a document in the trash, a deleted user where the instance has none yet) and deletes it
+// again, as far as the API lets it: a deleted user stays deleted, at most one per instance. The
+// deleted users stand unfolded when measured, the trash also in its selection mode (`STATES`). And
+// every frame a page opens, one of each: the navigation sheet and the filter sheet of the phone, a
+// dialog, a form dialog, an editor, a question, a menu. In a window lower than the sidebar beside
+// the documents, the sidebar scrolls and none of its parts is cut. On a phone held sideways the same
+// frames, "Edit PDF" and a calendar: each within the window, with room for what scrolls in it and
+// for a field beside the keyboard, no field in text iOS zooms into. Signs in as the admin of the
+// environment, as `areas.spec.ts` does. CI runs it (`.github/workflows/ci.yml`, job `e2e`).
+// `tests/layout-paths.test.ts` holds the pages and tabs it measures against those of the app.
 //
-// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-e2e.md`.
 import { expect, type Locator, type Page } from '@playwright/test';
-import { signIn, test } from './fixtures.ts';
+import { seenArchived, signIn, test } from './fixtures.ts';
 import { watch } from './watch.ts';
 
 const NAME = `e2e-layout-${Date.now()}`;
+/** A name with a word of 60 characters. */
+const LONG = `${NAME} ${'Muster'.repeat(10)}`;
 
 const PATHS = [
 	'/ui/',
@@ -82,7 +86,9 @@ const ERROR_PAGE = 'error-page';
 const made = {
 	contact: '',
 	type: '',
+	field: '',
 	tag: '',
+	space: '',
 	rule: '',
 	webhook: '',
 	mailbox: '',
@@ -122,6 +128,7 @@ function madePaths(): string[] {
 const WIDTHS = [
 	{ name: 'narrow', width: 320, height: 640, target: 44, phone: true },
 	{ name: 'phone', width: 390, height: 844, target: 44, phone: true },
+	{ name: 'tablet', width: 768, height: 1024, target: 24, phone: false },
 	{ name: 'laptop', width: 1024, height: 768, target: 24, phone: false },
 	{ name: 'desktop', width: 1440, height: 900, target: 24, phone: false }
 ];
@@ -148,6 +155,41 @@ async function squeezed(page: Page) {
 			}
 		}
 		return found;
+	});
+}
+
+/** The texts of `root` that stick out sideways of the box that holds them, also where a card
+ * cuts them off and the page grows no wider. */
+async function spilled(root: Locator) {
+	return root.evaluate((root) => {
+		const found = new Set<string>();
+		const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+		while (texts.nextNode()) {
+			const text = texts.currentNode as Text;
+			// The labels of a chart place themselves.
+			if (!text.data.trim() || text.parentElement?.closest('svg, .sr-only')) continue;
+			const range = document.createRange();
+			range.selectNodeContents(text);
+			let { left, right } = range.getBoundingClientRect();
+			if (left === right) continue;
+			for (let box = text.parentElement; box && box !== root; box = box.parentElement) {
+				const { display, overflowX, position } = getComputedStyle(box);
+				if (display === 'inline' || display === 'contents') continue;
+				// A row that scrolls sideways may reach the edges of the screen.
+				if (overflowX === 'auto' || overflowX === 'scroll') break;
+				const edges = box.getBoundingClientRect();
+				if (overflowX !== 'visible') {
+					left = Math.max(left, edges.left);
+					right = Math.min(right, edges.right);
+				} else if (left < edges.left - 1 || right > edges.right + 1) {
+					found.add(`"${text.data.trim().slice(0, 40)}" sticks out of its box`);
+					break;
+				}
+				// A box with a place of its own may stand over an edge (the time between two steps).
+				if (position === 'absolute' || position === 'fixed') break;
+			}
+		}
+		return [...found];
 	});
 }
 
@@ -191,13 +233,17 @@ async function measure(root: Locator, target: number) {
 			}
 			// A larger invisible hit area (`after:absolute after:-inset-*`) counts: around the
 			// element when it is positioned, else around the box it is placed in; not where it is
-			// not drawn (`display: none`).
+			// not drawn (`display: none`). Its insets start inside the border of what it is placed in.
 			const after = getComputedStyle(element, '::after');
 			if (after.position === 'absolute' && after.content !== 'none' && after.display !== 'none') {
 				const placed = getComputedStyle(element).position !== 'static';
-				const base = placed ? box : (element.offsetParent?.getBoundingClientRect() ?? box);
-				w = Math.max(w, base.width - px(after.left) - px(after.right));
-				h = Math.max(h, base.height - px(after.top) - px(after.bottom));
+				const base = placed ? element : (element.offsetParent ?? element);
+				const outer = base.getBoundingClientRect();
+				const edge = getComputedStyle(base);
+				const wide = outer.width - px(edge.borderLeftWidth) - px(edge.borderRightWidth);
+				const high = outer.height - px(edge.borderTopWidth) - px(edge.borderBottomWidth);
+				w = Math.max(w, wide - px(after.left) - px(after.right));
+				h = Math.max(h, high - px(after.top) - px(after.bottom));
 			}
 			if (w + 0.5 < target || h + 0.5 < target) {
 				const name = (element.getAttribute('aria-label') ?? element.textContent ?? '').trim();
@@ -247,7 +293,7 @@ const FRAMES: Frame[] = [
 		path: () => '/ui/admin/master-data',
 		open: (page) =>
 			page
-				.getByRole('button', { name: new RegExp(`${NAME} Muster`) })
+				.getByRole('button', { name: new RegExp(NAME) })
 				.first()
 				.click()
 	},
@@ -268,18 +314,23 @@ const frameOf = (page: Page) =>
 	page.locator('[role="dialog"], [role="alertdialog"], [role="menu"]').last();
 
 test.beforeAll(async ({ admin }) => {
-	made.contact = (await admin.call('post', '/contacts', { name: `${NAME} Muster GmbH` })).id;
-	made.tag = (await admin.call('post', '/tags', { name: `${NAME} tag` })).id;
+	made.contact = (await admin.call('post', '/contacts', { name: LONG })).id;
+	made.tag = (await admin.call('post', '/tags', { name: LONG })).id;
 	// A type with a title pattern has a rule of its own, which the list of rules shows.
 	made.type = (
-		await admin.call('post', '/document-types', {
-			name: `${NAME} type`,
-			title_pattern: '{{ contact }}'
+		await admin.call('post', '/document-types', { name: LONG, title_pattern: '{{ contact }}' })
+	).id;
+	made.field = (
+		await admin.call('post', '/fields', {
+			name: LONG,
+			data_type: 'text',
+			document_type_ids: [made.type]
 		})
 	).id;
+	made.space = (await admin.call('post', '/spaces', { name: LONG })).id;
 	made.rule = (
 		await admin.call('post', '/rules', {
-			name: `${NAME} rule`,
+			name: LONG,
 			triggers: ['change'],
 			conditions: { all: [{ field: 'contact', op: 'missing' }] },
 			actions: [{ type: 'add_tags', tag_ids: [made.tag] }],
@@ -288,14 +339,14 @@ test.beforeAll(async ({ admin }) => {
 	).id;
 	made.webhook = (
 		await admin.call('post', '/webhooks', {
-			name: `${NAME} webhook`,
+			name: LONG,
 			url: 'https://hooks.example.invalid/lekto',
 			active: false
 		})
 	).id;
 	made.mailbox = (
 		await admin.call('post', '/mailboxes', {
-			name: `${NAME} mailbox`,
+			name: LONG,
 			host: 'imap.example.invalid',
 			port: 993,
 			security: 'tls',
@@ -309,7 +360,7 @@ test.beforeAll(async ({ admin }) => {
 	made.mailRule = (
 		await admin.call('post', '/mail-rules', {
 			mailbox_id: made.mailbox,
-			name: `${NAME} mail rule`,
+			name: LONG,
 			user_id: me.user.id,
 			enabled: false
 		})
@@ -317,7 +368,7 @@ test.beforeAll(async ({ admin }) => {
 	// Never read: its path is not there.
 	made.folder = (
 		await admin.call('post', '/intake-folders', {
-			name: `${NAME} folder`,
+			name: LONG,
 			path: `/${NAME}`,
 			enabled: false
 		})
@@ -325,7 +376,7 @@ test.beforeAll(async ({ admin }) => {
 	made.folderRule = (
 		await admin.call('post', '/folder-rules', {
 			folder_id: made.folder,
-			name: `${NAME} folder rule`,
+			name: LONG,
 			user_id: me.user.id,
 			enabled: false
 		})
@@ -349,6 +400,7 @@ test.beforeAll(async ({ admin }) => {
 			spaces: removal.blocking_spaces.map(({ space_id }) => ({ space_id, remove: true }))
 		});
 	}
+	await admin.call('post', `/documents/${made.document}/move`, { space_id: made.space });
 	await admin.call('patch', `/documents/${made.document}`, {
 		contact_id: made.contact,
 		document_type_id: made.type,
@@ -373,6 +425,8 @@ test.afterAll(async ({ admin }) => {
 	await admin.discard('/intake-folders', made.folder);
 	await admin.discard('/webhooks', made.webhook);
 	await admin.discard('/rules', made.rule);
+	await admin.discard('/spaces', made.space);
+	await admin.discard('/fields', made.field);
 	await admin.discard('/document-types', made.type);
 	await admin.discard('/tags', made.tag);
 	await admin.discard('/contacts', made.contact);
@@ -403,6 +457,7 @@ for (const size of WIDTHS) {
 			const { overflow, small } = await measure(page.locator('html'), size.target);
 			if (overflow > 1) findings.push(`${name}: ${overflow} px wider than the window`);
 			for (const control of small) findings.push(`${name}: ${control}`);
+			for (const text of await spilled(page.locator('html'))) findings.push(`${name}: ${text}`);
 			for (const step of await squeezed(page)) findings.push(`${name}: ${step}`);
 		}
 		// What a page opens above itself: the frame alone, the page behind it was measured.
@@ -418,6 +473,7 @@ for (const size of WIDTHS) {
 			const { overflow, small } = await measure(layer, size.target);
 			if (overflow > 1) findings.push(`${frame.name}: ${overflow} px wider than itself`);
 			for (const control of small) findings.push(`${frame.name}: ${control}`);
+			for (const text of await spilled(layer)) findings.push(`${frame.name}: ${text}`);
 		}
 		expect(findings).toEqual([]);
 		expect(problems).toEqual([]);
@@ -446,6 +502,107 @@ test('the sidebar beside the documents scrolls as a whole in a low window', asyn
 		}));
 	expect(sidebar.scrolls).toBe(true);
 	expect(sidebar.cut).toEqual([]);
+	expect(problems).toEqual([]);
+	await context.close();
+});
+
+// A phone held sideways, and what its keyboard leaves of the window.
+const SIDEWAYS = { width: 844, height: 390 };
+const BESIDE_KEYBOARD = { width: 844, height: 190 };
+/** What scrolls in a frame has at least the height of two fields with their labels. */
+const ROOM = 120;
+
+const LOW_FRAMES: Frame[] = [
+	...FRAMES,
+	{
+		name: 'editor (the pages of a PDF)',
+		path: () => `/ui/documents/${made.document}`,
+		open: async (page) => {
+			await page.getByRole('button', { name: 'More actions', exact: true }).click();
+			await page.getByRole('menuitem', { name: 'Edit PDF' }).click();
+		}
+	},
+	{
+		name: 'calendar (the day of a resubmission)',
+		path: () => `/ui/documents/${made.document}`,
+		open: async (page) => {
+			await page.getByRole('button', { name: 'Resubmit', exact: true }).first().click();
+			await frameOf(page).getByRole('button', { name: 'Choose in the calendar' }).click();
+		}
+	}
+];
+
+/** What of a frame lies outside the window, what scrolls in it with less than `ROOM`, and, under
+ * a finger (`touch`), its fields whose text is smaller than 16 px. */
+async function pinched(layer: Locator, touch: boolean) {
+	return layer.evaluate(
+		(layer, { room, touch }) => {
+			const found: string[] = [];
+			const { top, bottom } = layer.getBoundingClientRect();
+			const outside = Math.round(Math.max(-top, bottom - window.innerHeight));
+			if (outside > 0) found.push(`${outside} px outside the window`);
+			for (const part of layer.querySelectorAll<HTMLElement>(':not(textarea)')) {
+				if (!/auto|scroll/.test(getComputedStyle(part).overflowY)) continue;
+				if (part.scrollHeight > part.clientHeight + 1 && part.clientHeight < room) {
+					found.push(`${part.clientHeight} px for what scrolls`);
+				}
+			}
+			if (!touch) return found;
+			const typed = layer.querySelectorAll<HTMLElement>(
+				'input:not([type="checkbox"], [type="radio"], [type="file"], [type="color"], [hidden]), textarea, select'
+			);
+			for (const field of typed) {
+				const size = parseFloat(getComputedStyle(field).fontSize);
+				if (field.getClientRects().length > 0 && size < 16) {
+					found.push(`"${field.getAttribute('aria-label') ?? field.id}" in ${size} px`);
+				}
+			}
+			return found;
+		},
+		{ room: ROOM, touch }
+	);
+}
+
+// A head and a foot that stay leave a low window nothing between them (web/DESIGN.md, "Dialogs,
+// sheets, editors").
+test('every frame has its room on a phone held sideways', async ({ browser, browserName }) => {
+	// Firefox knows no phone, whose pointer is a finger.
+	const touch = browserName === 'chromium';
+	const context = await browser.newContext({
+		viewport: SIDEWAYS,
+		hasTouch: true,
+		...(touch && { isMobile: true })
+	});
+	const page = await context.newPage();
+	const problems = watch(page);
+	await signIn(page);
+	// "Edit PDF" needs the pages of an archive.
+	await seenArchived(page, [made.document]);
+
+	const findings: string[] = [];
+	for (const frame of LOW_FRAMES) {
+		await page.setViewportSize(SIDEWAYS);
+		await page.goto(frame.path());
+		await page.waitForLoadState('networkidle');
+		await frame.open(page);
+		const layer = frameOf(page);
+		await layer.waitFor();
+		// Let it come to rest: a sheet slides in.
+		await page.waitForTimeout(400);
+		for (const finding of await pinched(layer, touch)) findings.push(`${frame.name}: ${finding}`);
+		const field = layer.locator('input:not([type="file"], [type="checkbox"]), textarea').first();
+		if ((await field.count()) === 0) continue;
+		await page.setViewportSize(BESIDE_KEYBOARD);
+		await page.waitForFunction((height) => window.innerHeight === height, BESIDE_KEYBOARD.height);
+		// As the browser does once its keyboard stands.
+		await field.evaluate((field) => {
+			field.focus();
+			field.scrollIntoView({ block: 'nearest' });
+		});
+		// The whole of it but for a rounded pixel.
+		await expect.soft(field, `${frame.name}: its field`).toBeInViewport({ ratio: 0.95 });
+	}
+	expect(findings).toEqual([]);
 	expect(problems).toEqual([]);
 	await context.close();
 });

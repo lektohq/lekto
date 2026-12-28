@@ -1,7 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { masterSortOf, rememberMasterSort, sortItems } from './master-pages.ts';
-
-afterEach(() => localStorage.clear());
 
 describe('the sort of a master data list', () => {
 	it('is by name until one is chosen; the link wins over the one remembered', () => {

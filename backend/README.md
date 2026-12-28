@@ -352,7 +352,8 @@ the months begin in (`tz`); a report is kept for a minute per API process (`serv
   direction. Words end at the gaps between the characters, not at spaces.
   Pages are separated by a form feed on a line of its own. Headers and footers stay in the
   text. The structure is Lekto's own JSON:
-  the pages with their size, the lines and words with boxes in fractions of the page as shown.
+  the pages with their size and how far each is turned to read upright, the lines and words with
+  boxes in fractions of the page as shown (a page read across too).
   Docling is not used (`.knowledge/decisions/2026-10-14-layout-text-not-docling.md`).
 - Previews: PDFium (pypdfium2) renders, in a child, Pillow encodes WebP. All use of
   PDFium in a process shares one lock.
@@ -447,6 +448,9 @@ members of the space it left keep their state, moving is no seeing.
 - **Summary** (`GET /inbox/summary`): the count of each tab, everything open together (what the
   badge counts), and the worst lane among the open documents, red before yellow before green;
   null with nothing open but documents in processing.
+- **Order** (`GET /inbox/order`): what stands open as ids with their tabs, each document once where
+  the list has it first, the first 1,000 and how many there are: the web UI steps from one to the
+  next by it. No document is read for it; `GET /documents/order` tells the same of a list.
 - Lists and search mark what stands open in the caller's inbox (`in_inbox`), with one query
   for the seen marks of a page.
 - Seen sends no event: the web UI refreshes after its own action;
@@ -1405,13 +1409,14 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
   the rules `problem_reason` beside `problem` (`ArrivalStepOut.problem` is the reason alone); a
   document the adapters cannot process fails its node with the error's own code
   (`DomainError.reason`). A migration gives the default reasons of its reviews with their codes
-  (`ImportedReviewIn.code`, one of
-  `paperless_*_review` with `name`); a reason a person wrote has none. The OpenAPI document lists every code with its parameters and how each is
-  written (`x-reasons`: `text`, `number`, `percent` (0 to 1), `date`, `value` (a field's value
-  as a reason shows it: true or false for yes or no, null for none), `names`, `fields` (check
-  fields), `rule_values`). `text` is a reason as written (a person's, or one stored before
-  codes); the log keeps the English text beside the codes, and an entry from before has the
-  text only. Clients translate the codes they know and show the text for the others.
+  (`ImportedReviewIn.code`, one of `paperless_*_review` with `name`); a reason a person wrote has
+  none. The OpenAPI document lists every code with its parameters and the kind of each
+  (`x-reasons`; `KINDS` in `core/domain/reasons.py` says what a client gets of a kind): what is a
+  code, a size or a day has a kind of its own, so that a client writes it in its words, and only
+  what stands as it is (a name, a value read, a path) is `text`. The code `text` is a reason as
+  written (a person's, or one stored before codes); the log keeps the English text beside the
+  codes, and an entry from before has the text only. Clients translate the codes they know and
+  show the text for the others.
 - Errors are problem details (RFC 9457, `application/problem+json`) and documented per endpoint.
   An error with a code of its own carries it as `reason` beside `detail` (a domain error raised
   with a `Reason`; one raised with a text has none). A request that does not fit (422) lists

@@ -175,10 +175,14 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
         )
         return await self._entities((await self._tx.read(statement)).all())
 
-    async def count_trash(self, user: UserId | None, *, space: SpaceId | None = None) -> int:
+    async def count_trash(
+        self, user: UserId | None, *, space: SpaceId | None = None, field: FieldId | None = None
+    ) -> int:
         criteria: list[ColumnElement[bool]] = [] if user is None else [visible_to(user)]
         if space is not None:
             criteria.append(t.documents.c.space_id == space)
+        if field is not None:
+            criteria += _of_values(DocumentFilter(field=field))
         statement = select(func.count()).select_from(t.documents).where(_IN_TRASH, *criteria)
         return int((await self._tx.read(statement)).scalar_one())
 
@@ -304,6 +308,19 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
     ) -> list[Document]:
         return await self._query(None, filter, order=order, after=after, limit=limit, offset=offset)
 
+    async def ids(
+        self,
+        filter: DocumentFilter,
+        user: UserId | None,
+        *,
+        order: DocumentOrder = NEWEST_FIRST,
+        limit: int,
+    ) -> list[DocumentId]:
+        statement = await self._listed(
+            select(t.documents.c.id), user, filter, order=order, limit=limit
+        )
+        return [DocumentId(id) for id in (await self._tx.read(statement)).scalars()]
+
     async def ages(
         self, filter: DocumentFilter, *, limit: int
     ) -> list[tuple[DocumentId, date | None, datetime]]:
@@ -380,12 +397,17 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
         return int((await self._tx.read(statement)).scalar_one())
 
     async def matching_ids(
-        self, filter: DocumentFilter, user: UserId | None, among: Collection[DocumentId]
+        self,
+        filter: DocumentFilter,
+        user: UserId | None,
+        among: Collection[DocumentId],
+        *,
+        with_trash: bool = False,
     ) -> set[DocumentId]:
         if not among:
             return set()
         statement = select(t.documents.c.id).where(
-            among_ids(t.documents.c.id, among), *_criteria(user, filter)
+            among_ids(t.documents.c.id, among), *_criteria(user, filter, with_trash=with_trash)
         )
         return {DocumentId(id) for id in (await self._tx.read(statement)).scalars()}
 
@@ -498,7 +520,23 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
         limit: int,
         offset: int = 0,
     ) -> list[Document]:
-        documents = t.documents
+        statement = await self._listed(
+            select(t.documents), user, filter, order=order, after=after, limit=limit, offset=offset
+        )
+        return await self._entities((await self._tx.read(statement)).all())
+
+    async def _listed(
+        self,
+        statement: Select[Any],
+        user: UserId | None,
+        filter: DocumentFilter,
+        *,
+        order: DocumentOrder,
+        after: DocumentPosition | None = None,
+        limit: int,
+        offset: int = 0,
+    ) -> Select[Any]:
+        """`statement` on the documents table for the documents of a list, in its order."""
         numeric = False
         if order.key is SortKey.FIELD:
             definitions = t.field_definitions
@@ -512,12 +550,7 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
         criteria = _criteria(user, filter)
         if behind is not None:
             criteria.append(behind)
-        rows = (
-            await self._tx.read(
-                select(documents).where(*criteria).order_by(*sorting).offset(offset).limit(limit)
-            )
-        ).all()
-        return await self._entities(rows)
+        return statement.where(*criteria).order_by(*sorting).offset(offset).limit(limit)
 
     async def count_all(self) -> int:
         statement = select(func.count()).select_from(t.documents).where(_IN_USE)
@@ -1016,12 +1049,12 @@ def _from_iso(value: str | None) -> datetime | None:
 
 
 def _criteria(
-    user: UserId | None, filter: DocumentFilter | None = None
+    user: UserId | None, filter: DocumentFilter | None = None, *, with_trash: bool = False
 ) -> list[ColumnElement[bool]]:
-    """What a document must meet: one `user` may read (None: any) that matches `filter`; the
-    same for every query and count of documents."""
+    """What a document must meet: one `user` may read (None: any) that matches `filter`, not in
+    the trash unless `with_trash`; the same for every query and count of documents."""
     return [
-        _IN_USE,
+        *([] if with_trash else [_IN_USE]),
         *([] if user is None else [visible_to(user)]),
         *([] if filter is None else _matching(filter, user)),
     ]

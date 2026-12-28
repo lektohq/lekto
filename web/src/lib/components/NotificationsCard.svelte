@@ -18,34 +18,41 @@
 	import SwitchRow from '#lib/components/SwitchRow.svelte';
 	import { without } from '#lib/entries.ts';
 	import { describeError, reportError } from '#lib/errors.ts';
-	import { getLocale, formatMoment } from '#lib/i18n.ts';
+	import { formatMoment } from '#lib/i18n.ts';
+	import { KeptChoice } from '#lib/kept-choice.svelte.ts';
 	import { latest } from '#lib/latest.ts';
 	import { appleDevice } from '#lib/install.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		currentSubscription,
-		deviceName,
 		notificationsBlocked,
 		pushSupport,
 		subscribe,
+		switchDeviceOff,
+		switchDeviceOn,
 		unblockSteps,
 		watchPermission,
 		type UnblockStep
 	} from '#lib/push-device.ts';
+	import { session } from '#lib/session.svelte.ts';
 
 	// Settings › Benachrichtigungen (web/DESIGN.md, "App"): this device (switch on, test, switch
 	// off; on an iPhone in Safari the way into the app instead), what the person is told about,
 	// whether titles show on a locked screen, and their devices.
 	type Device = components['schemas']['PushDeviceOut'];
 	type Kind = components['schemas']['PushPreferencesOut']['offered'][number];
+	type Choice = { kinds: Kind[]; titles: boolean };
 
 	const support = pushSupport();
 	let enabled = $state<boolean | null>(null);
 	let publicKey = $state<string | null>(null);
 	let devices = $state<Device[] | null>(null);
 	let devicesTitle = $state<HTMLElement | null>(null);
-	let kinds = $state<Kind[]>([]);
-	let titles = $state(true);
+	// A switch takes effect at once (web/DESIGN.md, "Saving and leaving").
+	const choice = new KeptChoice<Choice>({ kinds: [], titles: true }, (body) =>
+		unwrap(api.PUT('/api/v1/push/preferences', { body }))
+	);
+	const { kinds, titles } = $derived(choice.current);
 	let endpoint = $state<string | null>(null);
 	let problem = $state<string | null>(null);
 	let busy = $state(false);
@@ -82,6 +89,7 @@
 	const begin = latest();
 	async function load() {
 		const current = begin();
+		const read = choice.reading();
 		problem = null;
 		try {
 			const [settings, list, preferences] = await Promise.all([
@@ -93,9 +101,8 @@
 			enabled = settings.enabled;
 			publicKey = settings.public_key;
 			devices = list;
-			kinds = preferences.kinds;
-			titles = preferences.titles;
 			offered = preferences.offered;
+			read(preferences);
 			endpoint =
 				support === 'ready' ? ((await currentSubscription(publicKey))?.endpoint ?? null) : null;
 		} catch (failure) {
@@ -122,17 +129,7 @@
 				toast.error(m.notifications_unsupported());
 				return;
 			}
-			const keys = subscription.toJSON().keys ?? {};
-			await unwrap(
-				api.POST('/api/v1/push/devices', {
-					body: {
-						endpoint: subscription.endpoint,
-						keys: { p256dh: keys.p256dh ?? '', auth: keys.auth ?? '' },
-						name: deviceName(),
-						locale: getLocale()
-					}
-				})
-			);
+			if (session.user) await switchDeviceOn(session.user.id, subscription);
 			await load();
 		} catch (failure) {
 			reportError(failure);
@@ -150,7 +147,7 @@
 		const device = removing;
 		if (!device) return;
 		await unwrap(api.DELETE('/api/v1/push/devices/{id}', { params: { path: { id: device.id } } }));
-		if (device.endpoint === endpoint) await (await currentSubscription())?.unsubscribe();
+		if (device.endpoint === endpoint) await switchDeviceOff();
 		if (devices) devices = without(devices, device.id);
 		focusAfterDelete(null, devicesTitle);
 		void load();
@@ -175,29 +172,11 @@
 		}
 	}
 
-	// A switch takes effect at once (web/DESIGN.md, "Saving and leaving"). Only the latest
-	// switch's answer, or its failure, sets them: an earlier one coming last changes nothing.
-	const beginSave = latest();
-	async function save(nextKinds: Kind[], nextTitles: boolean) {
-		const before = { kinds, titles };
-		const current = beginSave();
-		kinds = nextKinds;
-		titles = nextTitles;
-		try {
-			const saved = await unwrap(
-				api.PUT('/api/v1/push/preferences', { body: { kinds: nextKinds, titles: nextTitles } })
-			);
-			if (!current()) return;
-			kinds = saved.kinds;
-			titles = saved.titles;
-		} catch (failure) {
-			if (current()) ({ kinds, titles } = before);
-			reportError(failure);
-		}
-	}
+	const save = (next: Choice) => void choice.choose(next).catch(reportError);
 
 	function toggle(kind: Kind, on: boolean) {
-		void save(on ? [...new Set([...kinds, kind])] : kinds.filter((item) => item !== kind), titles);
+		const others = kinds.filter((item) => item !== kind);
+		save({ kinds: on ? [...others, kind] : others, titles });
 	}
 </script>
 
@@ -282,7 +261,7 @@
 				class="min-h-11"
 				label={m.notifications_titles()}
 				line={m.notifications_titles_hint()}
-				bind:checked={() => titles, (on) => void save(kinds, on)}
+				bind:checked={() => titles, (on) => save({ kinds, titles: on })}
 			/>
 		</Card.Content>
 	</Card.Root>

@@ -7,18 +7,25 @@
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
+import { m } from '#lib/paraglide/messages.js';
+import { own } from '#lib/utils.ts';
 
 /** The media type of a mail. */
 export const MAIL_TYPE = 'message/rfc822';
 
-/** The media types the API takes, with the endings a file of each may have. */
-const ACCEPTED: Record<string, readonly string[]> = {
-	'application/pdf': ['pdf'],
-	'image/jpeg': ['jpg', 'jpeg'],
-	'image/png': ['png'],
-	'image/tiff': ['tif', 'tiff'],
-	[MAIL_TYPE]: ['eml']
+/** The media types the API takes: what a file of each is called, and the endings it may have. */
+const ACCEPTED: Record<string, { label: () => string; endings: readonly string[] }> = {
+	'application/pdf': { label: () => 'PDF', endings: ['pdf'] },
+	'image/jpeg': { label: () => 'JPEG', endings: ['jpg', 'jpeg'] },
+	'image/png': { label: () => 'PNG', endings: ['png'] },
+	'image/tiff': { label: () => 'TIFF', endings: ['tif', 'tiff'] },
+	[MAIL_TYPE]: { label: m.file_type_mail, endings: ['eml'] }
 };
+
+/** What a file of a media type is called ("PDF", "Mail"); a type the UI does not take as it is. */
+export function fileTypeLabel(type: string): string {
+	return own(ACCEPTED, type)?.label() ?? type;
+}
 
 /** For the `accept` of a file input: the types, and the mail's ending. */
 export const ACCEPT = [...Object.keys(ACCEPTED), '.eml'].join(',');
@@ -54,7 +61,7 @@ export function skipReason(name: string, type: string): SkipReason | null {
 	if (Object.hasOwn(ACCEPTED, type)) return null;
 	const ending = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '';
 	const unnamed = type === '' || type === 'application/octet-stream';
-	return unnamed && Object.values(ACCEPTED).some((endings) => endings.includes(ending))
+	return unnamed && Object.values(ACCEPTED).some(({ endings }) => endings.includes(ending))
 		? null
 		: 'type';
 }

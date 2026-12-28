@@ -4,6 +4,7 @@ import { m } from '#lib/paraglide/messages.js';
 import * as periods from '#lib/periods.ts';
 import FieldValueInput from './FieldValueInput.svelte';
 import PeriodInput from './PeriodInput.svelte';
+import { typePartially } from '#lib/testing/date.ts';
 import { fieldOf } from '#lib/testing/master-data.ts';
 
 // What is typed is read through, counted.
@@ -49,6 +50,22 @@ describe('PeriodInput', () => {
 		expect(
 			(screen.getByLabelText(m.field_period_from_of({ name: NAME })) as HTMLInputElement).value
 		).toBe('2026-04-01');
+	});
+
+	it('cannot be read while from or to is typed in part', async () => {
+		const onunreadable = vi.fn();
+		render(PeriodInput, {
+			value: { start: '2026-04-01', end: '2026-06-30' },
+			label: NAME,
+			onunreadable
+		});
+		for (const name of [m.field_period_from_of, m.field_period_to_of]) {
+			const field = screen.getByLabelText(name({ name: NAME }));
+			await typePartially(field);
+			expect(onunreadable).toHaveBeenLastCalledWith(true);
+			await fireEvent.input(field, { target: { value: '2026-05-01' } });
+			expect(onunreadable).toHaveBeenLastCalledWith(false);
+		}
 	});
 
 	it('does not walk through the readable prefixes of what is typed', async () => {

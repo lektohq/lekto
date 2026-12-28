@@ -7,12 +7,14 @@ import { TEMPLATES_GUIDE } from '#lib/templates/guide.ts';
 import { newDate } from '#lib/rules/model.ts';
 import TemplateInput from './TemplateInput.svelte';
 import { type Routes, fakeApi, calls } from '#lib/testing/api.ts';
+import { listedOf } from '#lib/testing/documents.ts';
 import { leave } from '#lib/testing/leaving.ts';
 import { fieldOf } from '#lib/testing/master-data.ts';
 import { previewOf, openTemplateEditor } from '#lib/testing/templates.ts';
 import { settled } from '#lib/testing/time.ts';
+import { left } from '#lib/testing/layers.ts';
 
-vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
+vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
 const PAYSLIP = '0199a6c4-0000-7000-8000-0000000000e1';
 let fetchMock: ReturnType<typeof fakeApi>;
@@ -65,7 +67,7 @@ function serve(more: Routes = {}) {
 		'GET /api/v1/documents': (_, url) => {
 			listed.push(url);
 			return {
-				items: [{ id: 'd1', title: 'Lohn März', original_filename: 'lohn-03.pdf' }],
+				items: [listedOf({ id: 'd1', title: 'Lohn März', original_filename: 'lohn-03.pdf' })],
 				next_cursor: null
 			};
 		},
@@ -152,7 +154,7 @@ describe('TemplateInput', () => {
 		expect(row.className).not.toContain('outline-none');
 		expect(row.className.split(' ')).toContain('max-sm:min-h-11');
 		expect(within(sheet).getByRole('button', { name: 'upcase' }).className).toContain(
-			'max-sm:after:-inset-y-1.5'
+			'max-sm:hit-area'
 		);
 		// Its footer is a dialog's: "Abbrechen" as a ghost before the action.
 		const cancel = within(sheet).getByRole('button', { name: m.cancel() });
@@ -200,7 +202,7 @@ describe('TemplateInput', () => {
 		);
 
 		await user.click(within(sheet).getByRole('button', { name: m.template_editor_apply() }));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect((screen.getByLabelText(m.master_title_pattern()) as HTMLTextAreaElement).value).toBe(
 			'Lohn {{ field.la_brutto | upcase }}'
 		);
@@ -246,7 +248,7 @@ describe('TemplateInput', () => {
 		const draft = (await within(sheet).findByLabelText(m.template_editor())) as HTMLTextAreaElement;
 		await user.type(draft, ' it');
 		await user.click(within(sheet).getByRole('button', { name: m.cancel() }));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect((screen.getByLabelText('Reason') as HTMLTextAreaElement).value).toBe('Check');
 	});
 
@@ -259,14 +261,14 @@ describe('TemplateInput', () => {
 		await user.keyboard('{Escape}');
 		const asked = await screen.findByRole('alertdialog', { name: m.unsaved_title() });
 		await user.click(within(asked).getByRole('button', { name: m.cancel() }));
-		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		await left('alertdialog');
 		// The editor is still there, with the draft.
 		expect(draft.value).toBe('Check it');
 
 		await user.keyboard('{Escape}');
 		const again = await screen.findByRole('alertdialog', { name: m.unsaved_title() });
 		await user.click(within(again).getByRole('button', { name: m.unsaved_discard() }));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect((screen.getByLabelText('Reason') as HTMLTextAreaElement).value).toBe('Check');
 	});
 
@@ -284,10 +286,10 @@ describe('TemplateInput', () => {
 		expect(screen.getByRole('dialog')).toBeTruthy();
 
 		await user.click(within(sheet).getByRole('button', { name: m.cancel() }));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		await openTemplateEditor();
 		expect(leave(documents, { type: 'popstate', delta: -1 })).toBe(false);
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 	});
 
 	it('closes the editor at once on Escape while the draft is as it was', async () => {
@@ -295,7 +297,7 @@ describe('TemplateInput', () => {
 		render(TemplateInput, { id: 'reason', maxlength: 500, label: 'Reason', value: 'Check' });
 		await openTemplateEditor();
 		await user.keyboard('{Escape}');
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect(screen.queryByRole('alertdialog')).toBeNull();
 	});
 });

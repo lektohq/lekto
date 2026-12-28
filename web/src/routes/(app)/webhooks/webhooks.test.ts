@@ -1,12 +1,14 @@
 // The list of webhooks: a switch on each row that takes effect at once, like rules and mailboxes.
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { openMenu } from '#lib/testing/layers.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, masterData } from '#lib/testing/api.ts';
+import { calls, fakeApi, held, masterData } from '#lib/testing/api.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import Page from './+page.svelte';
 import { webhookOf } from '#lib/testing/system.ts';
 
@@ -44,6 +46,53 @@ describe('the list of webhooks', () => {
 		expect(paused.getAttribute('aria-checked')).toBe('false');
 		expect(calls(api)).toContain('PATCH /api/v1/webhooks/hook');
 		expect(bodies).toEqual([{ active: false }]);
+	});
+
+	it('says of each webhook whether its calls are unsigned and why Lekto switched it off', async () => {
+		const broken = webhookOf({
+			id: 'other',
+			name: 'Buchhaltung',
+			signed: false,
+			active: false,
+			disabled_reason: reasonOf('webhook_failing'),
+			failed_streak: 20
+		});
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({ ...masterData(), 'GET /api/v1/webhooks': () => [webhook, broken] })
+		);
+		render(Page);
+		const row = (await screen.findByText('Buchhaltung')).closest('li')!;
+		expect(within(row).getByText(m.webhook_unsigned())).toBeTruthy();
+		expect(within(row).getByText(m.webhook_failing({ count: '20' }))).toBeTruthy();
+		const other = screen.getByText('Home Assistant').closest('li')!;
+		expect(within(other).queryByText(m.webhook_unsigned())).toBeNull();
+		expect(within(other).queryByText(m.webhook_failing({ count: '20' }))).toBeNull();
+	});
+
+	it('holds the switch of each webhook until its own answer', async () => {
+		const other = webhookOf({ id: 'other', name: 'Buchhaltung' });
+		const slow = held();
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData(),
+				'GET /api/v1/webhooks': () => [webhook, other],
+				'PATCH /api/v1/webhooks/hook': () => ({ ...webhook, active: false }),
+				'PATCH /api/v1/webhooks/other': slow.route
+			})
+		);
+		render(Page);
+		const switchOf = (name: string) =>
+			screen.findByRole('switch', {
+				name: new RegExp(`^(${m.webhook_switch_off({ name })}|${m.webhook_switch_on({ name })})$`)
+			});
+		await userEvent.click(await switchOf('Buchhaltung'));
+		await waitFor(() => expect(slow.asked).toBe(1));
+		await userEvent.click(await switchOf('Home Assistant'));
+		await screen.findByRole('switch', { name: m.webhook_switch_on({ name: 'Home Assistant' }) });
+		await waitFor(async () => expect(isOff(await switchOf('Home Assistant'))).toBe(false));
+		expect(isOff(await switchOf('Buchhaltung'))).toBe(true);
 	});
 
 	it('leads from no webhook to a new one', async () => {

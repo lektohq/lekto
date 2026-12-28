@@ -4,7 +4,7 @@
  * (`POST /documents/search/warm`, at most once a minute from here; the server keeps its own
  * limit). Without it the UI shows nothing of it.
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents-lists.md`.
  */
 import { api } from '#lib/api/client.ts';
 import { forgetPipeline, pipeline } from '#lib/pipeline.ts';

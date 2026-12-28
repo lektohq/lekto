@@ -7,12 +7,13 @@
  * the days of a quick pick today. Its conditions stand in the URL by their reference, which the
  * lens gives with them (`conditions_ref`); saving takes them as written from that reference.
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents-lists.md`.
  */
 
 import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';
 import type { components } from '#lib/api/schema.ts';
+import { everyOf } from '#lib/every-of.ts';
 import { learnRefs, type NamedRef } from '#lib/fact-refs.svelte.ts';
 import {
 	conditionsOfRef,
@@ -25,12 +26,14 @@ import {
 	apiQuery,
 	FILTER_KINDS,
 	ID_LISTS,
+	NO_FILTERS,
 	quickPick,
 	writeFilters,
 	type Filters,
 	type IdList,
 	type NamedLists
 } from '#lib/filters.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 /** What the API takes of a lens (`tests/api-limits.test.ts`): its name, the fields its cards show. */
 export const LENS_LIMITS = { name: 100, cardFields: 3 } as const;
@@ -42,8 +45,17 @@ type AnyLensFilter = LensFilter | Lens['filter'];
 export type LensSort = components['schemas']['LensSort'];
 export type Grouping = components['schemas']['Grouping'];
 
-/** The filters a lens keeps, as of `today` (a moving period as its days). */
-export function filtersOf(filter: AnyLensFilter, today: Date): Filters {
+export const GROUPINGS = everyOf<Grouping>()(['none', 'month', 'due', 'document_type', 'contact']);
+export const GROUPING_LABELS: Record<Grouping, () => string> = {
+	none: m.lens_grouping_none,
+	month: m.lens_grouping_month,
+	due: m.lens_grouping_due,
+	document_type: m.lens_grouping_document_type,
+	contact: m.lens_grouping_contact
+};
+
+/** The filters a lens keeps, as of `today`, an ISO day (a moving period as its days). */
+export function filtersOf(filter: AnyLensFilter, today: string): Filters {
 	const period = filter.document_period
 		? quickPick(filter.document_period, today)
 		: {
@@ -71,7 +83,7 @@ export function filtersOf(filter: AnyLensFilter, today: Date): Filters {
 }
 
 /** The filters of `lens` as of `today`. */
-export function lensFilters(lens: Lens, today: Date): Filters {
+export function lensFilters(lens: Lens, today: string): Filters {
 	return filtersOf(lens.filter, today);
 }
 
@@ -94,7 +106,7 @@ export function learnLensFacts(lenses: Promise<Lens[]>): Promise<Lens[]> {
 
 /** The query of the documents page that opens `lens` as of `today`; its words go with it into
  * the history entry (`lens.query`). */
-export function lensParams(lens: Lens, today: Date): URLSearchParams {
+export function lensParams(lens: Lens, today: string): URLSearchParams {
 	const params = writeFilters(new URLSearchParams({ lens: lens.id }), lensFilters(lens, today));
 	if (lens.sort) params.set('sort', lens.sort);
 	if (lens.sort_field_id) params.set('sort_field', lens.sort_field_id);
@@ -150,7 +162,7 @@ export function lensDiffers(
 	lens: Lens,
 	params: URLSearchParams,
 	words: string,
-	today: Date
+	today: string
 ): boolean {
 	if (words !== (lens.query ?? '')) return true;
 	const wanted = lensParams(lens, today);
@@ -162,15 +174,14 @@ export function lensDiffers(
 }
 
 /** How many documents a lens shows today (null: all documents): with words, as the search by
- * words alone estimates them (no embedding for a count); else as the filters count them. */
+ * words alone estimates them (no embedding for a count); else as `countOf` counts its filters. */
 export async function lensCount(
 	lens: Lens | null,
-	today: Date,
-	allUsers: boolean
+	today: string,
+	allUsers: boolean,
+	countOf: (query: ReturnType<typeof apiQuery>) => Promise<{ total: number }>
 ): Promise<number> {
-	const query = lens
-		? apiQuery(lensFilters(lens, today), allUsers)
-		: { all_users: allUsers || undefined };
+	const query = apiQuery(lens ? lensFilters(lens, today) : NO_FILTERS, allUsers);
 	if (lens?.query) {
 		const found = await unwrap(
 			api.POST('/api/v1/documents/search', {
@@ -180,6 +191,5 @@ export async function lensCount(
 		);
 		return found.estimated_total;
 	}
-	const counted = await unwrap(api.GET('/api/v1/documents/count', { params: { query } }));
-	return counted.total;
+	return (await countOf(query)).total;
 }

@@ -9,6 +9,7 @@ import {
 	ariaKeys,
 	EVERY_SHORTCUT,
 	G,
+	isNamedKey,
 	keyCaps,
 	SHORTCUTS,
 	shortcutsOf,
@@ -88,6 +89,13 @@ describe('the keyboard shortcuts (web/DESIGN.md, "Keyboard shortcuts")', () => {
 		expect(acts(SHORTCUTS.zoomIn)).toBe(true);
 		expect(switchable(SHORTCUTS.zoomIn)).toBe(false);
 		expect(switchable(SHORTCUTS.listOpenPage)).toBe(false);
+	});
+
+	it('take no Enter that ends a composition', () => {
+		const enter = (isComposing: boolean) =>
+			new KeyboardEvent('keydown', { key: 'Enter', isComposing });
+		expect(isNamedKey(enter(false), 'enter')).toBe(true);
+		expect(isNamedKey(enter(true), 'enter')).toBe(false);
 	});
 
 	it('show their keys as the keyboard has them', () => {

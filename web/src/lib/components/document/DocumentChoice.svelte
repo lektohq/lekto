@@ -2,9 +2,11 @@
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
 	import { untrack } from 'svelte';
 	import FormDialog from '#lib/components/FormDialog.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import SearchField from '#lib/components/SearchField.svelte';
 	import { Choice } from '#lib/components/ui/choice/index.ts';
 	import { newestDocuments, searchTyped } from '#lib/document-search.ts';
+	import { describeError } from '#lib/errors.ts';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import { latest } from '#lib/latest.ts';
 	import { mergeBlock, type Candidate } from '#lib/merge.ts';
@@ -28,7 +30,9 @@
 	} = $props();
 
 	let query = $state('');
-	let recent = $state<Candidate[]>([]);
+	/** The newest documents; null until they are read. */
+	let recent = $state<Candidate[] | null>(null);
+	let problem = $state<string | null>(null);
 	let found = $state<Candidate[] | null>(null);
 	let picked = $state<string | null>(null);
 
@@ -43,12 +47,21 @@
 		query = '';
 		found = null;
 		picked = null;
+		load();
+	}
+
+	function load() {
 		const current = begin();
-		void newestDocuments()
-			.catch(() => [])
-			.then((documents) => {
-				if (current()) recent = documents;
-			});
+		void newestDocuments().then(
+			(documents) => {
+				if (!current()) return;
+				recent = documents;
+				problem = null;
+			},
+			(error) => {
+				if (current()) problem = describeError(error);
+			}
+		);
 	}
 
 	$effect(() =>
@@ -59,8 +72,9 @@
 		})
 	);
 
+	const listed = $derived(found ?? recent);
 	const rows = $derived(
-		(found ?? recent).map((document) => ({
+		(listed ?? []).map((document) => ({
 			document,
 			reason: mergeBlock(document, session.user, there)
 		}))
@@ -92,9 +106,13 @@
 	action={add}
 >
 	<SearchField bind:value={query} label={m.pick_document_search()} />
-	{#if rows.length === 0}
-		<p class="py-4 text-center text-sm text-muted-foreground">{m.pick_document_empty()}</p>
-	{:else}
+	<PanelState
+		problem={found ? null : problem}
+		loading={listed === null}
+		empty={rows.length === 0 ? m.pick_document_empty() : null}
+		size="sm"
+		onretry={load}
+	>
 		<div role="radiogroup" aria-label={m.pick_document_title()} class="flex flex-col">
 			{#each rows as { document, reason } (document.id)}
 				<Choice
@@ -116,5 +134,5 @@
 				</Choice>
 			{/each}
 		</div>
-	{/if}
+	</PanelState>
 </FormDialog>

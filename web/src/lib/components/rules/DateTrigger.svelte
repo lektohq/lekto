@@ -1,5 +1,4 @@
 <script lang="ts">
-	import Info from '@lucide/svelte/icons/info';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
@@ -47,7 +46,7 @@
 	// only, with the line in words alone; and the day of the step that sets the resubmission
 	// (`resubmission`), which may count from the day the rule runs too.
 	let {
-		date,
+		date = $bindable(),
 		lookup,
 		spaceId = null,
 		purpose = 'rule',
@@ -189,7 +188,6 @@
 		</p>
 	{:else}
 		<Alert.Root variant="note" role="status">
-			<Info />
 			<Alert.Description>
 				<span>
 					{schedule

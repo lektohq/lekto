@@ -1,12 +1,16 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { waitFor } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
 import { signIn } from '#lib/testing/session.ts';
 import { scope } from '#lib/scope.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
+import { events, NODE_EVENTS } from '#lib/events.svelte.ts';
 import { summaryOf } from '#lib/testing/documents.ts';
+import { streamEvents } from '#lib/testing/events.ts';
+import { elapse, fakeTime } from '#lib/testing/time.ts';
 import { badgeLabel, badgeText, badgeTone, inbox } from './inbox.svelte.ts';
-import { calls, fakeApi, json } from '#lib/testing/api.ts';
+import { calls, fakeApi, held } from '#lib/testing/api.ts';
 
 const summary = summaryOf;
 
@@ -82,11 +86,10 @@ describe('inbox summary', () => {
 
 	it('counts the caller’s own inbox for the app’s icon, whatever the scope', async () => {
 		// The counter may count everyone's; the icon carries what a notification sets.
-		api = fakeApi({}, (_, url) =>
-			url.pathname === '/api/v1/inbox/summary'
-				? json(summary(url.searchParams.has('all_users') ? { review: 7 } : { review: 2 }))
-				: json({})
-		);
+		api = fakeApi({
+			'GET /api/v1/inbox/summary': (_, url) =>
+				summary({ review: url.searchParams.has('all_users') ? 7 : 2 })
+		});
 		vi.stubGlobal('fetch', api);
 		scope.set(true);
 		await inbox.refresh();
@@ -105,6 +108,59 @@ describe('inbox summary', () => {
 		expect(calls(api)).toEqual(['GET /api/v1/inbox/summary']);
 	});
 
+	it('forgets all of it with the one who signs out', async () => {
+		await inbox.refresh();
+		api.mockRejectedValue(new TypeError('Failed to fetch'));
+		await inbox.refresh();
+		expect([inbox.summary?.review, inbox.own, inbox.failure]).toEqual([
+			1,
+			1,
+			expect.any(TypeError)
+		]);
+		inbox.stop();
+		expect([inbox.summary, inbox.own, inbox.failure]).toEqual([null, null, null]);
+	});
+
+	it('drops the answer for the scope that was left, however late it comes', async () => {
+		const late = held();
+		api = fakeApi({
+			'GET /api/v1/inbox/summary': (_, url) =>
+				url.searchParams.has('all_users') ? late.route() : summary({ review: 1 })
+		});
+		vi.stubGlobal('fetch', api);
+		scope.set(true);
+		const first = inbox.refresh();
+		await waitFor(() => expect(late.asked).toBe(1));
+		scope.set(false);
+		await inbox.refresh();
+		late.answer(summary({ review: 7 }));
+		await first;
+		expect([inbox.open, inbox.own]).toEqual([1, 1]);
+	});
+
+	it('takes nothing of an answer that comes after signing out', async () => {
+		const late = held();
+		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/inbox/summary': late.route }));
+		const first = inbox.refresh();
+		await waitFor(() => expect(late.asked).toBe(1));
+		inbox.stop();
+		late.answer(summary({ review: 7 }));
+		await first;
+		expect([inbox.summary, inbox.own]).toEqual([null, null]);
+	});
+
+	it('is not fetched for what only says how far a document has come', async () => {
+		fakeTime();
+		const send = streamEvents();
+		onTestFinished(() => events.stop());
+		inbox.start();
+		await elapse(0);
+		const before = calls(api).length;
+		for (const type of NODE_EVENTS) send(type, { document_id: 'd1' });
+		await elapse(10_000);
+		expect(calls(api)).toHaveLength(before);
+	});
+
 	it('keeps the last summary while the server cannot be reached', async () => {
 		await inbox.refresh();
 		expect(inbox.open).toBe(1);
@@ -115,17 +171,77 @@ describe('inbox summary', () => {
 		expect(inbox.failure).toBeInstanceOf(TypeError);
 	});
 
-	it('is fetched again when the window comes back into view', async () => {
-		vi.useFakeTimers();
-		try {
+	it.each(['document.filed', 'document.review_required', 'document.confirmed'])(
+		'is fetched again after %s, also the only event of a green document',
+		async (type) => {
+			fakeTime();
+			const send = streamEvents();
+			onTestFinished(() => events.stop());
 			inbox.start();
-			await vi.runAllTimersAsync();
-			const before = api.mock.calls.length;
-			window.dispatchEvent(new Event('focus'));
-			await vi.runAllTimersAsync();
-			expect(api.mock.calls.length).toBe(before + 1);
-		} finally {
-			vi.useRealTimers();
+			await elapse(0);
+			const before = calls(api).length;
+			send(type, { document_id: 'd1' });
+			await elapse(2_000);
+			expect(calls(api)).toHaveLength(before + 1);
+		}
+	);
+
+	it('is fetched every few seconds while events come without a pause', async () => {
+		fakeTime();
+		const send = streamEvents();
+		onTestFinished(() => events.stop());
+		inbox.start();
+		await elapse(0);
+		const before = calls(api).length;
+		for (let at = 0; at < 7000; at += 200) {
+			send('document.filed', { document_id: 'd1' });
+			await elapse(200);
+		}
+		await elapse(10_000);
+		expect(calls(api)).toHaveLength(before + 3);
+	});
+
+	it('is not fetched for a window that is out of view, nor after signing out', async () => {
+		fakeTime();
+		const send = streamEvents();
+		onTestFinished(() => events.stop());
+		inbox.start();
+		await elapse(0);
+		const before = calls(api).length;
+		const view = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+		document.dispatchEvent(new Event('visibilitychange'));
+		await elapse(10_000);
+		expect(calls(api)).toHaveLength(before);
+		view.mockRestore();
+		send('document.filed', { document_id: 'd1' }); // waits for its pause
+		inbox.stop();
+		await elapse(10_000);
+		expect(calls(api)).toHaveLength(before);
+	});
+
+	it('is fetched at once, and once, when the window comes back into view', async () => {
+		fakeTime();
+		const send = streamEvents();
+		onTestFinished(() => events.stop());
+		inbox.start();
+		await elapse(0);
+		const before = calls(api).length;
+		send('document.filed', { document_id: 'd1' });
+		document.dispatchEvent(new Event('visibilitychange'));
+		window.dispatchEvent(new Event('focus'));
+		await elapse(0);
+		expect(calls(api)).toHaveLength(before + 1);
+		await elapse(10_000);
+		expect(calls(api)).toHaveLength(before + 1);
+		// By either of the two alone: another tab has the focus, or a window beside this one.
+		for (const back of [
+			() => document.dispatchEvent(new Event('visibilitychange')),
+			() => window.dispatchEvent(new Event('focus'))
+		]) {
+			const now = calls(api).length;
+			back();
+			await elapse(0);
+			expect(calls(api)).toHaveLength(now + 1);
 		}
 	});
 });

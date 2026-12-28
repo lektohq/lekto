@@ -361,7 +361,8 @@ def ids_of(response: httpx2.Response) -> list[str]:
 
 
 async def listed_ids(api: Api, headers: dict[str, str], **params: Any) -> list[str]:
-    """The ids of the documents in the list, read to its end, one on a page."""
+    """The ids of the documents in the list, read to its end, one on a page; its order alone
+    (`GET /documents/order`) names the same."""
     found: list[str] = []
     cursor = None
     while True:
@@ -370,7 +371,10 @@ async def listed_ids(api: Api, headers: dict[str, str], **params: Any) -> list[s
         found += ids_of(page)
         cursor = page.json()["next_cursor"]
         if cursor is None:
-            return found
+            break
+    order = await api.client.get(f"{DOCUMENTS}/order", params=params, headers=headers)
+    assert order.json() == {"ids": found, "total": len(found)}
+    return found
 
 
 @dataclass

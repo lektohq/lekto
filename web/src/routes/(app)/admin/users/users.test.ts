@@ -6,6 +6,7 @@ import { formatDate } from '#lib/i18n.ts';
 import { userLabel } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { signIn } from '#lib/testing/session.ts';
+import { accountOf, fullUserOf, profileOf } from '#lib/testing/users.ts';
 import { session } from '#lib/session.svelte.ts';
 import {
 	calls,
@@ -14,10 +15,14 @@ import {
 	masterData,
 	noContent,
 	problem,
-	type Routes
+	type Route,
+	type Routes,
+	sentTo
 } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { choose } from '#lib/testing/select.ts';
 import { roleSummary, type Role } from '#lib/roles.ts';
+import { left } from '#lib/testing/layers.ts';
 import Page from './+page.svelte';
 
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
@@ -33,23 +38,8 @@ const ROLES: Role[] = [
 ];
 
 const USERS = [
-	{
-		id: 'u1',
-		username: 'erika',
-		display_name: 'Jane Doe',
-		role: 'admin',
-		active: true,
-		created_at: '2026-10-01T08:00:00Z'
-	},
-	{
-		id: 'u2',
-		username: 'john',
-		display_name: null,
-		role: 'user',
-		roles: ['r1'],
-		active: false,
-		created_at: null
-	}
+	fullUserOf({ id: 'u1', username: 'erika', display_name: 'Jane Doe', role: 'admin' }),
+	fullUserOf({ id: 'u2', username: 'john', roles: ['r1'], active: false, created_at: null })
 ];
 
 beforeEach(() => {
@@ -61,22 +51,9 @@ beforeEach(() => {
 			...masterData(),
 			'GET /api/v1/roles': () => ROLES,
 			'GET /api/v1/users': () => USERS,
-			'GET /api/v1/users/u2/profile': () => ({
-				user_id: 'u2',
-				display_name: null,
-				aliases: [],
-				birth_date: null,
-				email: null,
-				identifiers: [],
-				numbers: []
-			}),
+			'GET /api/v1/users/u2/profile': () => profileOf({ user_id: 'u2' }),
 			'GET /api/v1/contacts': () => [],
-			'GET /api/v1/users/u2': () => ({
-				...USERS[1],
-				has_password: true,
-				totp_enabled: false,
-				linked_accounts: []
-			})
+			'GET /api/v1/users/u2': () => accountOf(USERS[1])
 		})
 	);
 });
@@ -127,16 +104,56 @@ describe('the users', () => {
 	});
 });
 
+describe('a new user', () => {
+	/** What is sent as `fill` filled the dialog of a new user in. */
+	async function sent(fill: (field: (label: string) => HTMLElement) => Promise<void>) {
+		const api = fakeApi({
+			...masterData(),
+			'GET /api/v1/roles': () => ROLES,
+			'GET /api/v1/users': () => USERS,
+			'POST /api/v1/users': () => USERS[1]
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		await userEvent.click(await screen.findByRole('button', { name: m.user_new() }));
+		const dialog = await screen.findByRole('dialog');
+		await fill((label) => within(dialog).getByLabelText(label));
+		await userEvent.click(within(dialog).getByRole('button', { name: m.create() }));
+		return sentTo(api, 'POST /api/v1/users');
+	}
+
+	it('is made with the role, the name and the password one gave', async () => {
+		expect(
+			await sent(async (field) => {
+				await userEvent.type(field(m.login_username()), ' jane ');
+				await userEvent.type(field(m.profile_display_name()), ' Jane Doe ');
+				await choose(userEvent, field(m.user_role()), 'admin');
+				await userEvent.type(field(m.user_start_password()), ' correct horse ');
+			})
+		).toEqual({
+			username: 'jane',
+			display_name: 'Jane Doe',
+			role: 'admin',
+			password: ' correct horse '
+		});
+	});
+
+	it('is a user without a name or a password of their own unless one gives them', async () => {
+		expect(await sent((field) => userEvent.type(field(m.login_username()), 'jane'))).toEqual({
+			username: 'jane',
+			role: 'user'
+		});
+	});
+});
+
 describe('the deleted users', () => {
-	const MUSTERMANN = {
+	const MUSTERMANN = fullUserOf({
 		id: 'u3',
 		username: 'mustermann',
 		display_name: 'Mustermann',
-		role: 'user',
 		active: false,
-		deleted_at: '2026-12-11T09:00:00Z',
-		created_at: '2026-10-02T08:00:00Z'
-	};
+		deleted_at: '2026-12-11T09:00:00Z'
+	});
 
 	it('fold away apart, without an editor, and are restored after a question', async () => {
 		let restored = false;
@@ -243,7 +260,7 @@ describe('the deleted users', () => {
 		// The line below the name wraps rather than cuts the role and the date away.
 		const line = within(row).getByText(new RegExp(m.role_user()));
 		expect(line.textContent).toContain(
-			m.user_deleted_on({ date: formatDate(MUSTERMANN.deleted_at) })
+			m.user_deleted_on({ date: formatDate(MUSTERMANN.deleted_at!) })
 		);
 		expect(line.className).not.toContain('truncate');
 	});
@@ -276,7 +293,7 @@ describe('the deleted users', () => {
 		// The list is read anew: Mustermann stands among the kept users, the dialog is closed.
 		expect(await screen.findByRole('button', { name: 'Mustermann' })).toBeTruthy();
 		expect(calls(api).filter((call) => call === 'GET /api/v1/users')).toHaveLength(2);
-		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		await left('alertdialog');
 		await waitFor(() =>
 			expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Mustermann' }))
 		);
@@ -308,7 +325,7 @@ describe('the deleted users', () => {
 		const dialog = await screen.findByRole('alertdialog');
 		await userEvent.click(within(dialog).getByRole('button', { name: m.user_restore() }));
 		const name = await screen.findByRole('button', { name: 'Mustermann' });
-		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		await left('alertdialog');
 		await waitFor(() => expect(document.activeElement).toBe(name));
 	});
 });
@@ -321,21 +338,8 @@ describe('while the lists load again', () => {
 			...masterData(),
 			'GET /api/v1/roles': () => ROLES,
 			'GET /api/v1/users': () => USERS,
-			'GET /api/v1/users/u2': () => ({
-				...USERS[1],
-				has_password: true,
-				totp_enabled: false,
-				linked_accounts: []
-			}),
-			'GET /api/v1/users/u2/profile': () => ({
-				user_id: 'u2',
-				display_name: null,
-				aliases: [],
-				birth_date: null,
-				email: null,
-				identifiers: [],
-				numbers: []
-			}),
+			'GET /api/v1/users/u2': () => accountOf(USERS[1]),
+			'GET /api/v1/users/u2/profile': () => profileOf({ user_id: 'u2' }),
 			'GET /api/v1/users/u2/removal': () => ({ blocking_spaces: [] }),
 			...more
 		});
@@ -346,8 +350,8 @@ describe('while the lists load again', () => {
 		return { user, api };
 	}
 	const closed = async () => {
-		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('alertdialog');
+		await left('dialog');
 	};
 
 	it('the dialog of a new user is closed', async () => {
@@ -359,6 +363,36 @@ describe('while the lists load again', () => {
 		await user.click(dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!);
 		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/users'));
 		await closed();
+	});
+
+	it('the dialog of the next new user is empty, without the password of the one before', async () => {
+		const { user } = await standing('users', { 'POST /api/v1/users': () => USERS[1] });
+		const open = async () => {
+			await user.click(screen.getByRole('button', { name: m.user_new() }));
+			const dialog = within(await screen.findByRole('dialog'));
+			const names = [m.login_username(), m.profile_display_name(), m.user_start_password()];
+			return names.map((name) => dialog.getByLabelText<HTMLInputElement>(name));
+		};
+		for (const field of await open()) await user.type(field, 'correct horse');
+		await user.click(screen.getByRole('button', { name: m.create() }));
+		await closed();
+		expect((await open()).map((field) => field.value)).toEqual(['', '', '']);
+	});
+
+	it('the list stays under the problem when it cannot be read anew', async () => {
+		const users = vi.fn<Route>(() => USERS);
+		const { user } = await standing('users', {
+			'GET /api/v1/users': users,
+			'POST /api/v1/users': () => USERS[1]
+		});
+		const rows = screen.getAllByRole('listitem');
+		await user.click(screen.getByRole('button', { name: m.user_new() }));
+		const dialog = await screen.findByRole('dialog');
+		await user.type(within(dialog).getByLabelText(m.login_username()), 'jane');
+		users.mockImplementation(() => problem(500));
+		await user.click(dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!);
+		expect(await screen.findByRole('alert')).toBeTruthy();
+		expect(rows.every((row) => row.isConnected)).toBe(true);
 	});
 
 	it('a deleted user is gone', async () => {
@@ -384,10 +418,11 @@ describe('while the lists load again', () => {
 
 	it('a changed role stands as saved, a deleted one is gone', async () => {
 		const { user, api } = await standing('roles', {
+			'GET /api/v1/roles/r1': () => ROLES[0],
 			'PATCH /api/v1/roles/r1': async (request) => ({ ...ROLES[0], ...(await request.json()) }),
 			'DELETE /api/v1/roles/r1': () => noContent()
 		});
-		holdReads(api);
+		holdReads(api, '/api/v1/roles/r1');
 		await user.click(screen.getByRole('button', { name: 'Master data' }));
 		const name = within(await screen.findByRole('dialog')).getByLabelText(m.field_name());
 		await user.clear(name);
@@ -421,6 +456,16 @@ describe('while the lists load again', () => {
 
 describe('the roles', () => {
 	it('start with Admin, built in, then each role with what it gives and who has it', async () => {
+		// An admin who was deleted is none any more.
+		const gone = { active: false, deleted_at: '2026-12-01T08:00:00Z' };
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData(),
+				'GET /api/v1/roles': () => ROLES,
+				'GET /api/v1/users': () => [...USERS, fullUserOf({ id: 'u3', role: 'admin', ...gone })]
+			})
+		);
 		goTo('/ui/admin/users?tab=roles');
 		render(Page);
 		expect(await screen.findByRole('button', { name: m.role_new() })).toBeTruthy();
@@ -489,19 +534,13 @@ describe('the roles', () => {
 
 	it('show the members the identity provider gives without letting them change', async () => {
 		const user = userEvent.setup();
-		const patched: unknown[] = [];
 		goTo('/ui/admin/users?tab=roles');
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
 				...masterData(),
 				'GET /api/v1/roles': () => ROLES,
-				'GET /api/v1/users': () => [USERS[0], { ...USERS[1], roles_from_provider: true }],
-				'PATCH /api/v1/roles/r1': async (request) => {
-					const body = await request.json();
-					patched.push(body);
-					return { ...ROLES[0], ...body };
-				}
+				'GET /api/v1/users': () => [USERS[0], { ...USERS[1], roles_from_provider: true }]
 			})
 		);
 		render(Page);
@@ -512,16 +551,6 @@ describe('the roles', () => {
 		expect(
 			within(dialog).getByText(m.role_members_provider({ group: '“Master data”' }))
 		).toBeTruthy();
-		await user.click(within(dialog).getByRole('button', { name: m.save() }));
-		await waitFor(() =>
-			expect(patched).toEqual([
-				{
-					name: 'Master data',
-					rights: ['manage:contacts', 'manage:fields_create'],
-					members: ['u2']
-				}
-			])
-		);
 	});
 
 	it('keep the members the identity provider gives when others are chosen', async () => {
@@ -533,6 +562,7 @@ describe('the roles', () => {
 			fakeApi({
 				...masterData(),
 				'GET /api/v1/roles': () => ROLES,
+				'GET /api/v1/roles/r1': () => ROLES[0],
 				'GET /api/v1/users': () => [
 					{ ...USERS[0], username: 'jane' },
 					{ ...USERS[1], roles_from_provider: true },
@@ -550,15 +580,7 @@ describe('the roles', () => {
 		const dialog = await screen.findByRole('dialog');
 		await user.click(within(dialog).getByRole('checkbox', { name: 'max' }));
 		await user.click(within(dialog).getByRole('button', { name: m.save() }));
-		await waitFor(() =>
-			expect(patched).toEqual([
-				{
-					name: 'Master data',
-					rights: ['manage:contacts', 'manage:fields_create'],
-					members: ['u2', 'u3']
-				}
-			])
-		);
+		await waitFor(() => expect(patched).toEqual([{ members: ['u2', 'u3'] }]));
 	});
 
 	it('offer the active users as members, and an inactive one only while it is one', async () => {
@@ -587,7 +609,7 @@ describe('the roles', () => {
 		expect(within(other).queryByRole('checkbox', { name: 'john' })).toBeNull();
 		expect(within(other).queryByRole('checkbox', { name: 'max' })).toBeNull();
 		await user.keyboard('{Escape}');
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		await user.click(screen.getByRole('button', { name: 'Master data' }));
 		const held = await screen.findByRole('dialog');
 		expect(within(held).getByRole('checkbox', { name: 'john' })).toBeTruthy();

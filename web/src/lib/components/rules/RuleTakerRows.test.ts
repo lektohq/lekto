@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
-import { spaceOf, memberOf, userOf } from '#lib/testing/master-data.ts';
+import { intakeSpaceOf, userOf } from '#lib/testing/master-data.ts';
 import { optionsOf } from '#lib/testing/select.ts';
 import RuleTakerRows from './RuleTakerRows.svelte';
 
@@ -32,10 +32,9 @@ describe('for whom a rule of an intake channel takes', () => {
 			spaceId: '',
 			users: USERS,
 			spaces: [
-				spaceOf({ id: 's1', personal_of: 'u1', members: [memberOf('u1')] }),
-				spaceOf({ id: 's2', members: [memberOf('u1')] }),
-				spaceOf({ id: 's3', members: [memberOf('u1', { role: 'read' })] }),
-				spaceOf({ id: 's4', members: [memberOf('u2')] })
+				intakeSpaceOf({ id: 's1', personal_of: 'u1', editors: ['u1'] }),
+				intakeSpaceOf({ id: 's2', editors: ['u1', 'u2'] }),
+				intakeSpaceOf({ id: 's3', editors: ['u2'] })
 			],
 			space: true,
 			prefix: 'mail-rule',

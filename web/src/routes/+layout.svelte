@@ -6,11 +6,15 @@
 	import { goto } from '$app/navigation';
 	import { answerOpen } from '#lib/app-open.ts';
 	import { startAppUpdates } from '#lib/app-update.ts';
+	import LateTitle from '#lib/components/LateTitle.svelte';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
 	import { BASE } from '#lib/base.ts';
+	import { keepFocus } from '#lib/focus-keeper.ts';
 	import { getLocale } from '#lib/i18n.ts';
 	// Listens from the start for the browser's offer to install.
 	import '#lib/install.svelte.ts';
+	import { session } from '#lib/session.svelte.ts';
+	import { tendShares } from '#lib/shared-files.ts';
 	import { setThemeColor } from '#lib/theme-color.ts';
 
 	let { children } = $props();
@@ -23,16 +27,35 @@
 		setThemeColor(mode.current === 'dark');
 	});
 
+	// What was shared with the app stays on the device for an hour and for one person: looked
+	// after at the start, when someone signs in and whenever the app comes to the front.
+	const user = $derived(session.user?.id ?? null);
+	$effect(() => {
+		const tend = () => {
+			if (document.visibilityState === 'visible') void tendShares({ user }).catch(() => undefined);
+		};
+		tend();
+		document.addEventListener('visibilitychange', tend);
+		return () => document.removeEventListener('visibilitychange', tend);
+	});
+
 	onMount(() => {
 		startAppUpdates();
+		// What has the focus may leave the page; the focus stays.
+		const letGo = keepFocus();
 		// A tap on a notification moves the open app through its router.
-		return answerOpen(BASE, (path) => goto(path));
+		const unanswered = answerOpen(BASE, (path) => goto(path));
+		return () => {
+			letGo();
+			unanswered();
+		};
 	});
 </script>
 
 <!-- No transition-blocking <style> element. -->
 <ModeWatcher disableHeadScriptInjection disableTransitions={false} />
 {@render children()}
+<LateTitle />
 <!-- After the page: Tab reaches the page first. -->
 <!-- At the top in the middle, just below the header (its 64 px and its line; web/DESIGN.md,
      "Alerts"). Beside the notch and above the home indicator of the installed app ("App"): the

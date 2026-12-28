@@ -1,6 +1,7 @@
 <script lang="ts">
 	// `DateInput` in component tests: a plain date input stands in (with a time for
-	// `granularity` `minute`), with the same props (`tests/setup.ts`).
+	// `granularity` `minute`), with the same props (`tests/setup.ts`). A date typed in part is
+	// `partial` on it (`typePartially` in `lib/testing/date.ts`).
 	//
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 	import type { ComponentProps } from 'svelte';
@@ -17,8 +18,15 @@
 		invalid = false,
 		describedby,
 		class: className,
-		onchange
+		onchange,
+		onunreadable
 	}: ComponentProps<typeof DateInput> = $props();
+
+	let partial = $state(false);
+	$effect(() => {
+		onunreadable?.(partial);
+		return () => onunreadable?.(false);
+	});
 </script>
 
 <input
@@ -27,11 +35,14 @@
 	class={className}
 	type={granularity === 'minute' ? 'datetime-local' : 'date'}
 	aria-label={label}
-	aria-invalid={invalid || undefined}
+	aria-invalid={invalid || partial || undefined}
 	aria-describedby={describedby}
 	{min}
 	{max}
 	{disabled}
 	bind:value
-	oninput={(event) => onchange?.(event.currentTarget.value)}
+	oninput={(event) => {
+		onchange?.(event.currentTarget.value);
+		partial = event.currentTarget.dataset.partial !== undefined;
+	}}
 />

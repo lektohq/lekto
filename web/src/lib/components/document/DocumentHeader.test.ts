@@ -1,11 +1,29 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { calls, fakeApi, json, noContent, ruleDates, sentTo } from '#lib/testing/api.ts';
-import { documentOf, filesOf, OWNER, processingOf } from '#lib/testing/documents.ts';
-import { openMenu, takeFromMenu } from '#lib/testing/layers.ts';
+import {
+	calls,
+	fakeApi,
+	held,
+	json,
+	noContent,
+	problem,
+	ruleDates,
+	sentTo
+} from '#lib/testing/api.ts';
+import {
+	documentOf,
+	filesOf,
+	listedOf,
+	OWNER,
+	processingOf,
+	resubmissionOf,
+	trashOf
+} from '#lib/testing/documents.ts';
+import { left, openMenu, takeFromMenu } from '#lib/testing/layers.ts';
 import { graphOf, nodeState } from '#lib/testing/pipeline.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { settled } from '#lib/testing/time.ts';
 import type { components } from '#lib/api/schema.ts';
 import { formatDate, quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -13,7 +31,9 @@ import { session } from '#lib/session.svelte.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { choose, optionsOf } from '#lib/testing/select.ts';
 import type { Reading } from '#lib/vision.ts';
+import { toast } from 'svelte-sonner';
 import { goto } from '$app/navigation';
+import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
 import DocumentHeader from './DocumentHeader.svelte';
 import { householdOf, spaceOf, ERIKAS, ERIKA, memberOf, JOHNS } from '#lib/testing/master-data.ts';
 
@@ -87,6 +107,15 @@ afterEach(() => {
 	session.clear();
 });
 
+/** Answers the question before unsaved changes are lost with the button `name`. */
+const answerUnsaved = async (name: string) =>
+	userEvent.click(
+		within(await screen.findByRole('alertdialog', { name: m.unsaved_title() })).getByRole(
+			'button',
+			{ name }
+		)
+	);
+
 /** What opens the menu of further actions. */
 const more = () => screen.getByRole('button', { name: m.doc_more() });
 
@@ -129,6 +158,18 @@ describe('DocumentHeader', () => {
 		expect(screen.queryByRole('menuitem', { name: new RegExp(m.vision_read()) })).toBeNull();
 	});
 
+	it('asks from the advice on the page too, but no reader', async () => {
+		const reader = { ...document('failed'), access: 'read' };
+		const { component, unmount } = render(DocumentHeader, props({ document: reader }));
+		component.startVision();
+		await settled();
+		expect(screen.queryByRole('alertdialog')).toBeNull();
+		unmount();
+
+		render(DocumentHeader, props()).component.startVision();
+		expect(await screen.findByRole('alertdialog', { name: m.vision_title() })).toBeTruthy();
+	});
+
 	it('is not marked without advice', async () => {
 		render(DocumentHeader, props({ document: document(), reading: { ...NO_TEXT, advice: null } }));
 		await openMenu(more());
@@ -162,7 +203,8 @@ describe('DocumentHeader', () => {
 		});
 
 		it('reads with Tesseract when the person says no, and warns', async () => {
-			const { user, dialog } = await openReprocess();
+			const onchanged = vi.fn();
+			const { user, dialog } = await openReprocess({ onchanged });
 			await user.click(within(dialog).getByRole('checkbox', { name: m.reprocess_vision_again() }));
 			expect(within(dialog).getByText(m.reprocess_vision_lost())).toBeTruthy();
 			await user.click(within(dialog).getByRole('button', { name: m.reprocess_title() }));
@@ -170,6 +212,19 @@ describe('DocumentHeader', () => {
 			expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/reprocess')).toEqual({
 				from_node: 'ocr'
 			});
+			await waitFor(() => expect(onchanged).toHaveBeenCalledOnce());
+		});
+
+		it('proposes the model again as the dialog is opened anew', async () => {
+			const { user, dialog } = await openReprocess();
+			const again = () =>
+				screen.getByRole<HTMLInputElement>('checkbox', { name: m.reprocess_vision_again() });
+			await user.click(again());
+			await user.click(within(dialog).getByRole('button', { name: m.cancel() }));
+			await left('dialog');
+			await takeFromMenu(more(), m.reprocess_title());
+			await screen.findByRole('dialog');
+			expect(again().checked).toBe(true);
 		});
 
 		it('only warns without a model', async () => {
@@ -296,6 +351,23 @@ describe('DocumentHeader', () => {
 			expect(onchanged).not.toHaveBeenCalled();
 		}
 
+		it('leads nobody back who left while it was handed over', async () => {
+			const slow = held();
+			fetchMock = fakeApi({ 'POST /api/v1/documents/doc-1/move': slow.route });
+			vi.stubGlobal('fetch', fetchMock);
+			const view = render(DocumentHeader, props({ lookup }));
+			const user = userEvent.setup();
+			await user.click(screen.getByRole('button', { name: m.move_title() }));
+			const dialog = await screen.findByRole('dialog');
+			await choose(user, within(dialog).getByLabelText(m.field_space()), ERIKAS);
+			await user.click(within(dialog).getByRole('button', { name: m.move_title() }));
+			await waitFor(() => expect(slow.asked).toBe(1));
+			view.unmount();
+			slow.answer(noContent());
+			await settled(fetchMock);
+			expect(goto).not.toHaveBeenCalled();
+		});
+
 		it('goes back to the documents after handing the document over', async () => {
 			await handOver(lookup);
 		});
@@ -305,6 +377,34 @@ describe('DocumentHeader', () => {
 				...lookup,
 				spaces: lookup.spaces.filter((space) => space.id !== ERIKAS)
 			});
+		});
+
+		it('asks before it hands over what is typed in the form, and nothing else', async () => {
+			render(UnsavedGuard, { dirty: true });
+			const onchanged = vi.fn();
+			render(DocumentHeader, props({ lookup, onchanged }));
+			const user = userEvent.setup();
+			const move = async (space: string) => {
+				await user.click(screen.getByRole('button', { name: m.move_title() }));
+				const dialog = await screen.findByRole('dialog');
+				await choose(user, within(dialog).getByLabelText(m.field_space()), space);
+				await user.click(within(dialog).getByRole('button', { name: m.move_title() }));
+			};
+			// Within the person's own spaces the form stays.
+			await move(JOHNS);
+			await waitFor(() => expect(onchanged).toHaveBeenCalledTimes(1));
+			await left('dialog');
+
+			await move(ERIKAS);
+			await answerUnsaved(m.cancel());
+			// Back in the form.
+			await left('dialog');
+			expect(calls(fetchMock)).toEqual(['POST /api/v1/documents/doc-1/move']);
+
+			await move(ERIKAS);
+			await answerUnsaved(m.unsaved_discard());
+			await waitFor(() => expect(goto).toHaveBeenCalledWith('/ui/documents', expect.anything()));
+			expect(calls(fetchMock)).toHaveLength(2);
 		});
 
 		it('offers a reader no move', () => {
@@ -358,6 +458,125 @@ describe('the keys of the document (`lib/shortcuts.ts`)', () => {
 		expect(goto).toHaveBeenCalledWith('/ui/documents', expect.anything());
 	});
 
+	it('leads nobody back who left while it went into the trash', async () => {
+		const slow = held();
+		fetchMock = fakeApi({ 'DELETE /api/v1/documents/doc-1': slow.route });
+		vi.stubGlobal('fetch', fetchMock);
+		const view = render(DocumentHeader, props());
+		await userEvent.setup().keyboard('#');
+		await waitFor(() => expect(slow.asked).toBe(1));
+		view.unmount();
+		slow.answer(noContent());
+		await settled(fetchMock);
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('asks before the trash over what is typed in the form', async () => {
+		fetchMock = fakeApi({ 'DELETE /api/v1/documents/doc-1': () => noContent() });
+		vi.stubGlobal('fetch', fetchMock);
+		render(UnsavedGuard, { dirty: true });
+		render(DocumentHeader, props());
+		const user = userEvent.setup();
+		await user.keyboard('#');
+		await answerUnsaved(m.cancel());
+		await left('alertdialog');
+		expect(fetchMock).not.toHaveBeenCalled();
+
+		await takeFromMenu(more(), new RegExp(m.trash_move()));
+		await answerUnsaved(m.unsaved_discard());
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/ui/documents', expect.anything()));
+		expect(calls(fetchMock)).toEqual(['DELETE /api/v1/documents/doc-1']);
+	});
+
+	it('asks over what is typed in the form before an edit of the pages takes the document away', async () => {
+		let edits = 0;
+		fetchMock = fakeApi({
+			'GET /api/v1/documents/doc-1/files': () => filesOf(),
+			'POST /api/v1/documents/doc-1/edit': () => {
+				edits += 1;
+				return { documents: [], deleted: true, merged: [] };
+			}
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		render(UnsavedGuard, { dirty: true });
+		render(DocumentHeader, props({ document: { ...document(), page_count: 2 } as Document }));
+		const user = userEvent.setup();
+		await user.keyboard('p');
+		await user.click(await screen.findByRole('button', { name: m.page_cut_after({ page: '1' }) }));
+		await user.click(screen.getByRole('button', { name: m.page_edit_next_parts({ count: '2' }) }));
+		// No part becomes its next version: the document goes.
+		await user.click(screen.getAllByRole('button', { name: m.page_edit_new() })[0]);
+		const apply = async () => {
+			await user.click(screen.getByRole('button', { name: m.page_edit_apply() }));
+			const summary = await screen.findByRole('dialog', { name: m.dryrun_title() });
+			await user.click(within(summary).getByRole('button', { name: m.page_edit_apply() }));
+		};
+		await apply();
+		await answerUnsaved(m.cancel());
+		await left('dialog', m.dryrun_title());
+		expect(edits).toBe(0);
+
+		await apply();
+		await answerUnsaved(m.unsaved_discard());
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/ui/documents', expect.anything()));
+		expect(edits).toBe(1);
+	});
+
+	it('stays with the document, and says why, when the trash does not take it', async () => {
+		fetchMock = fakeApi({
+			'DELETE /api/v1/documents/doc-1': () => problem(409, { detail: 'is being processed' })
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		const failure = vi.spyOn(toast, 'error');
+		const onleave = vi.fn();
+		render(DocumentHeader, props({ onleave }));
+		await userEvent.setup().keyboard('#');
+		await waitFor(() => expect(failure).toHaveBeenCalledExactlyOnceWith('is being processed'));
+		await settled(fetchMock);
+		expect(onleave).not.toHaveBeenCalled();
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('goes to the document this one was merged into', async () => {
+		const target = { id: 'doc-2', title: 'Vertrag', original_filename: 'vertrag.pdf' };
+		fetchMock = fakeApi({
+			'GET /api/v1/documents/doc-1/files': () => filesOf(),
+			'GET /api/v1/documents/doc-2/files': () => filesOf(),
+			'GET /api/v1/documents': () => ({ items: [listedOf(target)], next_cursor: null }),
+			'POST /api/v1/documents/doc-1/edit': () => ({
+				documents: [],
+				deleted: true,
+				merged: ['doc-1']
+			})
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		const onmerged = vi.fn();
+		const onchanged = vi.fn();
+		render(DocumentHeader, props({ onmerged, onchanged }));
+		const user = userEvent.setup();
+		await user.keyboard('p');
+		await takeFromMenu(
+			await screen.findByRole('button', { name: m.page_edit_add() }),
+			m.page_edit_add_document()
+		);
+		await user.click(await screen.findByRole('radio', { name: /Vertrag/ }));
+		await user.click(screen.getByRole('button', { name: m.pick_document_add() }));
+		await left('dialog', m.pick_document_title());
+		await user.click(screen.getByRole('button', { name: m.page_edit_next() }));
+		await choose(user, screen.getByRole('combobox', { name: m.merge_target() }), 'doc-2');
+		await user.click(screen.getByRole('button', { name: m.page_edit_apply() }));
+		const summary = await screen.findByRole('dialog', { name: m.dryrun_title() });
+		await user.click(within(summary).getByRole('button', { name: m.page_edit_apply() }));
+		await waitFor(() => expect(onmerged).toHaveBeenCalledExactlyOnceWith('doc-2'));
+		expect(onchanged).not.toHaveBeenCalled();
+	});
+
+	it('opens no pages of a mail, which has none to edit', async () => {
+		render(DocumentHeader, props({ document: { ...document(), media_type: 'message/rfc822' } }));
+		await userEvent.setup().keyboard('p');
+		expect(screen.queryByRole('dialog')).toBeNull();
+	});
+
 	it('let a reader download, nothing else', async () => {
 		render(DocumentHeader, props({ document: { ...document(), access: 'read' } as Document }));
 		const user = userEvent.setup();
@@ -396,12 +615,59 @@ describe('resubmission and hidden', () => {
 		expect(screen.queryByText(m.resubmit_no_rule(), { exact: false })).toBeNull();
 	});
 
+	it('asks anew with the note it has, and reads the document anew once it is set', async () => {
+		const set = resubmissionOf({ day: '2099-01-15', note: 'Zahlung prüfen' });
+		fetchMock = fakeApi({
+			'GET /api/v1/documents/doc-1/resubmission': () => ({ resubmission: set, rules: [] }),
+			...ruleDates(),
+			'PUT /api/v1/documents/doc-1/resubmission': () => ({ resubmission: set, rules: [] })
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		const onchanged = vi.fn();
+		const shown = { ...document('ok'), resubmission: set };
+		render(DocumentHeader, props({ document: shown, onchanged }));
+		await userEvent.click(screen.getByRole('button', { name: m.document_resubmit() }));
+		const dialog = await screen.findByRole('dialog');
+		const note = within(dialog).getByLabelText<HTMLInputElement>(m.resubmit_note());
+		expect(note.value).toBe('Zahlung prüfen');
+		await userEvent.click(within(dialog).getByRole('button', { name: m.document_resubmit() }));
+		await waitFor(() => expect(onchanged).toHaveBeenCalledOnce());
+		expect(await sentTo(fetchMock, 'PUT /api/v1/documents/doc-1/resubmission')).toEqual({
+			day: '2099-01-15',
+			note: 'Zahlung prüfen'
+		});
+	});
+
 	it('hides a shown document from its menu', async () => {
 		const onchanged = vi.fn();
 		render(DocumentHeader, props({ document: document('ok'), onchanged }));
 		await takeFromMenu(more(), m.document_hide());
 		await waitFor(() => expect(onchanged).toHaveBeenCalled());
 		expect(sent()).toEqual(['PUT /api/v1/documents/doc-1/hidden']);
+	});
+
+	it('says why a document could not be hidden or shown again, and claims no change', async () => {
+		const refused = () => problem(409, { detail: 'is being processed' });
+		fetchMock = fakeApi({
+			'PUT /api/v1/documents/doc-1/hidden': refused,
+			'DELETE /api/v1/documents/doc-1/hidden': refused
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		const failure = vi.spyOn(toast, 'error');
+		const onchanged = vi.fn();
+		for (const [since, name] of [
+			[null, m.document_hide()],
+			[hidden, m.document_unhide()]
+		] as const) {
+			failure.mockClear();
+			const shown = { ...document('ok'), hidden: since };
+			const { unmount } = render(DocumentHeader, props({ document: shown, onchanged }));
+			await takeFromMenu(more(), name);
+			await waitFor(() => expect(failure).toHaveBeenCalledExactlyOnceWith('is being processed'));
+			await settled(fetchMock);
+			unmount();
+		}
+		expect(onchanged).not.toHaveBeenCalled();
 	});
 
 	it('says of a hidden document since when, and its editors show it again from the menu or the banner', async () => {
@@ -435,14 +701,7 @@ describe('resubmission and hidden', () => {
 describe('a document in the trash', () => {
 	const trashed = (): Document => ({
 		...document('ok'),
-		trash: {
-			trashed_at: '2026-12-09T10:00:00Z',
-			trashed_by: OWNER,
-			reason: 'deleted',
-			merged_into: null,
-			split_into: [],
-			purge_at: '2027-01-08T10:00:00Z'
-		}
+		trash: trashOf()
 	});
 
 	beforeEach(() => {

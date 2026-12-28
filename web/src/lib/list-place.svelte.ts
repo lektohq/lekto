@@ -5,7 +5,7 @@
  * the list has loaded; the focus then stands on the document one comes back from
  * (`returnTo.takeDocument`), so that J goes on from it.
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-navigation.md`.
  */
 import { tick } from 'svelte';
 import { focusLeft } from '#lib/list-keys.ts';

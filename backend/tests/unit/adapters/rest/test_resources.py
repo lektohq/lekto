@@ -61,6 +61,30 @@ async def test_an_amount_given_names_an_active_currency(api: Api) -> None:
     assert response.status_code == 201, response.text
 
 
+async def test_a_value_a_field_refuses_names_the_field_and_its_type(api: Api) -> None:
+    """The part of the request with a reason a client translates, in a change, its preview and a
+    confirmation."""
+    admin, owner = await api.admin(), await api.user()
+    o = auth(owner)
+    amount = await post(api, "/fields", {"name": "Total", "data_type": "amount"}, auth(admin))
+    document = f"{PREFIX}/documents/{await upload(api, o)}"
+    changes = {"fields": {amount["id"]: {"amount": "\u22125,00", "currency": "EUR"}}}
+    for part, answer in (
+        ("fields", await api.client.patch(document, json=changes, headers=o)),
+        ("fields", await api.client.post(f"{document}/dry-run", json=changes, headers=o)),
+        (
+            "changes.fields",
+            await api.client.post(f"{document}/confirm", json={"changes": changes}, headers=o),
+        ),
+    ):
+        assert answer.status_code == 422, answer.text
+        [error] = answer.json()["errors"]
+        assert error["field"] == f"{part}.{amount['id']}"
+        assert error["reason"]["code"] == "field_value_refused"
+        assert error["reason"]["params"]["field"] == "Total"
+        assert error["reason"]["params"]["type"] == "amount"
+
+
 async def test_a_number_with_decimals_is_given_as_text_in_a_patch(api: Api) -> None:
     """A JSON number with a decimal point or an exponent is refused (it would be rounded), as
     text it is kept exactly; a whole JSON number is read exactly."""
@@ -265,8 +289,9 @@ async def test_listing_sorts_by_date_title_and_field_and_filters_by_field(api: A
         {"field_id": str(new_id()), "field_to": "2026-01-01"},
         {"field_id": due["id"], "field_from": "2026-02-01", "field_to": "2026-01-01"},
     ):
-        bad = await api.client.get(f"{PREFIX}/documents", params=bad_params, headers=auth(owner))
-        assert bad.status_code == 422, bad_params
+        for path in ("/documents", "/documents/order"):
+            bad = await api.client.get(f"{PREFIX}{path}", params=bad_params, headers=auth(owner))
+            assert bad.status_code == 422, (path, bad_params)
     # The search takes the same filter: a field without dates is a 422 there too.
     not_dated = await api.client.post(
         f"{PREFIX}/documents/search",
@@ -581,6 +606,43 @@ async def test_a_document_type_is_created_with_its_fields(api: Api) -> None:
     missing = {"name": "Reminder", "fields": [{"field_id": str(UUID(int=7))}]}
     refused = await api.client.post(f"{PREFIX}/document-types", json=missing, headers=a)
     assert refused.status_code == 404
+
+
+async def test_a_document_type_is_changed_with_its_fields(api: Api) -> None:
+    """As `PUT …/fields` sets them, with the rest of the change; left out they stay."""
+    a = auth(await api.admin())
+    invoice = await post(api, "/document-types", {"name": "Invoice"}, a)
+    letter = await post(api, "/document-types", {"name": "Letter"}, a)
+    both = {"data_type": "text", "document_type_ids": [invoice["id"], letter["id"]]}
+    amount = await post(api, "/fields", {"name": "Amount", **both}, a)
+    number = await post(api, "/fields", {"name": "Number", **both}, a)
+
+    async def change(body: dict[str, Any]) -> Any:
+        url = f"{PREFIX}/document-types/{invoice['id']}"
+        return await api.client.patch(url, json=body, headers=a)
+
+    async def of_the_invoice() -> dict[str, bool]:
+        fields = (await api.client.get(f"{PREFIX}/fields", headers=a)).json()
+        return {
+            item["name"]: invoice["id"] in item["required_document_type_ids"]
+            for item in fields
+            if invoice["id"] in item["document_type_ids"]
+        }
+
+    changed = await change(
+        {"name": "Bill", "fields": [{"field_id": amount["id"], "required": True}]}
+    )
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["name"] == "Bill"
+    assert await of_the_invoice() == {"Amount": True}
+    for kept in ({"description": "Bills"}, {"fields": None}):
+        assert (await change(kept)).status_code == 200
+        assert await of_the_invoice() == {"Amount": True}
+    twice = await change({"fields": [{"field_id": number["id"]}, {"field_id": number["id"]}]})
+    assert twice.status_code == 422
+    assert twice.json()["detail"] == "fields: Value error, each field once"
+    assert (await change({"fields": []})).status_code == 200
+    assert await of_the_invoice() == {}
 
 
 async def test_downloads(api: Api) -> None:

@@ -64,7 +64,7 @@ def base_name(base: DateBase, key: str | None = None, bound: Bound | None = None
 _LABELS = {
     "de": {
         DateBase.DOCUMENT_DATE: "Dokumentdatum",
-        DateBase.ADDED: "Hinzugefügt",
+        DateBase.ADDED: "Eingang",
         DateBase.RESUBMISSION: "Wiedervorlage",
         DateBase.RETENTION: "Aufbewahren bis",
         DateBase.RUN_DAY: "Tag des Laufs",
@@ -73,7 +73,7 @@ _LABELS = {
     },
     "en": {
         DateBase.DOCUMENT_DATE: "Document date",
-        DateBase.ADDED: "Added",
+        DateBase.ADDED: "Received",
         DateBase.RESUBMISSION: "Resubmission",
         DateBase.RETENTION: "Retain until",
         DateBase.RUN_DAY: "Day of the run",

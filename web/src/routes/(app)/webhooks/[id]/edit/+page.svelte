@@ -23,7 +23,7 @@
 	const failure = $derived(loader.failure);
 
 	$effect(() => {
-		loader.channel = null;
+		loader.forget();
 		void loader.load(id);
 	});
 </script>
@@ -54,8 +54,9 @@
 			problem={failure.text}
 			onretry={failure.final ? undefined : () => loader.load(id)}
 		/>
-	{:else if !webhook}
-		<Loading />
+	{/if}
+	{#if !webhook}
+		{#if !failure}<Loading />{/if}
 	{:else}
 		{#key webhook.id}
 			<WebhookForm

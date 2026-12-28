@@ -108,7 +108,7 @@
 		{/if}
 	</span>
 	{#if summary || carried !== null}
-		<span class="pl-6 text-xs leading-snug text-muted-foreground">
+		<span class="pl-6 text-xs leading-snug wrap-break-word hyphens-auto text-muted-foreground">
 			{[carried !== null ? m.log_from_run({ run: carried }) : null, summary]
 				.filter(Boolean)
 				.join(' · ')}

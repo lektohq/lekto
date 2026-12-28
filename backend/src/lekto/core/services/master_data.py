@@ -140,6 +140,15 @@ class TagMembers:
 
 
 @dataclass(frozen=True)
+class ValuedDocuments:
+    """How many documents have a value for a field (`total`), and how many of them lie in the
+    trash (`trashed`)."""
+
+    total: int
+    trashed: int
+
+
+@dataclass(frozen=True)
 class Settles:
     """The proposals a new item settles: of `kind` with its name, and `chosen`, the one it is
     made from; `spared` the document it is made from (`_proposals.settle_proposals`)."""
@@ -503,15 +512,19 @@ class MasterDataService:
         title_pattern: str | Unset | None = UNSET,
         group_ids: Collection[TagId] | None = None,
         icon: str | Unset | None = UNSET,
+        fields: Mapping[FieldId, bool] | None = None,
         relation_target: bool | None = None,
         retention: RetentionPeriod | Unset | None = UNSET,
     ) -> DocumentType:
-        """`None` (name, groups, relation target) or UNSET (description, title pattern, icon,
-        retention) leaves it as it is; None removes a description, pattern, icon or period. A
-        pattern's fields must apply to the type. `group_ids` replaces the type groups (tags of
-        scope `document_type`). A new name makes the documents waiting for a person that
-        proposed it be judged again (`_rejudge`). Another period or other groups compute the
-        retention dates of its documents anew (`retention.queue_source`)."""
+        """`None` (name, groups, fields, relation target) or UNSET (description, title pattern,
+        icon, retention) leaves it as it is; None removes a description, pattern, icon or
+        period. `fields`: the fields that belong to it besides the global ones, as
+        `assign_fields` sets them (with its right, `manage:fields`), in the same transaction
+        (all or nothing). A pattern's fields must apply to the type; it may name those that come
+        with it. `group_ids` replaces the type groups (tags of scope `document_type`). A new
+        name makes the documents waiting for a person that proposed it be judged again
+        (`_rejudge`). Another period or other groups compute the retention dates of its
+        documents anew (`retention.queue_source`)."""
         renamed = False
         old_key: list[str] = []
         held: list[tuple[RetentionPeriod | None, frozenset[TagId]]] = []
@@ -535,6 +548,9 @@ class MasterDataService:
                 item.mark_relation_target(relation_target)
 
         async def check(uow: UnitOfWork, item: DocumentType) -> None:
+            if fields is not None:
+                check_right(await load_actor(uow, actor), TokenRight.MANAGE_FIELDS)
+                await self._fit_fields(uow, item, fields)
             if group_ids is not None:
                 item.set_groups(await _groups(uow, group_ids, TagScope.DOCUMENT_TYPE))
             if not isinstance(title_pattern, Unset):
@@ -901,7 +917,8 @@ class MasterDataService:
         belong to it besides the global ones, each required (True) or optional. A field taken off
         narrows its scope as `change_field` does: ConflictError while documents of the type have a
         value for it or the type's title pattern uses it; ValidationError for a field of no other
-        type or a global one. One transaction; returns the fields that changed."""
+        type or a global one, or a template field that would close a cycle; one the type takes is
+        computed on its documents. One transaction; returns the fields that changed."""
         async with self._uow() as uow:
             await require_right(uow, actor, TokenRight.MANAGE_FIELDS)
             document_type = await uow.document_types.get(id)
@@ -913,7 +930,8 @@ class MasterDataService:
         self, uow: UnitOfWork, document_type: DocumentType, fields: Mapping[FieldId, bool]
     ) -> list[FieldDefinition]:
         """Make `fields` the type's fields besides the global ones (`assign_fields`), in `uow`
-        without committing; the fields that changed."""
+        without committing; the fields that changed. A template field with another scope must
+        close no cycle and is computed anew, as in `change_field`."""
         if len(fields) > MAX_TYPE_FIELDS:
             raise ValidationError(because(ReasonCode.INPUT_TOO_MANY, max=MAX_TYPE_FIELDS))
         id = document_type.id
@@ -926,6 +944,7 @@ class MasterDataService:
                 raise ValidationError(because(ReasonCode.FIELD_IS_GLOBAL, field=name))
         pattern = document_type.title_pattern
         changed: list[FieldDefinition] = []
+        computed: list[FieldDefinition] = []
         for definition in definitions.values():
             scope = definition.document_type_ids
             if scope is None:
@@ -964,6 +983,11 @@ class MasterDataService:
             definition.require(types=required)
             await uow.fields.update(definition)
             changed.append(definition)
+            if definition.is_computed and new_scope != scope:
+                computed.append(definition)
+        for definition in computed:
+            await check_templates(uow, self._templates, definitions, definition)
+            await queue_recompute(uow, self._now(), field=definition.id)
         return changed
 
     # --- reading (every signed-in user) ----------------------------------------------------------
@@ -1127,6 +1151,17 @@ class MasterDataService:
             return False
 
         await self._delete(actor, _tags, id, used, ("tag", lambda refs: refs.tags))
+
+    async def documents_with_value(self, actor: Actor, id: FieldId) -> ValuedDocuments:
+        """How many documents have a value for the field, whoever may read them: only the
+        numbers, for who may delete the field with its values or have a template replace them,
+        in the trash too."""
+        async with self._uow() as uow:
+            await require_right(uow, actor, TokenRight.MANAGE_FIELDS)
+            await uow.fields.get(id)
+            used = await uow.documents.count(DocumentFilter(field=id), None)
+            trashed = await uow.documents.count_trash(None, field=id)
+            return ValuedDocuments(used + trashed, trashed)
 
     async def delete_field(self, actor: Actor, id: FieldId) -> None:
         """Not while a document has a value or a template uses it (a title pattern's, a

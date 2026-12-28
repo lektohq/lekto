@@ -25,19 +25,21 @@
 	import { RuleLoader } from '#lib/rules/page.svelte.ts';
 	import { moves, placeLabel, placeOf } from '#lib/rules/places.ts';
 	import { session } from '#lib/session.svelte.ts';
+	import { stillHere } from '#lib/still-here.ts';
 	import { onChange } from '#lib/watch.svelte.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
-	import Loading from '#lib/components/Loading.svelte';
 
 	type Rule = components['schemas']['RuleOut'];
 	type Version = components['schemas']['RuleVersionOut'];
 
 	const id = $derived(page.params.id ?? '');
-	let rule = $state<Rule | null>(null);
-	let versions = $state<Version[]>([]);
 	const loader = new RuleLoader();
+	let loaded = $state<Rule | null>(null);
+	// Gone, or no longer the caller's: nothing of it stays.
+	const rule = $derived(loader.final ? null : loaded);
+	let versions = $state<Version[]>([]);
 	const lookup = $derived(loader.lookup);
 	const problem = $derived(loader.problem);
 	let removing = $state(false);
@@ -54,7 +56,6 @@
 	/** The rule and its versions; `fresh` loads the names they show anew as well. */
 	function load(fresh = false) {
 		const wanted = id;
-		if (rule?.id !== wanted) rule = null;
 		return loader.load(
 			() =>
 				Promise.all([
@@ -62,16 +63,23 @@
 					unwrap(api.GET('/api/v1/rules/{id}/versions', { params: { path: { id: wanted } } }))
 				]),
 			([found, history]) => {
-				rule = found;
+				loaded = found;
 				versions = [...history].reverse();
 			},
 			{ fresh }
 		);
 	}
 
+	// Another rule in the URL: the one before goes at once, with the question about deleting it;
+	// a late answer for it is dropped.
+	const here = stillHere(() => id);
 	$effect(() => {
 		void id;
-		untrack(() => void load());
+		untrack(() => {
+			loaded = null;
+			busy = removing = false;
+			void load();
+		});
 	});
 
 	// Again after a master data dialog saved, with the names the rule shows.
@@ -82,19 +90,23 @@
 
 	async function switchOne(enabled: boolean) {
 		if (!rule) return;
+		const still = here();
 		busy = true;
-		rule = (await switchRule(rule.id, enabled)) ?? rule;
+		const changed = await switchRule(rule.id, enabled);
+		if (!still()) return;
+		loaded = changed ?? loaded;
 		busy = false;
 	}
 
 	async function remove() {
+		const still = here();
 		await unwrap(api.DELETE('/api/v1/rules/{id}', { params: { path: { id } } }));
 		toast.success(m.rule_deleted());
-		await goto(PAGES.rules);
+		if (still()) await goto(PAGES.rules);
 	}
 </script>
 
-<svelte:head><title>{rule?.name ?? m.nav_rules()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{rule?.name ?? m.rule_generic()} · {m.app_name()}</title></svelte:head>
 
 <div class="flex flex-col gap-6">
 	<RuleHeader
@@ -138,11 +150,8 @@
 		{/snippet}
 	</RuleHeader>
 
-	{#if problem}
-		<LoadProblem {problem} onretry={loader.onretry} />
-	{:else if !rule}
-		<Loading />
-	{:else}
+	<PanelState {problem} loading={!rule} onretry={loader.onretry} />
+	{#if rule}
 		<Card.Root as="section">
 			<RuleView definition={rule} {lookup} />
 		</Card.Root>
@@ -156,7 +165,7 @@
 					<li class="flex flex-wrap items-center gap-2 text-sm">
 						<a
 							href={ruleVersionHref(rule.id, version.version)}
-							class="relative font-medium after:absolute after:inset-x-0 after:-inset-y-0.5 hover:underline max-sm:after:-inset-y-3"
+							class="relative font-medium after:absolute after:inset-x-0 after:-inset-y-0.5 hover:underline max-sm:hit-area"
 						>
 							{m.rule_version_n({ number: version.version })}
 						</a>

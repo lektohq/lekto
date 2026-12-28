@@ -35,7 +35,13 @@
 		<Button variant="outline" size="sm" {busy} disabled={Boolean(problem)} onclick={onsaveas}>
 			{m.lens_save_as()}
 		</Button>
-		<Button size="sm" {busy} disabled={Boolean(problem)} onclick={onsave}>
+		<Button
+			size="sm"
+			{busy}
+			disabled={Boolean(problem)}
+			onclick={onsave}
+			class="h-auto min-h-8 max-w-full py-1 wrap-anywhere whitespace-normal"
+		>
 			{m.lens_save_into({ name })}
 		</Button>
 	</div>

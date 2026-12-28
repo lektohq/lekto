@@ -15,8 +15,8 @@ export const testPage = $state<{
 	state: {}
 });
 
-// The states of the history entries a test went through, the current one last.
-let entries: App.PageState[] = [{}];
+// The history entries a test went through, the current one last.
+let entries: { url: URL; state: App.PageState }[] = [{ url: testPage.url, state: {} }];
 
 /** Go to `href` (below `http://lekto`) with these route parameters and this history entry. */
 export function goTo(
@@ -28,25 +28,37 @@ export function goTo(
 	testPage.url = new URL(href, 'http://lekto');
 	testPage.params = params;
 	testPage.state = state;
-	entries = [state];
+	entries = [{ url: testPage.url, state }];
 }
 
-/** A stand-in for `goto` of `$app/navigation` that keeps the states of the history entries:
+// The navigation under way, the newest one.
+let newest = 0;
+
+/** A stand-in for `goto` of `$app/navigation` that keeps the history entries:
  * `vi.mock('$app/navigation', () => import('#lib/testing/app-navigation.ts'))`, with
- * `history.back` spied on by `fakeBack`. */
+ * `history.back` spied on by `fakeBack`. As with SvelteKit's router, a navigation takes a while,
+ * and a newer one, also one that only changes the entry (`shallow`), ends it unfinished. */
 export async function fakeGoto(
 	url: string | URL,
-	options: { state?: App.PageState; replace?: boolean } = {}
+	options: { state?: App.PageState; replace?: boolean; shallow?: boolean } = {}
 ): Promise<void> {
-	if (options.replace) entries.pop();
-	entries.push(options.state ?? {});
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
-	testPage.url = new URL(String(url), testPage.url);
+	const to = new URL(String(url), testPage.url);
+	await Promise.resolve(); // finds the route
+	const mine = ++newest;
+	if (!options.shallow) await Promise.resolve(); // loads the page
+	if (mine !== newest) return;
+	testPage.url = to;
 	testPage.state = options.state ?? {};
+	if (options.replace) entries.pop();
+	entries.push({ url: testPage.url, state: testPage.state });
 }
 
 /** A stand-in for `history.back`: the entry before. */
 export function fakeBack(): void {
 	if (entries.length > 1) entries.pop();
-	testPage.state = entries.at(-1) ?? {};
+	[testPage.url, testPage.state] = [
+		entries[entries.length - 1].url,
+		entries[entries.length - 1].state
+	];
 }

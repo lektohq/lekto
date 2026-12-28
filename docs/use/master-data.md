@@ -10,11 +10,13 @@ which their dialog leaves out: the topics and identifiers of a contact, the titl
 retention of a document type, the retention of a tag, a template field. Everyone else chooses from
 them when they review or edit a document.
 
-Each entry shows how many documents carry it, as a link to the list of those documents. Lists sort
-by **Name A–Z** or **Most documents**. For who may create the kind, a search in a choice at a
-document offers **Create “…” …** when nothing of that kind is found: the full dialog opens with the
-name filled in. Who may only edit the document gets **Propose “…” …** instead
-([Proposals](#proposals)). An entry can be deleted in its dialog (**Delete “…”**), only while nothing uses it.
+Each entry shows how many documents carry it, as a link to the list of those documents. Lists
+sort by **Name A–Z** or **Most documents**. For who may create the kind, a search in a choice at
+a document offers **Create “…” …** when nothing of that kind is found: the full dialog opens with
+the name filled in. Who may only edit the document gets **Propose “…” …** instead
+([Proposals](#proposals)). An entry can be deleted in its dialog (**Delete “…”**), only while
+nothing uses it, rules aside: those that name a deleted contact, document type or field are
+paused ([Rules](rules.md#versions)). A tag, a topic or a group a rule names cannot be deleted.
 
 ## Contacts
 
@@ -39,7 +41,7 @@ evidence for that contact ([How Lekto decides](deciding.md#the-judgement)).
 | **Customer number** | yes |
 | **Contract number** | yes, also for policy, membership and loan numbers |
 | **Personnel number** | yes; it marks the employer |
-| **Domain (e-mail, web)** | no: a person enters it; it also finds the contact's logo |
+| **Domain (e-mail, web)** | no: a person enters it; it also finds the contact's logo, where Lekto fetches [logos](#logos) |
 
 The domain of a mail provider where anyone can have an address (`gmail.com`, `gmx.de`, `orange.fr`)
 is no identifier. Lekto knows the common ones; an instance adds others with
@@ -96,13 +98,13 @@ A document type says what a document is: an invoice, a pay slip, a policy.
 ## Retention
 
 **Retention** in the dialog of a document type, a type group and a document tag (for who maintains
-them) says how long their documents are kept: **No period**, a **Period** or **Never**.
+them) says how long their documents are kept: **No period**, a **Period** or **For good**.
 
-- A **Period** counts from the **Document date**, the day a document was **Added**, or a date field
+- A **Period** counts from the **Document date**, the day a document was **Received**, or a date field
   (of a period field its start or end), on the day itself or shifted, then to the end of a month,
   quarter or year, as the date of a rule ([Rules](rules.md#when-a-rule-runs)). Below it the
   period stands in words. A document without the date it counts from gets no date from it.
-- **Never** keeps the documents for good, over every period.
+- **For good** keeps the documents without an end, over every period.
 - A tag or a type group with **No period** takes the period of the tag above it.
 
 Of every period that reaches a document, through its type, its type groups and its tags, the
@@ -113,9 +115,9 @@ the dates of its documents anew.
 
 A changed period of a type or tag that exists says before saving what it would mean today (in the
 server's time zone, `TZ`): for how many documents it holds, and how many of them would be expired at
-once. That sets off no rule: a rule with the trigger **Date reached** on **Retain until** decides
-what happens to expired documents, and its dry run lists them. Lists of types and tags show a period
-as **Kept: …**.
+once. That sets off no rule: a rule with the trigger **When a date is reached** on **Retain until**
+decides what happens to expired documents, and its dry run lists them. Lists of types and tags show
+a period as **Kept: …**.
 
 ## Fields
 
@@ -126,7 +128,7 @@ period. The step **Fields** reads them ([Fields](deciding.md#fields)).
 | --- | --- |
 | **Name** | the name in the web UI |
 | **Data type** | **Text**, **Number**, **Amount**, **Date**, **Yes/No**, **Choice**, **Link** or **Period**; it cannot be changed later. An amount carries its currency with each value |
-| **Options** | the values of a choice, one per line |
+| **Options** | the values of a choice, one per line; one a document has cannot be taken out, and rules that name one taken out or renamed are paused |
 | **Value** | **Read**: the model reads it from the document. **By hand**: Lekto never asks the model for it; a person or a rule sets it, and a required one keeps the document in the inbox until someone does. **From a template**: Lekto computes it |
 | **Description for the model** | with **Read**: what belongs in the field and how documents call it, up to 300 characters: field names are often internal ones no document shows. With **By hand** it is called **Description** and is shown below the field in the document's form |
 | **Template** | with **From a template**: what Lekto computes the field from, up to 4,000 characters; below it what it gives with the newest document of the field's types |
@@ -142,12 +144,13 @@ A field of any data type can instead be computed from a template (**From a templ
 then computes it on every document and keeps it current; no person, rule or model sets it
 ([Template fields](../reference/templates.md#template-fields)). The template editor shows besides
 the document's values the **Series** (the document before it) and the **Related documents** by type.
-Saving a field that has values with a template, or with a new one, first says how many of them would
-change, become empty, or had their value from a person (an admin counts all documents, anyone else
-those they may read); **Switch** then replaces them all. Switched
-back to **Read** or **By hand**, the values stay. **Recompute all** (for who maintains the fields)
-computes the field anew on every document of its types; Lekto does this itself whenever something a
-template reads changes. Deleting a template field deletes its values, and says how many.
+Saving a field that has values with a template, or with a new one, first says in how many documents:
+all of them, also those you may not read and those in the trash. For those you may read it counts
+how many values would change, become empty, or came from a person. **Switch** then replaces them all;
+in the trash, once the document is restored. Switched back to **Read** or **By hand**, the values
+stay. **Recompute all** (for who maintains the fields) computes the field anew on every document of
+its types; Lekto does this itself whenever something a template reads changes. Deleting a template
+field deletes its values, and says in how many documents, counted the same way.
 
 The tab lists the fields in their order. Each row starts with the icon of its data type, in that
 type's colour, and shows what belongs in the field. Beside it stand the document types it applies
@@ -305,9 +308,12 @@ needs the right to maintain it. **New lens**, **New webhook** and **New rule** o
     - Then each thing is a row with its state and a line of what happens to it. Open a row to
       change its target: **Existing** (one of its name is here), **Create**, **Assign** (to
       another of the same kind, which is only referred to, never changed) or **Leave out**.
+      **Apply** waits while an **Assign** has no target yet. What you may not create can still be
+      assigned or left out.
     - One here with other settings keeps them (**Keep**) unless you choose **Overwrite**. The
-      differences stand **Here** beside **From the file**; an overwrite takes each setting that
-      stays ticked. Nothing is overwritten silently.
+      differences stand **Here** beside **From the file**, each value in the words of its dialog;
+      an overwrite takes each setting that stays ticked. Nothing is overwritten silently. One you
+      may not change stays as it is: Lekto says so and offers no **Overwrite**.
     - **Edit** opens the full dialog of a type, tag or field the import creates, filled in from
       the preset; **To the preview** takes what you changed. Its name stays the preset's.
     - A setting Lekto does not know, cannot read or would not save (a description that is too

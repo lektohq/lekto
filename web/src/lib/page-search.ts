@@ -4,7 +4,7 @@
  * gives it the focus. The page offers how while it is open; elsewhere the magnifier is a link to
  * it (`#search`).
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents-lists.md`.
  */
 
 let reveal: (() => void) | null = null;

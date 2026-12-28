@@ -108,11 +108,10 @@
 	{#if folder.failure}
 		<LoadProblem
 			problem={folder.failure.text}
-			onretry={folder.failure.final ? undefined : () => folder.open(id)}
+			onretry={folder.failure.final ? undefined : () => folder.retry()}
 		/>
-	{:else if !folder.channel}
-		<Loading />
 	{/if}
+	{#if !folder.channel && !folder.failure}<Loading />{/if}
 
 	<ChannelLogBar
 		{waiting}
@@ -223,7 +222,7 @@
 	bind:open={folder.editing}
 	folder={folder.channel}
 	onsaved={(changed) => void folder.saved(changed)}
-	ondeleted={() => void folder.deleted()}
+	ondeleted={(gone) => void folder.deleted(gone)}
 />
 <ConfirmDialog
 	bind:open={folder.removing}

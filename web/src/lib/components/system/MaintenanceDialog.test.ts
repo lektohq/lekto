@@ -10,7 +10,9 @@ import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi } from '#lib/testing/api.ts';
 import { phone } from '#lib/phone.svelte.ts';
 import MaintenanceDialog from './MaintenanceDialog.svelte';
+import { pipelineOf } from '#lib/testing/pipeline.ts';
 import { jobsSummaryOf } from '#lib/testing/system.ts';
+import { left } from '#lib/testing/layers.ts';
 
 const summary = jobsSummaryOf({
 	'pipeline.relate': { running: 1, due: 41, done: 12 },
@@ -38,7 +40,6 @@ beforeEach(() => signIn('admin'));
 afterEach(() => {
 	phone.override(null);
 	session.clear();
-	vi.restoreAllMocks();
 });
 
 describe('the maintenance dialog', () => {
@@ -65,6 +66,31 @@ describe('the maintenance dialog', () => {
 		expect(onqueued).toHaveBeenCalled();
 	});
 
+	it.each([
+		{ name: m.maintenance_facts_name, kind: 'pipeline.facts', path: 'pipeline/read-facts' },
+		{ name: m.maintenance_relate_name, kind: 'pipeline.relate', path: 'pipeline/relate' },
+		{ name: m.maintenance_pages_name, kind: 'pipeline.catch_up', path: 'pipeline/render-pages' },
+		{ name: m.maintenance_logos_name, kind: 'contacts.logo', path: 'contacts/logos/fetch' }
+	])('counts the jobs of $kind and queues them alone', async ({ name, kind, path }) => {
+		const success = vi.spyOn(toast, 'success');
+		const api = fakeApi({
+			'GET /api/v1/pipeline': () => pipelineOf({ logo_fetch: true }),
+			[`POST /api/v1/${path}`]: () => ({ queued: 12 })
+		});
+		vi.stubGlobal('fetch', api);
+		const own = jobsSummaryOf({ [kind]: { due: 7 } });
+		render(MaintenanceDialog, { open: true, summary: own, onqueued });
+		const row = within((await screen.findByText(name())).closest('li')!);
+		expect(row.getByText(m.maintenance_waiting({ count: '7' }))).toBeTruthy();
+		await userEvent.click(row.getByRole('button', { name: m.maintenance_run() }));
+		const ask = within(await screen.findByRole('alertdialog'));
+		await userEvent.click(ask.getByRole('button', { name: m.maintenance_run() }));
+		const said =
+			kind === 'contacts.logo' ? m.maintenance_queued_contacts : m.maintenance_queued_documents;
+		await waitFor(() => expect(success).toHaveBeenCalledWith(said({ count: '12' })));
+		expect(calls(api).filter((call) => call.startsWith('POST'))).toEqual([`POST /api/v1/${path}`]);
+	});
+
 	it('says when there was nothing to queue, and when one document was', async () => {
 		const success = vi.spyOn(toast, 'success');
 		vi.stubGlobal('fetch', routes());
@@ -76,7 +102,7 @@ describe('the maintenance dialog', () => {
 		const dialog = await screen.findByRole('alertdialog');
 		await userEvent.click(within(dialog).getByRole('button', { name: m.maintenance_run() }));
 		await waitFor(() => expect(success).toHaveBeenCalledWith(m.maintenance_queued_none()));
-		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		await left('alertdialog');
 		// The closed dialog still holds the page's pointer events for a moment.
 		const user = userEvent.setup();
 		const pages = screen.getByText(m.maintenance_pages_name()).closest('li') as HTMLElement;

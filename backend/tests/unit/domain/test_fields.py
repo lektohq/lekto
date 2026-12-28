@@ -23,6 +23,7 @@ from lekto.core.domain.fields import (
 )
 from lekto.core.domain.ids import DocumentTypeId, new_id
 from lekto.core.domain.periods import Period, PeriodKind
+from lekto.core.domain.reasons import ReasonCode
 from tests import builders
 
 
@@ -118,14 +119,15 @@ def test_a_float_is_no_number_given_now(value: float) -> None:
     long number: it is refused, the text says to send it as text; what is stored still loads."""
     number, amount = definition(FieldType.NUMBER), definition(FieldType.AMOUNT)
     given = {"amount": value, "currency": "EUR"}
-    for field, data in ((number, value), (amount, given)):
+    for field, data, kind in ((number, value, "a number"), (amount, given, "an amount")):
         with pytest.raises(ValidationError) as refused:
             field_from_input(field, data)
         # The text names the form, not the float as it arrived (`1e2` as `100.0`).
         assert str(refused.value) == (
-            f"field 'field' ({field.data_type}) does not accept a JSON number with a decimal "
+            f"field 'field' takes {kind} and does not accept a JSON number with a decimal "
             'point or an exponent: send it as text, e.g. "84.20"'
         )
+        assert refused.value.reason.code is ReasonCode.FIELD_VALUE_REFUSED
     assert field_from_json(number, value) == Decimal(str(value))
     assert field_from_json(amount, given) == Money(Decimal(str(value)), "EUR")
 

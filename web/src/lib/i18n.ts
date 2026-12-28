@@ -3,6 +3,8 @@
  * stored in this browser, else the browser's language, else English. Texts live in
  * `messages/{de,en}.json`; reasons the API gives with a code are translated (`reasons.ts`),
  * its other texts (problem details) stay as the API sends them.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
 import { isIsoDay, localDay } from '#lib/dates.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -41,13 +43,41 @@ export function listLocale(): string {
 	return formatLocale();
 }
 
+/** What tells the browser's time zone from another one: its offsets in winter and in summer. To
+ * ask for its name costs a formatter. */
+const zone = () => [0, 6].map((month) => new Date(2026, month).getTimezoneOffset());
+
+/** The formatter `make` makes, once for each language and options: to make one costs far more than
+ * to use it, and a list writes hundreds of dates. One keeps the time zone it was made in, so
+ * another zone (the device moved on) takes another. */
+function kept<O, F>(make: (locale: string, options?: O) => F): (options?: O) => F {
+	const made = new Map<string, F>();
+	return (options) => {
+		const locale = formatLocale();
+		const key = JSON.stringify([locale, zone(), options]);
+		const formatter = made.get(key) ?? make(locale, options);
+		made.set(key, formatter);
+		return formatter;
+	};
+}
+
+const dates = kept<Intl.DateTimeFormatOptions, Intl.DateTimeFormat>(
+	(locale, options) => new Intl.DateTimeFormat(locale, options)
+);
+const numbers = kept<Intl.NumberFormatOptions, Intl.NumberFormat>(
+	(locale, options) => new Intl.NumberFormat(locale, options)
+);
+const lists = kept<Intl.ListFormatOptions, Intl.ListFormat>(
+	(locale, options) => new Intl.ListFormat(locale, options)
+);
+
 /** A list in the user's language: "A, B und C", or "A, B oder C" for a choice
  * (`disjunction`). The one way to write a list (web/DESIGN.md, "Formats"). */
 export function formatList(
 	items: readonly string[],
 	type: Intl.ListFormatType = 'conjunction'
 ): string {
-	return new Intl.ListFormat(listLocale(), { type }).format(items);
+	return lists({ type }).format(items);
 }
 
 /** The browser's time zone (`Europe/Berlin`), which the API needs to count by its days. */
@@ -84,27 +114,31 @@ export function formatDate(
 	const date =
 		typeof value !== 'string' ? value : isIsoDay(value) ? localDay(value) : new Date(value);
 	if (Number.isNaN(date.getTime())) return typeof value === 'string' ? value : '';
-	return new Intl.DateTimeFormat(formatLocale(), options).format(date);
+	return dates(options).format(date);
 }
 
-/** The time of day of a moment, to the second (`14:05:09`). */
-export function formatTime(value: Date | string): string {
-	return formatDate(value, { timeStyle: 'medium' });
+/** The time of day of a moment: "14:05"; `seconds` as in `formatMoment`: "14:05:09". */
+export function formatTime(value: Date | string, seconds = false): string {
+	return formatDate(value, { timeStyle: seconds ? 'medium' : 'short' });
 }
 
 /** A number in the user's format. */
 export function formatNumber(value: number, options?: Intl.NumberFormatOptions): string {
-	return new Intl.NumberFormat(formatLocale(), options).format(value);
+	return numbers(options).format(value);
 }
+
+/** The most digits after the separator every browser writes; without it `Intl` rounds to three,
+ * an amount to those of its currency. */
+const EVERY_DIGIT: Intl.NumberFormatOptions = { maximumFractionDigits: 20 };
 
 /** A decimal text of the API (`"12345678901234567.89"`) in the user's format, with every digit. */
 export function formatDecimal(text: string, options?: Intl.NumberFormatOptions): string {
-	return new Intl.NumberFormat(formatLocale(), options).format(text as `${number}`);
+	return numbers({ ...EVERY_DIGIT, ...options }).format(text as `${number}`);
 }
 
 /** The decimal and group separators of the user's format ("," and "." in German). */
 function separators(): { decimal: string; group: string } {
-	const parts = new Intl.NumberFormat(formatLocale()).formatToParts(12345.6);
+	const parts = numbers().formatToParts(12345.6);
 	const of = (type: string, otherwise: string) =>
 		parts.find((part) => part.type === type)?.value ?? otherwise;
 	return { decimal: of('decimal', '.'), group: of('group', ',') };
@@ -114,11 +148,12 @@ function separators(): { decimal: string; group: string } {
  * a number a model wrote (`evidence.read_number`): "1.234,5" in German and "1,234.5" in English
  * are "1234.5". A separator groups only three digits after it: what only the other format fits
  * is read in that one ("12.50" in German is "12.50", not 1250), what both fit in the user's
- * ("1.234" in German is 1234). Text that fits neither comes back without its spaces, for the
- * API to refuse. */
+ * ("1.234" in German is 1234). A minus sign or a dash before it ("−5,00", copied from a
+ * document) is a minus. Text that fits neither comes back without its spaces, for the API to
+ * refuse. */
 export function readNumber(text: string): string {
 	const { decimal } = separators();
-	const bare = text.trim().replace(/\s/g, '');
+	const bare = text.replace(/\s/g, '').replace(/^[\u2212\u2013]/, '-');
 	const sign = bare.startsWith('-') ? '-' : '';
 	const digits = bare.slice(sign.length);
 	const [own, other] = decimal === ',' ? [',', '.'] : ['.', ','];
@@ -159,14 +194,13 @@ export function formatPercent(value: number): string {
 }
 
 /**
- * An amount of money; `amount` is the API's exact decimal text, `currency` an ISO 4217 code.
- * A currency the browser does not know as a code is written plainly after the amount.
+ * An amount of money, with every digit and at least those of its currency ("0,2875 €",
+ * "12,50 €"); `amount` is the API's exact decimal text, `currency` an ISO 4217 code. A currency
+ * the browser does not know as a code is written plainly after the amount.
  */
 export function formatMoney(amount: string, currency: string): string {
 	try {
-		return new Intl.NumberFormat(formatLocale(), { style: 'currency', currency }).format(
-			amount as `${number}`
-		);
+		return formatDecimal(amount, { style: 'currency', currency });
 	} catch {
 		return `${formatDecimal(amount, { minimumFractionDigits: 2 })} ${currency}`;
 	}

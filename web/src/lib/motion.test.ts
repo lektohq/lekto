@@ -1,5 +1,5 @@
 // A scroll that code starts glides, or jumps for who asked for less motion.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { reducedMotion, scrollBehavior } from './motion.ts';
 
 const asks = (reduce: boolean) =>
@@ -8,8 +8,6 @@ const asks = (reduce: boolean) =>
 		.mockImplementation(
 			(query) => ({ matches: reduce && query.includes('reduce') }) as MediaQueryList
 		);
-
-afterEach(() => vi.restoreAllMocks());
 
 describe('motion a script starts', () => {
 	it('glides by default', () => {

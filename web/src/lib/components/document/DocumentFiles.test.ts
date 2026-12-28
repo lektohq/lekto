@@ -1,14 +1,17 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fakeApi, sentTo } from '#lib/testing/api.ts';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { events } from '#lib/events.svelte.ts';
+import { calls, fakeApi, held, inTurn, problem, sentTo } from '#lib/testing/api.ts';
 import {
 	documentOf,
 	filesOf,
 	metadataOf,
 	processingOf,
-	versionOf
+	versionOf,
+	changedOf
 } from '#lib/testing/documents.ts';
+import { streamEvents } from '#lib/testing/events.ts';
 import { openMenu } from '#lib/testing/layers.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { session } from '#lib/session.svelte.ts';
@@ -17,7 +20,7 @@ import { formatDate, formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { localMinute } from '#lib/file-passport.ts';
 import DocumentFiles from './DocumentFiles.svelte';
-import { fixedDate } from '#lib/testing/time.ts';
+import { fixedDate, settled } from '#lib/testing/time.ts';
 
 let fetchMock = fakeApi();
 
@@ -46,7 +49,7 @@ beforeEach(() => {
 	files = FILES;
 	fetchMock = fakeApi({
 		'GET /api/v1/documents/doc-1/files': () => files,
-		'PATCH /api/v1/documents/doc-1': () => ({})
+		'PATCH /api/v1/documents/doc-1': () => changedOf(documentOf({ id: 'doc-1' }))
 	});
 	vi.stubGlobal('fetch', fetchMock);
 	signIn('user', { id: 'user-1' });
@@ -94,6 +97,9 @@ describe('DocumentFiles', () => {
 		expect(within(passport).getByRole('button', { name: m.files_copy_hash() })).toBeTruthy();
 		const archive = screen.getByRole('region', { name: m.files_archive() });
 		expect(within(archive).getByText(m.files_no_archive())).toBeTruthy();
+		// Read once, not again for the same document.
+		await settled(fetchMock);
+		expect(calls(fetchMock)).toEqual(['GET /api/v1/documents/doc-1/files']);
 	});
 
 	it('lists every entry of the file chosen, to search, in columns that keep their width', async () => {
@@ -188,7 +194,7 @@ describe('DocumentFiles', () => {
 		await userEvent.clear(field);
 		await userEvent.type(field, '2026-06-30T09:15');
 		await userEvent.click(within(dialog).getByText(m.save()));
-		await vi.waitFor(() => expect(onchanged).toHaveBeenCalledOnce());
+		await waitFor(() => expect(onchanged).toHaveBeenCalledOnce());
 		expect(await sentTo(fetchMock, 'PATCH /api/v1/documents/doc-1')).toEqual({
 			created_at: new Date('2026-06-30T09:15').toISOString()
 		});
@@ -199,6 +205,77 @@ describe('DocumentFiles', () => {
 		render(DocumentFiles, { documentId: 'doc-1' });
 		await screen.findByRole('region', { name: m.files_life() });
 		expect(screen.queryByRole('button', { name: m.files_received_edit() })).toBeNull();
+	});
+
+	it('keeps the files, the problem above, when they cannot be read anew', async () => {
+		fetchMock = fakeApi({
+			'GET /api/v1/documents/doc-1/files': inTurn(
+				() => FILES,
+				() => problem(500)
+			)
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		const send = streamEvents();
+		onTestFinished(() => events.stop());
+		render(DocumentFiles, { documentId: 'doc-1' });
+		const life = await screen.findByText(m.files_step_added());
+		send('document.node_completed', {
+			document_id: 'doc-1',
+			node: 'archive',
+			run: 1,
+			outcome: 'ok'
+		});
+		expect(await screen.findByRole('alert')).toBeTruthy();
+		expect(life.isConnected).toBe(true);
+	});
+
+	it('lists the entries of one source alone where one is chosen', async () => {
+		const user = userEvent.setup();
+		const entries = [
+			{ source: 'info', key: 'Producer', value: 'Scanner 2.1' },
+			{ source: 'xmp', key: 'pdfaid:part', value: '2' }
+		] as const;
+		files = {
+			...FILES,
+			original: { ...FILES.original, metadata: metadataOf({ entries: [...entries] }) }
+		};
+		render(DocumentFiles, { documentId: 'doc-1' });
+		const table = await screen.findByRole('table');
+		const keys = () =>
+			within(table)
+				.getAllByRole('row')
+				.slice(1)
+				.map((row) => row.querySelector('td')?.textContent?.trim());
+		expect(keys()).toEqual(['Producer', 'pdfaid:part']);
+		await user.click(screen.getByRole('button', { name: m.files_source_xmp() }));
+		expect(keys()).toEqual(['pdfaid:part']);
+		await user.click(screen.getByRole('button', { name: m.files_source_all() }));
+		expect(keys()).toEqual(['Producer', 'pdfaid:part']);
+	});
+
+	it.each([
+		['the files of before', () => FILES],
+		['an error', () => problem(500)]
+	])('keeps the files read last when %s come late', async (_name, late) => {
+		const slow = held();
+		fetchMock = fakeApi({ 'GET /api/v1/documents/doc-1/files': slow.route });
+		vi.stubGlobal('fetch', fetchMock);
+		const send = streamEvents();
+		onTestFinished(() => events.stop());
+		render(DocumentFiles, { documentId: 'doc-1' });
+		const completed = (document_id: string) =>
+			send('document.node_completed', { document_id, node: 'archive', run: 1, outcome: 'ok' });
+		completed('doc-1');
+		await waitFor(() => expect(slow.asked).toBe(2));
+		const entries = [{ source: 'info' as const, key: 'Producer', value: 'Scanner 3.0' }];
+		const original = { ...FILES.original, metadata: metadataOf({ entries }) };
+		slow.answer({ ...FILES, original }, 1);
+		const table = await screen.findByRole('table');
+		expect(within(table).getByText('Scanner 3.0')).toBeTruthy();
+		slow.answer(late(), 0);
+		await settled(fetchMock);
+		expect(within(table).getByText('Scanner 3.0')).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
 	it('says when a file’s metadata cannot be read', async () => {
@@ -280,7 +357,7 @@ describe('DocumentFiles', () => {
 			'GET /api/v1/documents/doc-1/files': () => files,
 			'POST /api/v1/documents/doc-1/versions': (request) => {
 				posted.push(request.headers.get('content-type') ?? '');
-				return { id: 'doc-1' };
+				return documentOf({ id: 'doc-1' });
 			}
 		});
 		vi.stubGlobal('fetch', fetchMock);
@@ -305,7 +382,7 @@ describe('DocumentFiles', () => {
 		});
 		expect(dialog.textContent).toContain(m.version_replace_text({ number: '1' }));
 		await user.click(within(dialog).getByRole('button', { name: m.version_replace() }));
-		await vi.waitFor(() => expect(onchanged).toHaveBeenCalledOnce());
+		await waitFor(() => expect(onchanged).toHaveBeenCalledOnce());
 		expect(posted[0]).toContain('multipart/form-data');
 	});
 

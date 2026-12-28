@@ -1,8 +1,9 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fakeApi, json, notFound, recording, type Sent } from '#lib/testing/api.ts';
+import { fakeApi, recording, type Sent, noContent, problem } from '#lib/testing/api.ts';
 import { lensOf, listedOf } from '#lib/testing/documents.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import type { Lens } from '#lib/lenses.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { LAYOUT_LABELS, LAYOUTS, SORTABLE_TYPES } from '#lib/listing.ts';
@@ -11,7 +12,7 @@ import openapi from '../../../openapi.json';
 import LensEditor, { type LensDraft } from './LensEditor.svelte';
 import { lookupOf } from '#lib/testing/master-data.ts';
 
-const TODAY = new Date(2026, 9, 20);
+const TODAY = '2026-10-20';
 
 const lookup = lookupOf({
 	contacts: [],
@@ -38,12 +39,15 @@ const draft: LensDraft = {
 };
 
 const LENS = lensOf({ filter: { tag_ids: ['t1'] }, card_field_ids: ['total'] });
+const CONDITIONS = { all: [], not: false };
 
 const requests: Sent[] = [];
 
 function api() {
-	const saved = (request: Request, body: unknown) =>
-		json({ ...LENS, ...(body as object) }, request.method === 'POST' ? 201 : 200);
+	const saved = (_request: Request, body: unknown) => {
+		const sent = body as Partial<Lens>;
+		return lensOf({ ...LENS, ...sent, filter: { ...LENS.filter, ...sent.filter } });
+	};
 	vi.stubGlobal(
 		'fetch',
 		fakeApi(
@@ -52,9 +56,13 @@ function api() {
 					'POST /api/v1/lenses': async (request) => saved(request, await request.clone().json()),
 					'PATCH /api/v1/lenses/l1': async (request) =>
 						saved(request, await request.clone().json()),
-					// The conditions the draft names are gone.
-					'GET /api/v1/documents/conditions/old': () => notFound('conditions', 'old'),
-					'DELETE /api/v1/lenses/l1': () => new Response(null, { status: 204 })
+					// The conditions the draft names: gone, or those of the page.
+					'GET /api/v1/documents/conditions/old': () => problem(422),
+					'GET /api/v1/documents/conditions/page': () => ({
+						ref: 'page',
+						conditions: CONDITIONS
+					}),
+					'DELETE /api/v1/lenses/l1': () => noContent()
 				},
 				requests
 			)
@@ -65,7 +73,7 @@ function api() {
 function editor(initial: Lens | null = null, kept: LensDraft = draft) {
 	const onsaved = vi.fn();
 	const ondeleted = vi.fn();
-	render(LensEditor, {
+	const { rerender } = render(LensEditor, {
 		open: true,
 		initial,
 		draft: kept,
@@ -74,7 +82,7 @@ function editor(initial: Lens | null = null, kept: LensDraft = draft) {
 		onsaved,
 		ondeleted
 	});
-	return { onsaved, ondeleted };
+	return { onsaved, ondeleted, rerender };
 }
 
 afterEach(() => {
@@ -112,6 +120,27 @@ describe('the lens editor', () => {
 			}
 		});
 		expect(onsaved.mock.calls[0][1]).toBe(true);
+	});
+
+	it('keeps what is typed while the conditions of the page are read, and saves both', async () => {
+		api();
+		const user = userEvent.setup();
+		const reading = { ...draft, conditionsRef: 'page', ready: false };
+		const { onsaved, rerender } = editor(null, reading);
+		const dialog = screen.getByRole('dialog');
+		const name = within(dialog).getByLabelText(m.lens_name()) as HTMLInputElement;
+		await user.type(name, 'Zu bezahlen');
+		await user.click(within(dialog).getByRole('button', { name: LAYOUT_LABELS.stream() }));
+		const filter = { ...draft.filter, conditions: CONDITIONS };
+		await rerender({ draft: { ...reading, filter, ready: true } });
+		expect(name.value).toBe('Zu bezahlen');
+		await user.click(within(dialog).getByRole('button', { name: m.create() }));
+		await waitFor(() => expect(onsaved).toHaveBeenCalled());
+		expect(requests.find(({ method }) => method === 'POST')?.body).toMatchObject({
+			name: 'Zu bezahlen',
+			layout: 'stream',
+			filter
+		});
 	});
 
 	it('offers a sort by a field of each type a list sorts by, and no other', async () => {
@@ -196,7 +225,6 @@ describe('the lens editor', () => {
 		const dialog = screen.getByRole('dialog');
 		await user.type(within(dialog).getByLabelText(m.lens_name()), 'Zu bezahlen');
 		expect(within(dialog).getByText(m.lens_conditions_unreadable())).toBeTruthy();
-		const save = within(dialog).getByRole('button', { name: m.create() }) as HTMLButtonElement;
-		expect(save.disabled || save.getAttribute('aria-disabled') === 'true').toBe(true);
+		expect(isOff(within(dialog).getByRole('button', { name: m.create() }))).toBe(true);
 	});
 });

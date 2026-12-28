@@ -3493,7 +3493,7 @@
           "users"
         ],
         "summary": "Remove a user's links to the identity provider",
-        "description": "Admins only. Needs a session; API tokens are refused (403).",
+        "description": "Admins only. Not for the own account (403): that is `DELETE /auth/oidc/link`. Needs a session; API tokens are refused (403).",
         "operationId": "unlink_api_v1_users__id__oidc_delete",
         "parameters": [
           {
@@ -7423,7 +7423,7 @@
           "master data"
         ],
         "summary": "Set the fields of a document type",
-        "description": "Needs `manage:fields`, from a role or as an admin (403). Exactly these fields belong to the type besides the global ones, each required or optional; in one transaction. A field taken off is no longer for the type: 409 while documents of the type have a value for it or the type's title pattern uses it; 422 for a field of no other type, or a global one. Returns the fields of the type, global ones aside.",
+        "description": "Needs `manage:fields`, from a role or as an admin (403). Exactly these fields belong to the type besides the global ones, each required or optional; in one transaction. A field taken off is no longer for the type: 409 while documents of the type have a value for it or the type's title pattern uses it; 422 for a field of no other type, or a global one. A job computes a template field the type takes on its documents; 422 if template fields then read each other in a cycle. Returns the fields of the type, global ones aside.",
         "operationId": "assign_fields_api_v1_document_types__id__fields_put",
         "parameters": [
           {
@@ -9347,6 +9347,129 @@
           }
         },
         "x-right": "master_data:write",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/fields/{id}/documents/count": {
+      "get": {
+        "tags": [
+          "master data"
+        ],
+        "summary": "How many documents have a value for a field",
+        "description": "Needs `manage:fields`, from a role or as an admin (403). Every document with a value for it, also those outside the caller's reach and those in the trash, and only their number: how many values go with a field computed from a template when it is deleted, and how many a template replaces.",
+        "operationId": "count_documents_with_value_api_v1_fields__id__documents_count_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldDocumentCountOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "documents:count",
         "security": [
           {
             "session": []
@@ -13724,7 +13847,7 @@
           "rules"
         ],
         "summary": "Apply a rule to existing documents",
-        "description": "Applies the given version to the selected documents in the background; follow it at `GET /rule-applications/{id}`. Rights are checked again for every document. Conflicts are applied only for documents in `accept_conflicts`; forced reviews do not act. A version that lost every condition of its head or of a condition step with an update is 422 (`rule_conditions_dropped`). A space rule: the editors of its space and admins, on the documents in its space. A global rule: anyone, on the documents they may edit (admins: every document). Documents in processing are left out.",
+        "description": "Applies the given version to the selected documents in the background; follow it at `GET /rule-applications/{id}`. Rights are checked again for every document. Conflicts are applied only for documents in `accept_conflicts`. An action that asks for a review asks it of the document, which stays green. A version that lost every condition of its head or of a condition step with an update is 422 (`rule_conditions_dropped`). A space rule: the editors of its space and admins, on the documents in its space. A global rule: anyone, on the documents they may edit (admins: every document). Documents in processing are left out.",
         "operationId": "apply_rule_api_v1_rules__id__apply_post",
         "parameters": [
           {
@@ -14333,10 +14456,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it.",
+              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it.",
               "title": "In Inbox"
             },
-            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it."
+            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it."
           },
           {
             "name": "contact_id",
@@ -15537,10 +15660,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not.",
+              "description": "Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its order, its count, its facets and an action on many take it; the search does not.",
               "title": "Ids"
             },
-            "description": "Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not."
+            "description": "Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its order, its count, its facets and an action on many take it; the search does not."
           },
           {
             "name": "contact_id",
@@ -16068,10 +16191,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it.",
+              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it.",
               "title": "In Inbox"
             },
-            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it."
+            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it."
           },
           {
             "name": "inbox_tab",
@@ -16378,10 +16501,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it.",
+              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it.",
               "title": "In Inbox"
             },
-            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it."
+            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it."
           },
           {
             "name": "contact_id",
@@ -18838,10 +18961,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it.",
+              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it.",
               "title": "In Inbox"
             },
-            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it."
+            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it."
           },
           {
             "name": "ids",
@@ -18860,10 +18983,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not.",
+              "description": "Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its order, its count, its facets and an action on many take it; the search does not.",
               "title": "Ids"
             },
-            "description": "Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not."
+            "description": "Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its order, its count, its facets and an action on many take it; the search does not."
           },
           {
             "name": "contact_id",
@@ -19872,7 +19995,7 @@
           "documents"
         ],
         "summary": "Edit a document's pages",
-        "description": "Editors of the document's space and admins. Puts parts together from the pages of the document's original and of the files sent along: turned, in another order, without some, split into several. The part that `replaces` the document becomes its next version (as `POST /documents/{id}/versions`); every other part becomes a new document in its space, with its uploader and receipt; without a part that replaces it, the document is deleted. With `documents`, it merges them: the part that replaces (one must) becomes the next version of the `target`; the other documents are deleted, their versions become the target's, their relations name it. The caller needs to edit every one. All of it happens at once, and each document is processed again and waits in the inbox. 409 while a document is processed or if its file changed meanwhile; 415 for a mail and for a file that is no PDF or image; 422 for an empty file, for parts that do not fit the pages (a page twice, one a source does not have, more than one part that replaces the document, none in a merge, no page of a document merged, a part of more than 1000 pages and more than the document has, or no change), a document twice or a target that is none of them.",
+        "description": "Editors of the document's space and admins. Puts parts together from the pages of the document's original and of the files sent along: turned, in another order, without some, split into several. The part that `replaces` the document becomes its next version (as `POST /documents/{id}/versions`); every other part becomes a new document in its space, with its uploader and receipt; without a part that replaces it, the document is deleted. With `documents`, it merges them: the part that replaces (one must) becomes the next version of the `target`; the other documents are deleted, their versions become the target's, their relations name it. The caller needs to edit every one. All of it happens at once, and each document is processed again and waits in the inbox. 409 while a document is processed or if its file changed meanwhile (since it was read, with `originals`); 415 for a mail and for a file that is no PDF or image; 422 for an empty file, for parts that do not fit the pages (a page twice, one a source does not have, more than one part that replaces the document, none in a merge, no page of a document merged, a part of more than 1000 pages and more than the document has, or no change), a document twice, or a target or a document in `originals` that is none of them.",
         "operationId": "edit_pages_api_v1_documents__id__edit_post",
         "parameters": [
           {
@@ -20146,6 +20269,22 @@
                     "type": "string",
                     "format": "uuid",
                     "description": "In a merge, the document the part that replaces makes the next version of: this one (the default) or one of `documents`."
+                  },
+                  "originals": {
+                    "type": "string",
+                    "contentMediaType": "application/json",
+                    "contentSchema": {
+                      "additionalProperties": {
+                        "pattern": "^[0-9a-f]{64}$",
+                        "type": "string"
+                      },
+                      "maxProperties": 21,
+                      "propertyNames": {
+                        "format": "uuid"
+                      },
+                      "type": "object"
+                    },
+                    "description": "JSON of the files the pages were chosen from: the ID of this document and of each in `documents` with its `sha256` as read. 409 (reason `pages_changed_meanwhile`) if one has another file by now; without it, the parts take the pages of the files as they are."
                   }
                 }
               }
@@ -20153,6 +20292,696 @@
           }
         },
         "x-right": "documents:write",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documents/order": {
+      "get": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "The order of a list of documents",
+        "description": "The ids of the documents `GET /documents` lists for the same parameters, in its order: to step from one to the next without reading them. Admins get every user's with `all_users` (others: 403).",
+        "operationId": "documents_order_api_v1_documents_order_get",
+        "parameters": [
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/DocumentListSort",
+              "default": "-created_at"
+            }
+          },
+          {
+            "name": "sort_field_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The field to sort by with `sort=field` or `-field`.",
+              "title": "Sort Field Id"
+            },
+            "description": "The field to sort by with `sort=field` or `-field`."
+          },
+          {
+            "name": "all_users",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Every user's documents instead of the caller's reach (admins).",
+              "default": false,
+              "title": "All Users"
+            },
+            "description": "Every user's documents instead of the caller's reach (admins)."
+          },
+          {
+            "name": "in_inbox",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it.",
+              "title": "In Inbox"
+            },
+            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it."
+          },
+          {
+            "name": "ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its order, its count, its facets and an action on many take it; the search does not.",
+              "title": "Ids"
+            },
+            "description": "Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its order, its count, its facets and an action on many take it; the search does not."
+          },
+          {
+            "name": "contact_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "maxItems": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Contact Id"
+            }
+          },
+          {
+            "name": "document_type_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "maxItems": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Document Type Id"
+            }
+          },
+          {
+            "name": "tag_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "maxItems": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tag Id"
+            }
+          },
+          {
+            "name": "space_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "maxItems": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Space Id"
+            }
+          },
+          {
+            "name": "lane",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LaneFilter"
+                  },
+                  "maxItems": 4
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lane"
+            }
+          },
+          {
+            "name": "field_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Field Id"
+            }
+          },
+          {
+            "name": "field_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "With `field_id` of a date or period field: its value lies on or after this day (a period: ends on or after it). 422 without `field_id`, or for a field of another type.",
+              "title": "Field From"
+            },
+            "description": "With `field_id` of a date or period field: its value lies on or after this day (a period: ends on or after it). 422 without `field_id`, or for a field of another type."
+          },
+          {
+            "name": "field_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "With `field_id` of a date or period field: its value lies on or before this day (a period: starts on or before it).",
+              "title": "Field To"
+            },
+            "description": "With `field_id` of a date or period field: its value lies on or before this day (a period: starts on or before it)."
+          },
+          {
+            "name": "contact_group_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "maxItems": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Contact Group Id"
+            }
+          },
+          {
+            "name": "document_type_group_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "maxItems": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Document Type Group Id"
+            }
+          },
+          {
+            "name": "topic_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "maxItems": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Topic Id"
+            }
+          },
+          {
+            "name": "document_date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Document Date From"
+            }
+          },
+          {
+            "name": "document_date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Document Date To"
+            }
+          },
+          {
+            "name": "fact",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 5
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind.",
+              "title": "Fact"
+            },
+            "description": "A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind."
+          },
+          {
+            "name": "not_contact_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "maxItems": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Not Contact Id"
+            }
+          },
+          {
+            "name": "not_document_type_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "maxItems": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Not Document Type Id"
+            }
+          },
+          {
+            "name": "not_tag_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "maxItems": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Not Tag Id"
+            }
+          },
+          {
+            "name": "not_space_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "maxItems": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Not Space Id"
+            }
+          },
+          {
+            "name": "not_contact_group_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "maxItems": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Not Contact Group Id"
+            }
+          },
+          {
+            "name": "not_document_type_group_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "maxItems": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Not Document Type Group Id"
+            }
+          },
+          {
+            "name": "not_topic_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "maxItems": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Not Topic Id"
+            }
+          },
+          {
+            "name": "without",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Without"
+                  },
+                  "maxItems": 4
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Kinds a document may also lack: with values of the kind chosen, one of them or none; without, only documents that have none (`tags`: all chosen tags, or no tag at all).",
+              "title": "Without"
+            },
+            "description": "Kinds a document may also lack: with values of the kind chosen, one of them or none; without, only documents that have none (`tags`: all chosen tags, or no tag at all)."
+          },
+          {
+            "name": "conditions",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 8000
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Conditions as the rules have them (a field, a fact, the documents it refers to, the channel, the mail and the folder it came with, a lens), by their reference from `POST /documents/conditions`, never as written: only the caller's own opens (422 otherwise).",
+              "title": "Conditions"
+            },
+            "description": "Conditions as the rules have them (a field, a fact, the documents it refers to, the channel, the mail and the folder it came with, a lens), by their reference from `POST /documents/conditions`, never as written: only the caller's own opens (422 otherwise)."
+          },
+          {
+            "name": "hidden",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/HiddenFilter",
+              "description": "The hidden documents: left out (`false`, the default), only they (`true`), or both (`any`).",
+              "default": "false"
+            },
+            "description": "The hidden documents: left out (`false`, the default), only they (`true`), or both (`any`)."
+          },
+          {
+            "name": "expired",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false).",
+              "title": "Expired"
+            },
+            "description": "Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false)."
+          },
+          {
+            "name": "resubmission",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one.",
+              "title": "Resubmission"
+            },
+            "description": "Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOrderOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "documents:read",
         "security": [
           {
             "session": []
@@ -20197,10 +21026,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it.",
+              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it.",
               "title": "In Inbox"
             },
-            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it."
+            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it."
           },
           {
             "name": "ids",
@@ -20219,10 +21048,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not.",
+              "description": "Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its order, its count, its facets and an action on many take it; the search does not.",
               "title": "Ids"
             },
-            "description": "Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not."
+            "description": "Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its order, its count, its facets and an action on many take it; the search does not."
           },
           {
             "name": "contact_id",
@@ -20876,10 +21705,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it.",
+              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it.",
               "title": "In Inbox"
             },
-            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it."
+            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it."
           },
           {
             "name": "ids",
@@ -20898,10 +21727,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not.",
+              "description": "Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its order, its count, its facets and an action on many take it; the search does not.",
               "title": "Ids"
             },
-            "description": "Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not."
+            "description": "Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its order, its count, its facets and an action on many take it; the search does not."
           },
           {
             "name": "contact_id",
@@ -21538,10 +22367,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it.",
+              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it.",
               "title": "In Inbox"
             },
-            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it."
+            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it."
           },
           {
             "name": "ids",
@@ -21560,10 +22389,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not.",
+              "description": "Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its order, its count, its facets and an action on many take it; the search does not.",
               "title": "Ids"
             },
-            "description": "Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not."
+            "description": "Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its order, its count, its facets and an action on many take it; the search does not."
           },
           {
             "name": "contact_id",
@@ -24683,7 +25512,7 @@
           "documents"
         ],
         "summary": "The parsed structure of a document",
-        "description": "Needs read access. The structure of the text: `pages` with `number`, `width` and `height` (points), their `lines` with `text`, `box` and `words` (each with `text` and `box`); a box is `[x1, y1, x2, y2]` in fractions of the page as shown, from its top left. Can be large. 409 while the document is not parsed.",
+        "description": "Needs read access. The structure of the text: `pages` with `number`, `width` and `height` (points), `turn` (how far to turn the page clockwise to read it upright: 0, 90, 180 or 270 degrees) and their `lines` with `text`, `box` and `words` (each with `text` and `box`); a box is `[x1, y1, x2, y2]` in fractions of the page as shown, from its top left. Can be large. 409 while the document is not parsed.",
         "operationId": "document_structure_api_v1_documents__id__structure_get",
         "parameters": [
           {
@@ -26768,6 +27597,115 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/InboxPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "documents:read",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inbox/order": {
+      "get": {
+        "tags": [
+          "inbox"
+        ],
+        "summary": "The order of the caller's inbox",
+        "description": "What stands open in the caller's inbox, each document once, in the order in which `GET /inbox` lists it first: to step from one to the next without reading them. With `all_users` (admins, others: 403) every user's inbox.",
+        "operationId": "inbox_order_api_v1_inbox_order_get",
+        "parameters": [
+          {
+            "name": "all_users",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Every user's inbox instead of the caller's, with the caller's seen (admins).",
+              "default": false,
+              "title": "All Users"
+            },
+            "description": "Every user's inbox instead of the caller's, with the caller's seen (admins)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxOrderOut"
                 }
               }
             }
@@ -35113,6 +36051,89 @@
         ]
       }
     },
+    "/api/v1/intake-spaces": {
+      "get": {
+        "tags": [
+          "intake spaces"
+        ],
+        "summary": "List spaces for intake rules",
+        "description": "Every space, also those the caller is no member of, for the mail and folder rules, which file for anyone: its name and who edits it, no more; in the order of `GET /spaces`. Needs `manage:intake`, from a role or as an admin (403).",
+        "operationId": "list_intake_spaces_api_v1_intake_spaces_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/IntakeSpaceOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Intake Spaces Api V1 Intake Spaces Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "system:read",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
     "/api/v1/documents/{id}/origin": {
       "get": {
         "tags": [
@@ -41640,7 +42661,7 @@
           "total": {
             "type": "integer",
             "title": "Total",
-            "description": "Documents that match the filter."
+            "description": "How many documents."
           }
         },
         "type": "object",
@@ -42266,6 +43287,30 @@
         ],
         "title": "DocumentNumberOut",
         "description": "A fact kept for the document: a number that is no contact's identifier nor a person's\nalone (an invoice, order or file reference number, an IBAN, a licence plate); or one of\nanother kind a person decided."
+      },
+      "DocumentOrderOut": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Ids",
+            "description": "The documents in the order of the list, the first 1000."
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Documents that match the filter."
+          }
+        },
+        "type": "object",
+        "required": [
+          "ids",
+          "total"
+        ],
+        "title": "DocumentOrderOut"
       },
       "DocumentOutOfReach": {
         "properties": {
@@ -42997,12 +44042,28 @@
             ],
             "title": "Retention",
             "description": "How long its documents are kept: from a date of the document (`base` `document_date`, `added` or `field`: a date field, or the start or end of a period field), shifted and to the end of a month, quarter or year as the trigger `date` of a rule, or for good (`never`). Of all periods that hold for a document the latest wins, for good above all; a date a person set holds over every period. A document gets its retention date once it is done (green, out of processing). Null: none; a tag or type group without one takes the one above it."
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FieldAssignmentIn"
+                },
+                "type": "array",
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fields",
+            "description": "The fields of the type besides the global ones, each once, required or optional: exactly these from now on, set with the rest in one transaction (as `PUT /document-types/{id}/fields`, with its right `manage:fields`; 403 without it). The `title_pattern` given with them may name them."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "DocumentTypePatch",
-        "description": "Fields left out stay; a `description`, `title_pattern` or `retention` of null (the first\ntwo: or empty) removes it. Another `retention` or other `group_ids` compute the retention\ndates of its documents anew, in the background.",
+        "description": "What is left out stays; a `description`, `title_pattern` or `retention` of null (the first\ntwo: or empty) removes it. All of the change or nothing is made. Another `retention` or other\n`group_ids` compute the retention dates of its documents anew, in the background.",
         "examples": [
           {
             "description": "Entgeltbescheinigung"
@@ -44371,6 +45432,26 @@
             "name": "LA_Brutto"
           }
         ]
+      },
+      "FieldDocumentCountOut": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "How many documents have a value for the field."
+          },
+          "trashed": {
+            "type": "integer",
+            "title": "Trashed",
+            "description": "How many of them lie in the trash."
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "trashed"
+        ],
+        "title": "FieldDocumentCountOut"
       },
       "FieldOut": {
         "properties": {
@@ -47397,6 +48478,29 @@
         ],
         "title": "InboxItemOut"
       },
+      "InboxOrderOut": {
+        "properties": {
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/InboxPlaceOut"
+            },
+            "type": "array",
+            "title": "Places",
+            "description": "The open documents in the order of the inbox, the first 1000."
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Everything open, as `open` of `GET /inbox/summary`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "places",
+          "total"
+        ],
+        "title": "InboxOrderOut"
+      },
       "InboxPage": {
         "properties": {
           "items": {
@@ -47425,6 +48529,25 @@
           "next_cursor"
         ],
         "title": "InboxPage"
+      },
+      "InboxPlaceOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "tab": {
+            "$ref": "#/components/schemas/InboxTab"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "tab"
+        ],
+        "title": "InboxPlaceOut",
+        "description": "An open document of the inbox: where it stands (`tab`)."
       },
       "InboxSeenOut": {
         "properties": {
@@ -48102,6 +49225,54 @@
         ],
         "title": "IntakeRuleRefOut",
         "description": "A rule of an intake channel (a mail rule, a folder rule) as a log names it."
+      },
+      "IntakeSpaceOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "A personal space has a fixed name; it is shown by its user's name.",
+            "examples": [
+              "Household"
+            ]
+          },
+          "personal_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Personal Of",
+            "description": "The user whose personal space it is: what they upload lands there."
+          },
+          "editors": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Editors",
+            "description": "The users who edit it: a mail or folder rule files into it for one of them, or for an admin."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "personal_of",
+          "editors"
+        ],
+        "title": "IntakeSpaceOut",
+        "description": "A space as the rules of the intake see it."
       },
       "JobDurationsOut": {
         "properties": {
@@ -56394,6 +57565,7 @@
           "file_type_unsupported",
           "mail_pages_not_editable",
           "mail_file_not_replaceable",
+          "pages_changed_meanwhile",
           "sign_in_as_json",
           "webhook_tests_too_many",
           "in_use",
@@ -56656,6 +57828,7 @@
           "field_is_global",
           "field_only_this_type",
           "field_not_for_type",
+          "field_value_refused",
           "field_is_template",
           "field_set_by_rules",
           "template_field_needs_template",
@@ -64147,7 +65320,7 @@
       "value": "text"
     },
     "period_implausible": {
-      "period": "text"
+      "period": "period"
     },
     "period_no_year": {},
     "period_in_words": {},
@@ -64167,7 +65340,7 @@
     "value_invalid": {
       "value": "text",
       "field": "text",
-      "type": "text"
+      "type": "field_type"
     },
     "quote_not_in_text": {},
     "quote_missing": {},
@@ -64483,17 +65656,20 @@
     },
     "cursor_invalid": {},
     "body_too_large": {
-      "max": "number"
+      "max": "bytes"
     },
     "upload_too_large": {
-      "max": "number"
+      "max": "bytes"
     },
     "file_empty": {},
     "file_type_unsupported": {
-      "types": "list"
+      "types": "media_types"
     },
     "mail_pages_not_editable": {},
     "mail_file_not_replaceable": {},
+    "pages_changed_meanwhile": {
+      "document": "text"
+    },
     "sign_in_as_json": {},
     "webhook_tests_too_many": {
       "max": "number",
@@ -64596,8 +65772,8 @@
     "logo_type": {},
     "logo_upload_type": {},
     "training_needs_examples": {
-      "confirmed": "number",
-      "needed": "number"
+      "needed": "number",
+      "confirmed": "number"
     },
     "job_not_failed": {},
     "job_already_queued": {},
@@ -64663,7 +65839,7 @@
     },
     "model_call_taken": {
       "webhook": "text",
-      "kind": "text"
+      "kind": "model_call"
     },
     "model_call_admins": {},
     "model_call_without_public_url": {},
@@ -64756,18 +65932,18 @@
       "fields": "list"
     },
     "token_lacks_right": {
-      "right": "text"
+      "right": "right"
     },
     "token_rights_empty": {},
     "token_admin_rights": {},
     "token_right_not_held": {
-      "right": "text"
+      "right": "right"
     },
     "right_missing": {
-      "right": "text"
+      "right": "right"
     },
     "role_right_invalid": {
-      "right": "text"
+      "right": "right"
     },
     "roles_from_provider": {
       "username": "text"
@@ -64893,7 +66069,7 @@
     },
     "task_too_large": {
       "webhook": "text",
-      "limit": "text"
+      "limit": "bytes"
     },
     "task_undelivered": {
       "webhook": "text",
@@ -64931,7 +66107,7 @@
       "detail": "text"
     },
     "preset_too_large": {
-      "max": "number"
+      "max": "bytes"
     },
     "preset_too_many": {
       "max": "number"
@@ -65004,7 +66180,7 @@
       "value": "text"
     },
     "fact_not_asked": {
-      "kind": "text"
+      "kind": "identifier_kind"
     },
     "holder_not_listed": {
       "value": "text"
@@ -65114,8 +66290,8 @@
       "name": "text"
     },
     "recommend_reject_foreign": {
-      "count": "number",
-      "name": "text"
+      "name": "text",
+      "count": "number"
     },
     "recommend_reject_contacts": {
       "count": "number"
@@ -65171,6 +66347,11 @@
     },
     "field_not_for_type": {
       "field": "text"
+    },
+    "field_value_refused": {
+      "field": "text",
+      "type": "field_type",
+      "value": "text"
     },
     "field_is_template": {
       "name": "text"
@@ -65426,6 +66607,7 @@
     "read_exchanges",
     "read_processing_log",
     "relate_documents",
+    "remove_own_link",
     "reset_own_password",
     "restore_document",
     "resubmit_document",

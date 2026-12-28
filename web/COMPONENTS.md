@@ -31,10 +31,11 @@ the building blocks.
 | `page/SectionTitle` | The title of a section (`<h2>`) or of a card or pane, level apart from size | [Typography](DESIGN.md#typography)               |
 | `page/Eyebrow`      | The small uppercase label above a group                                     | [Typography](DESIGN.md#typography)               |
 | `BackLink`          | The way back to the list a page came from, with its state                   | [Page frame](DESIGN.md#page-frame)               |
+| `LateTitle`         | Says a page's title to a screen reader once its name is loaded              | [Page frame](DESIGN.md#page-frame)               |
 | `TabBar`            | The tabs of a page, as links                                                | [Tabs and switches](DESIGN.md#tabs-and-switches) |
 | `Logo`              | The owl's head before the wordmark                                          | [Logo and owl](DESIGN.md#logo-and-owl)           |
 | `Mascot`            | The owl as a figure, only at its places                                     | [Logo and owl](DESIGN.md#logo-and-owl)           |
-| `OnDemand`          | A part every page may open, its code loaded on first use                    | [App](DESIGN.md#app)                             |
+| `OnDemand`          | A part of the app whose code loads on first use, and says when it does not  | [App](DESIGN.md#app)                             |
 | `HeaderSearch`      | The search field of the header, on every page                               | [Navigation](DESIGN.md#navigation)               |
 
 ### States and messages
@@ -103,6 +104,7 @@ the building blocks.
 | `Segmented`  | One of a few ways to show something                                    | [Tabs and switches](DESIGN.md#tabs-and-switches)                     |
 | `Stepper`    | Previous and next through a row of things, with where one stands       | [Stepper](DESIGN.md#stepper)                                         |
 | `Pagination` | The pages of a list or table                                           | [Lists](DESIGN.md#lists)                                             |
+| `LoadMore`   | The end of a list that grows: "Mehr laden", or why it did not load     | [Lists](DESIGN.md#lists)                                             |
 | `OrderList`  | A list to put in order: dragged, or moved with the arrows              | [Lists](DESIGN.md#lists)                                             |
 
 ### Chips and badges
@@ -126,7 +128,7 @@ the building blocks.
 | Component      | For                                                                        | DESIGN.md                                          |
 | -------------- | -------------------------------------------------------------------------- | -------------------------------------------------- |
 | `ui/tooltip`   | Every tooltip; one at a time                                               | [Help and tooltips](DESIGN.md#help-and-tooltips)   |
-| `Tip`          | The app's tooltip on something that is no control (a name, a count, a bar) | [Help and tooltips](DESIGN.md#help-and-tooltips)   |
+| `Tip`          | The app's tooltip on an element (button, name, bar), built when first used | [Help and tooltips](DESIGN.md#help-and-tooltips)   |
 | `TipProps`     | Hands a `Tip`'s trigger props to an element that stands already            | [Help and tooltips](DESIGN.md#help-and-tooltips)   |
 | `TipGroup`     | One tooltip for the options of a picker                                    | [Help and tooltips](DESIGN.md#help-and-tooltips)   |
 | `TipOption`    | An option of a picker in a `TipGroup`                                      | [Help and tooltips](DESIGN.md#help-and-tooltips)   |
@@ -242,6 +244,7 @@ the building blocks.
 | `InboxRow`                 | One document of the inbox, by where it stands                 | [Inbox](DESIGN.md#inbox)                   |
 | `UploadDialog`             | Upload into the personal space, from the inbox                | [States](DESIGN.md#states)                 |
 | `UploadSummary`            | What came of the uploads, until dismissed                     | [Lists](DESIGN.md#lists)                   |
+| `SharedWaiting`            | Files shared with the app that are not uploaded yet           | [App](DESIGN.md#app)                       |
 | `overview/Tile`            | A tile of the overview: name, icon, what waits, the way there | [Overview tiles](DESIGN.md#overview-tiles) |
 | `overview/Figure`          | The big number of a tile and what it counts                   | [Overview tiles](DESIGN.md#overview-tiles) |
 | `overview/InboxTile`       | The inbox on the overview                                     | [Overview tiles](DESIGN.md#overview-tiles) |
@@ -329,7 +332,7 @@ the building blocks.
 | `MasterPages`          | One page of a master data list at a time                                | [Master data tabs](DESIGN.md#master-data-tabs)               |
 | `MasterItemRow`        | The row of a contact, a type or a field: name, chips, what it holds     | [Master data tabs](DESIGN.md#master-data-tabs)               |
 | `MasterRow`            | A row of a master data list                                             | [Master data tabs](DESIGN.md#master-data-tabs)               |
-| `PanelState`           | A panel's problem, loading or nothing to list                           | [States](DESIGN.md#states)                                   |
+| `PanelState`           | A panel's problem (above what was read), loading or nothing to list     | [States](DESIGN.md#states)                                   |
 | `FactLine`             | What else an item holds, in one line                                    | [Master data tabs](DESIGN.md#master-data-tabs)               |
 | `UsageCount`           | How often an item is used, a link to where                              | [Master data tabs](DESIGN.md#master-data-tabs)               |
 | `FieldTypeTile`        | A field's data type at the start of its row                             | [Master data tabs](DESIGN.md#master-data-tabs)               |
@@ -354,18 +357,19 @@ the building blocks.
 
 ### Presets
 
-| Component                    | For                                                                  | DESIGN.md                    |
-| ---------------------------- | -------------------------------------------------------------------- | ---------------------------- |
-| `presets/PresetImportDialog` | Take things from lekto-presets or pasted YAML: choose, preview, take | [Presets](DESIGN.md#presets) |
-| `presets/PresetNewMenu`      | "Neu ▾" of a kind: empty, from lekto-presets, from YAML              | [Presets](DESIGN.md#presets) |
-| `presets/PresetCatalog`      | The presets of lekto-presets to choose from                          | [Presets](DESIGN.md#presets) |
-| `presets/PresetPaste`        | YAML to paste, drop or choose as a file                              | [Presets](DESIGN.md#presets) |
-| `presets/PresetPreview`      | What a preset does here, per kind, and what it refers to             | [Presets](DESIGN.md#presets) |
-| `presets/PresetThingRow`     | One thing of a preset, a row that opens: target, differences         | [Presets](DESIGN.md#presets) |
-| `presets/PresetReferenceRow` | One thing a preset refers to, assigned to one here                   | [Presets](DESIGN.md#presets) |
-| `presets/PresetTargetPicker` | The thing here a preset's thing maps to                              | [Presets](DESIGN.md#presets) |
-| `presets/PresetExportButton` | "Exportieren" in an editor's head                                    | [Presets](DESIGN.md#presets) |
-| `presets/PresetExportDialog` | The YAML of a thing to download or copy                              | [Presets](DESIGN.md#presets) |
+| Component                      | For                                                                  | DESIGN.md                    |
+| ------------------------------ | -------------------------------------------------------------------- | ---------------------------- |
+| `presets/PresetImportDialog`   | Take things from lekto-presets or pasted YAML: choose, preview, take | [Presets](DESIGN.md#presets) |
+| `presets/PresetImportOnDemand` | `PresetImportDialog`, loaded when it first opens                     | [Presets](DESIGN.md#presets) |
+| `presets/PresetNewMenu`        | "Neu ▾" of a kind: empty, from lekto-presets, from YAML              | [Presets](DESIGN.md#presets) |
+| `presets/PresetCatalog`        | The presets of lekto-presets to choose from                          | [Presets](DESIGN.md#presets) |
+| `presets/PresetPaste`          | YAML to paste, drop or choose as a file                              | [Presets](DESIGN.md#presets) |
+| `presets/PresetPreview`        | What a preset does here, per kind, and what it refers to             | [Presets](DESIGN.md#presets) |
+| `presets/PresetThingRow`       | One thing of a preset, a row that opens: target, differences         | [Presets](DESIGN.md#presets) |
+| `presets/PresetReferenceRow`   | One thing a preset refers to, assigned to one here                   | [Presets](DESIGN.md#presets) |
+| `presets/PresetTargetPicker`   | The thing here a preset's thing maps to                              | [Presets](DESIGN.md#presets) |
+| `presets/PresetExportButton`   | "Exportieren" in an editor's head                                    | [Presets](DESIGN.md#presets) |
+| `presets/PresetExportDialog`   | The YAML of a thing to download or copy                              | [Presets](DESIGN.md#presets) |
 
 ### Rules and templates
 
@@ -375,6 +379,7 @@ the building blocks.
 | `rules/MailRuleForm`       | The editor of a mail rule                                            | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/ChannelRulePage`    | The page of a mail or folder rule's editor                           | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/RuleFormHead`       | The head of a rule's editor: name and priority                       | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/RuleChannelSelect`  | The mailbox or folder of a rule; a stored rule keeps it              | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/RuleFormFoot`       | The foot of a rule's editor                                          | [Footers](DESIGN.md#footers)                                 |
 | `rules/ConditionGroup`     | A group of conditions: and/or, turned around, subgroups              | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/ConditionRow`       | One condition: field, comparison, value                              | [Intake channels](DESIGN.md#intake-channels)                 |
@@ -399,6 +404,7 @@ the building blocks.
 | `rules/FolderRuleForm`     | The editor of a folder rule                                          | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/RuleSwitch`         | The switch of a rule                                                 | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/DryRunGroup`        | A group of a rule's dry run                                          | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/RuleApply`          | The dry run of a document rule, and applying it                      | [Lists](DESIGN.md#lists)                                     |
 | `rules/RuleApplyBar`       | The bar of a rule's dry run                                          | [Lists](DESIGN.md#lists)                                     |
 | `rules/RuleEffects`        | What a rule does to a document (also in a document's change preview) | [Lists](DESIGN.md#lists)                                     |
 | `rules/RuleEffectChange`   | One change a rule makes, as the head of a dry run's group says it    | [Lists](DESIGN.md#lists)                                     |
@@ -417,6 +423,7 @@ the building blocks.
 | `system/MaintenanceDialog`    | The maintenance, for admins                            | [System page](DESIGN.md#system-page)         |
 | `system/AutomationTab`        | The tab "Automatisierung"                              | [System page](DESIGN.md#system-page)         |
 | `system/DecidedViaChoice`     | Which decisions the numbers of "Automatisierung" count | [System page](DESIGN.md#system-page)         |
+| `system/ChartTable`           | The values of a chart as a table, folded away below it | [System page](DESIGN.md#system-page)         |
 | `system/ClassifierTab`        | The tab "Klassifikator"                                | [System page](DESIGN.md#system-page)         |
 | `system/HolderEvaluationCard` | The holders against the decisions at the contacts      | [System page](DESIGN.md#system-page)         |
 | `system/HolderCasesDialog`    | The decisions behind one number of that evaluation     | [System page](DESIGN.md#system-page)         |

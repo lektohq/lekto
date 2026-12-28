@@ -60,8 +60,8 @@
 		/** Null while they load. */
 		channels: T[] | null;
 		problem: string | null;
-		/** The channel being switched. */
-		busy: string | null;
+		/** The channels being switched. */
+		busy: ReadonlySet<string>;
 		row: (channel: T) => ChannelRow;
 		onretry: () => void;
 		/** Without it, no button for a new one (who may not make one). */
@@ -82,10 +82,9 @@
 		{/if}
 	</div>
 
-	{#if problem}
-		<LoadProblem {problem} {onretry} />
-	{:else if !channels}
-		<Loading />
+	{#if problem}<LoadProblem {problem} {onretry} />{/if}
+	{#if !channels}
+		{#if !problem}<Loading />{/if}
 	{:else if channels.length === 0}
 		<EmptyNote>{none}</EmptyNote>
 	{:else}
@@ -100,7 +99,7 @@
 					{#snippet controls()}
 						<Switch
 							bind:checked={() => channel.enabled, (enabled) => onswitch(channel, enabled)}
-							disabled={busy === channel.id}
+							disabled={busy.has(channel.id)}
 							aria-label={texts.switchLabel}
 						/>
 						<EditButton label={texts.editLabel} onclick={() => onedit(channel)} />

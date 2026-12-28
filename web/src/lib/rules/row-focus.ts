@@ -19,7 +19,10 @@ export async function moveKeepingFocus(from: HTMLElement, act: () => void): Prom
 	await tick();
 	const same = button(row, way);
 	const other = button(row, way === 'up' ? 'down' : 'up');
-	(same && !same.disabled ? same : other && !other.disabled ? other : same)?.focus();
+	// The button pressed is held at the end of its way (`disabled-when.ts`), not `disabled`.
+	const ends = (one: HTMLElement | null) =>
+		!one || one.matches(':disabled, [aria-disabled="true"]');
+	(ends(same) && !ends(other) ? other : same)?.focus();
 }
 
 /** Remove the row of `from` and put the focus where it was: on the row that follows, else the

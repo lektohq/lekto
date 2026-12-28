@@ -7,7 +7,7 @@
 	import { openLens } from '#lib/open-lens.svelte.ts';
 	import { showPageSearch } from '#lib/page-search.ts';
 	import { warmSearch } from '#lib/meaning-search.ts';
-	import { gotoSearching, stateWords } from '#lib/words.ts';
+	import { entryWords, gotoSearching } from '#lib/words.ts';
 	import ShortcutKeys from '#lib/components/ShortcutKeys.svelte';
 	import { keyshortcuts } from '#lib/shortcut-hints.svelte.ts';
 	import { SHORTCUTS } from '#lib/shortcuts.ts';
@@ -27,7 +27,7 @@
 	const inDocuments = $derived(page.url.pathname === DOCUMENTS);
 	// In the document view the field shows what is searched for, until the user types: the
 	// words of the history entry, or those of the lens a plain link opened (`lib/words.ts`).
-	let text = $derived(inDocuments ? (stateWords(page.state) ?? openLens.query ?? '') : '');
+	let text = $derived(inDocuments ? (entryWords() ?? openLens.query ?? '') : '');
 
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
@@ -35,6 +35,8 @@
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const params = new URLSearchParams(inDocuments ? page.url.search : '');
 		params.delete('sort'); // a search sorts as the last search did
+		params.delete('page'); // and shows its first page
+		if (text.trim()) params.delete('ids'); // words search every document: a selection ends
 		const query = params.toString();
 		// The words go into the history entry, never into the address.
 		void gotoSearching(query ? `${DOCUMENTS}?${query}` : DOCUMENTS, text.trim());

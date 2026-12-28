@@ -21,16 +21,18 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { API_DOCS } from '#lib/base.ts';
+	import { closeBeam } from '#lib/beam.svelte.ts';
+	import { characters } from '#lib/characters.ts';
 	import OnDemand from '#lib/components/OnDemand.svelte';
 	import HeaderSearch from '#lib/components/HeaderSearch.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import Segmented from '#lib/components/Segmented.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import IconButton from '#lib/components/IconButton.svelte';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import * as Sheet from '#lib/components/ui/sheet/index.ts';
 	import { Switch } from '#lib/components/ui/switch/index.ts';
+	import { entryState } from '#lib/entry-state.ts';
 	import { reportError } from '#lib/errors.ts';
 	import { searchPlaces } from '#lib/header-search.ts';
 	import { showPageSearch } from '#lib/page-search.ts';
@@ -47,14 +49,17 @@
 	import { href, isCurrent, SETTINGS, visibleSections, type Section } from '#lib/sections.ts';
 	import { forgetFilters } from '#lib/listing.ts';
 	import { session } from '#lib/session.svelte.ts';
+	import { forgetAllShared } from '#lib/shared-files.ts';
 	import { keyshortcuts } from '#lib/shortcut-hints.svelte.ts';
 	import { shortcutsDialog } from '#lib/shortcuts-dialog.svelte.ts';
 	import { SHORTCUTS, type Shortcut } from '#lib/shortcuts.ts';
+	import { unsaved } from '#lib/unsaved.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 	import { onChange } from '#lib/watch.svelte.ts';
 	import { Separator } from '#lib/components/ui/separator/index.ts';
 	import LanguageChoices from '#lib/components/LanguageChoices.svelte';
 	import ThemeChoices from '#lib/components/ThemeChoices.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 
 	let { children }: { children: Snippet } = $props();
@@ -75,8 +80,13 @@
 		originOf(page.url.searchParams) === 'inbox' ? PAGES.inbox : page.url.pathname
 	);
 
-	async function signOut() {
+	/** Signs out; what is typed and not saved asks first, while the session still holds. */
+	function signOut() {
 		menuOpen = false;
+		void unsaved.before(endSession);
+	}
+
+	async function endSession() {
 		// Nothing of the filters stays on the device for the next person, and it shows no more
 		// notifications of this one (while the session still holds).
 		forgetFilters();
@@ -87,6 +97,9 @@
 			reportError(error);
 			return;
 		}
+		// Files shared with the app were this person's. Where they cannot be removed now, the start
+		// of the next person does it.
+		await forgetAllShared().catch(() => undefined);
 		// The page still stands and reads its filters: while the session held, it asked the API
 		// again and kept the answers. They are forgotten once more when the sign-in page has
 		// taken its place, the answers still on their way too. Forgotten before, the page would
@@ -310,22 +323,19 @@
 						     (web/DESIGN.md, "Navigation"). -->
 						<DropdownMenu.Trigger>
 							{#snippet child({ props: menu })}
-								<Tooltip.Root>
-									<Tooltip.Trigger>
-										{#snippet child({ props: tip })}
-											<button
-												{...mergeProps(menu, tip)}
-												type="button"
-												class="relative grid size-10 shrink-0 place-items-center rounded-full bg-primary text-md font-semibold text-primary-foreground uppercase select-none hover:bg-primary/80 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-hidden"
-												aria-label={accountName}
-											>
-												{username.slice(0, 1)}
-												{#if scope.allUsers}{@render allUsersMark()}{/if}
-											</button>
-										{/snippet}
-									</Tooltip.Trigger>
-									<Tooltip.Content side="bottom">{accountName}</Tooltip.Content>
-								</Tooltip.Root>
+								<Tip text={accountName} side="bottom">
+									{#snippet children(tip)}
+										<button
+											{...mergeProps(menu, tip)}
+											type="button"
+											class="relative grid size-10 shrink-0 place-items-center rounded-full bg-primary text-md font-semibold text-primary-foreground uppercase select-none hover:bg-primary/80 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-hidden"
+											aria-label={accountName}
+										>
+											{characters(username)[0]}
+											{#if scope.allUsers}{@render allUsersMark()}{/if}
+										</button>
+									{/snippet}
+								</Tip>
 							{/snippet}
 						</DropdownMenu.Trigger>
 						<DropdownMenu.Content align="end" class="w-64">
@@ -377,7 +387,7 @@
 					</DropdownMenu.Root>
 				{/if}
 
-				<!-- The menu below xl, at the outer right; the sheet opens from the right. On a phone
+				<!-- The menu below lg, at the outer right; the sheet opens from the right. On a phone
 				     it holds the account too. -->
 				<Sheet.Root bind:open={menuOpen}>
 					<Sheet.Trigger>
@@ -510,5 +520,6 @@
 <!-- The Beam opens over any page, loaded when first wanted (`OnDemand`). -->
 <OnDemand
 	load={() => import('#lib/components/Beam.svelte')}
-	wanted={page.state.beam !== undefined}
+	wanted={entryState().beam !== undefined}
+	onfail={closeBeam}
 />

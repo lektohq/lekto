@@ -484,7 +484,7 @@ export interface paths {
 		post?: never;
 		/**
 		 * Remove a user's links to the identity provider
-		 * @description Admins only. Needs a session; API tokens are refused (403).
+		 * @description Admins only. Not for the own account (403): that is `DELETE /auth/oidc/link`. Needs a session; API tokens are refused (403).
 		 */
 		delete: operations['unlink_api_v1_users__id__oidc_delete'];
 		options?: never;
@@ -864,7 +864,7 @@ export interface paths {
 		get?: never;
 		/**
 		 * Set the fields of a document type
-		 * @description Needs `manage:fields`, from a role or as an admin (403). Exactly these fields belong to the type besides the global ones, each required or optional; in one transaction. A field taken off is no longer for the type: 409 while documents of the type have a value for it or the type's title pattern uses it; 422 for a field of no other type, or a global one. Returns the fields of the type, global ones aside.
+		 * @description Needs `manage:fields`, from a role or as an admin (403). Exactly these fields belong to the type besides the global ones, each required or optional; in one transaction. A field taken off is no longer for the type: 409 while documents of the type have a value for it or the type's title pattern uses it; 422 for a field of no other type, or a global one. A job computes a template field the type takes on its documents; 422 if template fields then read each other in a cycle. Returns the fields of the type, global ones aside.
 		 */
 		put: operations['assign_fields_api_v1_document_types__id__fields_put'];
 		post?: never;
@@ -1030,6 +1030,26 @@ export interface paths {
 		 * @description Needs `manage:fields`, from a role or as an admin (403). Name, description, choices, scope, who sets it (with its template) and position; the data type stays. Values documents use are never changed: removing a used choice or narrowing the scope past documents with values is a conflict (409). A field computed from a template is computed anew on the documents (`template`).
 		 */
 		patch: operations['change_field_api_v1_fields__id__patch'];
+		trace?: never;
+	};
+	'/api/v1/fields/{id}/documents/count': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * How many documents have a value for a field
+		 * @description Needs `manage:fields`, from a role or as an admin (403). Every document with a value for it, also those outside the caller's reach and those in the trash, and only their number: how many values go with a field computed from a template when it is deleted, and how many a template replaces.
+		 */
+		get: operations['count_documents_with_value_api_v1_fields__id__documents_count_get'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
 		trace?: never;
 	};
 	'/api/v1/fields/{id}/values': {
@@ -1592,7 +1612,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Apply a rule to existing documents
-		 * @description Applies the given version to the selected documents in the background; follow it at `GET /rule-applications/{id}`. Rights are checked again for every document. Conflicts are applied only for documents in `accept_conflicts`; forced reviews do not act. A version that lost every condition of its head or of a condition step with an update is 422 (`rule_conditions_dropped`). A space rule: the editors of its space and admins, on the documents in its space. A global rule: anyone, on the documents they may edit (admins: every document). Documents in processing are left out.
+		 * @description Applies the given version to the selected documents in the background; follow it at `GET /rule-applications/{id}`. Rights are checked again for every document. Conflicts are applied only for documents in `accept_conflicts`. An action that asks for a review asks it of the document, which stays green. A version that lost every condition of its head or of a condition step with an update is 422 (`rule_conditions_dropped`). A space rule: the editors of its space and admins, on the documents in its space. A global rule: anyone, on the documents they may edit (admins: every document). Documents in processing are left out.
 		 */
 		post: operations['apply_rule_api_v1_rules__id__apply_post'];
 		delete?: never;
@@ -2076,9 +2096,29 @@ export interface paths {
 		put?: never;
 		/**
 		 * Edit a document's pages
-		 * @description Editors of the document's space and admins. Puts parts together from the pages of the document's original and of the files sent along: turned, in another order, without some, split into several. The part that `replaces` the document becomes its next version (as `POST /documents/{id}/versions`); every other part becomes a new document in its space, with its uploader and receipt; without a part that replaces it, the document is deleted. With `documents`, it merges them: the part that replaces (one must) becomes the next version of the `target`; the other documents are deleted, their versions become the target's, their relations name it. The caller needs to edit every one. All of it happens at once, and each document is processed again and waits in the inbox. 409 while a document is processed or if its file changed meanwhile; 415 for a mail and for a file that is no PDF or image; 422 for an empty file, for parts that do not fit the pages (a page twice, one a source does not have, more than one part that replaces the document, none in a merge, no page of a document merged, a part of more than 1000 pages and more than the document has, or no change), a document twice or a target that is none of them.
+		 * @description Editors of the document's space and admins. Puts parts together from the pages of the document's original and of the files sent along: turned, in another order, without some, split into several. The part that `replaces` the document becomes its next version (as `POST /documents/{id}/versions`); every other part becomes a new document in its space, with its uploader and receipt; without a part that replaces it, the document is deleted. With `documents`, it merges them: the part that replaces (one must) becomes the next version of the `target`; the other documents are deleted, their versions become the target's, their relations name it. The caller needs to edit every one. All of it happens at once, and each document is processed again and waits in the inbox. 409 while a document is processed or if its file changed meanwhile (since it was read, with `originals`); 415 for a mail and for a file that is no PDF or image; 422 for an empty file, for parts that do not fit the pages (a page twice, one a source does not have, more than one part that replaces the document, none in a merge, no page of a document merged, a part of more than 1000 pages and more than the document has, or no change), a document twice, or a target or a document in `originals` that is none of them.
 		 */
 		post: operations['edit_pages_api_v1_documents__id__edit_post'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/documents/order': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * The order of a list of documents
+		 * @description The ids of the documents `GET /documents` lists for the same parameters, in its order: to step from one to the next without reading them. Admins get every user's with `all_users` (others: 403).
+		 */
+		get: operations['documents_order_api_v1_documents_order_get'];
+		put?: never;
+		post?: never;
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -2502,7 +2542,7 @@ export interface paths {
 		};
 		/**
 		 * The parsed structure of a document
-		 * @description Needs read access. The structure of the text: `pages` with `number`, `width` and `height` (points), their `lines` with `text`, `box` and `words` (each with `text` and `box`); a box is `[x1, y1, x2, y2]` in fractions of the page as shown, from its top left. Can be large. 409 while the document is not parsed.
+		 * @description Needs read access. The structure of the text: `pages` with `number`, `width` and `height` (points), `turn` (how far to turn the page clockwise to read it upright: 0, 90, 180 or 270 degrees) and their `lines` with `text`, `box` and `words` (each with `text` and `box`); a box is `[x1, y1, x2, y2]` in fractions of the page as shown, from its top left. Can be large. 409 while the document is not parsed.
 		 */
 		get: operations['document_structure_api_v1_documents__id__structure_get'];
 		put?: never;
@@ -2789,6 +2829,26 @@ export interface paths {
 		 * @description The documents in the spaces the caller edits that wait for them: in processing, yellow or green under a review rules asked for (`review`, `document.reviews`), red (`intervene`), and new ones, which went green without a person's decision and are not seen by the caller since (`PUT /documents/{id}/seen`); each with its open nodes and fields. They stand in groups by what is to be done (`group`), in the order of the groups, newest first in each: red (`intervene`), the questions a yellow document leaves open in the order of its details (`document_date`, `contact`, `topic`, `document_type`, `fields`, `space`, `title`, `review`, `other`; `review`: a rule asks for it, also of a green document), `processing`, `new`. A yellow document stands once under each of its questions; `GET /inbox/summary` counts the groups. Documents in spaces the caller only reads never stand there. `tab` takes one of them, or `done`: what left the inbox in the last 14 days, with how (confirmed out of yellow, red or a review, or seen), when and by whom, newest first by when it left, without groups (a `cursor` whose document is no longer done: 422). With `all_users` (admins, others: 403) every user's inbox, with the caller's own seen. Confirm yellow and red documents and reviews with `POST /documents/{id}/confirm`, or repeat a failed node with `retry`.
 		 */
 		get: operations['list_inbox_api_v1_inbox_get'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/inbox/order': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * The order of the caller's inbox
+		 * @description What stands open in the caller's inbox, each document once, in the order in which `GET /inbox` lists it first: to step from one to the next without reading them. With `all_users` (admins, others: 403) every user's inbox.
+		 */
+		get: operations['inbox_order_api_v1_inbox_order_get'];
 		put?: never;
 		post?: never;
 		delete?: never;
@@ -3821,6 +3881,26 @@ export interface paths {
 		 * @description Checks as when creating. Switching a rule on brings its folder's next run forward to now, which gives it the files waiting for a rule. Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		patch: operations['update_folder_rule_api_v1_folder_rules__id__patch'];
+		trace?: never;
+	};
+	'/api/v1/intake-spaces': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * List spaces for intake rules
+		 * @description Every space, also those the caller is no member of, for the mail and folder rules, which file for anyone: its name and who edits it, no more; in the order of `GET /spaces`. Needs `manage:intake`, from a role or as an admin (403).
+		 */
+		get: operations['list_intake_spaces_api_v1_intake_spaces_get'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
 		trace?: never;
 	};
 	'/api/v1/documents/{id}/origin': {
@@ -6295,7 +6375,7 @@ export interface components {
 		DocumentCountOut: {
 			/**
 			 * Total
-			 * @description Documents that match the filter.
+			 * @description How many documents.
 			 */
 			total: number;
 		};
@@ -6626,6 +6706,19 @@ export interface components {
 			/** @description Whose it is where it stands (an IBAN), if told. */
 			holder?: components['schemas']['HolderOut'] | null;
 		};
+		/** DocumentOrderOut */
+		DocumentOrderOut: {
+			/**
+			 * Ids
+			 * @description The documents in the order of the list, the first 1000.
+			 */
+			ids: string[];
+			/**
+			 * Total
+			 * @description Documents that match the filter.
+			 */
+			total: number;
+		};
 		/**
 		 * DocumentOutOfReach
 		 * @description After a change: the rules filed the document where the caller can no longer read it.
@@ -6883,9 +6976,9 @@ export interface components {
 		};
 		/**
 		 * DocumentTypePatch
-		 * @description Fields left out stay; a `description`, `title_pattern` or `retention` of null (the first
-		 *     two: or empty) removes it. Another `retention` or other `group_ids` compute the retention
-		 *     dates of its documents anew, in the background.
+		 * @description What is left out stays; a `description`, `title_pattern` or `retention` of null (the first
+		 *     two: or empty) removes it. All of the change or nothing is made. Another `retention` or other
+		 *     `group_ids` compute the retention dates of its documents anew, in the background.
 		 * @example {
 		 *       "description": "Entgeltbescheinigung"
 		 *     }
@@ -6909,6 +7002,11 @@ export interface components {
 			 */
 			retention?:
 				(components['schemas']['DateTriggerSchema'] | components['schemas']['KeptForGood']) | null;
+			/**
+			 * Fields
+			 * @description The fields of the type besides the global ones, each once, required or optional: exactly these from now on, set with the rest in one transaction (as `PUT /document-types/{id}/fields`, with its right `manage:fields`; 403 without it). The `title_pattern` given with them may name them.
+			 */
+			fields?: components['schemas']['FieldAssignmentIn'][] | null;
 		};
 		/**
 		 * DocumentVersionOut
@@ -7662,6 +7760,19 @@ export interface components {
 			 * @default 0
 			 */
 			position: number;
+		};
+		/** FieldDocumentCountOut */
+		FieldDocumentCountOut: {
+			/**
+			 * Total
+			 * @description How many documents have a value for the field.
+			 */
+			total: number;
+			/**
+			 * Trashed
+			 * @description How many of them lie in the trash.
+			 */
+			trashed: number;
 		};
 		/**
 		 * FieldOut
@@ -9133,6 +9244,19 @@ export interface components {
 			/** @description How it left the inbox; `done` only. */
 			done: components['schemas']['InboxDoneOut'] | null;
 		};
+		/** InboxOrderOut */
+		InboxOrderOut: {
+			/**
+			 * Places
+			 * @description The open documents in the order of the inbox, the first 1000.
+			 */
+			places: components['schemas']['InboxPlaceOut'][];
+			/**
+			 * Total
+			 * @description Everything open, as `open` of `GET /inbox/summary`.
+			 */
+			total: number;
+		};
 		/** InboxPage */
 		InboxPage: {
 			/** Items */
@@ -9142,6 +9266,18 @@ export interface components {
 			 * @description Pass as `cursor` for the next page; null on the last page.
 			 */
 			next_cursor: string | null;
+		};
+		/**
+		 * InboxPlaceOut
+		 * @description An open document of the inbox: where it stands (`tab`).
+		 */
+		InboxPlaceOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			tab: components['schemas']['InboxTab'];
 		};
 		/** InboxSeenOut */
 		InboxSeenOut: {
@@ -9446,6 +9582,33 @@ export interface components {
 			name: string;
 			/** Enabled */
 			enabled: boolean;
+		};
+		/**
+		 * IntakeSpaceOut
+		 * @description A space as the rules of the intake see it.
+		 */
+		IntakeSpaceOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/**
+			 * Name
+			 * @description A personal space has a fixed name; it is shown by its user's name.
+			 * @example Household
+			 */
+			name: string;
+			/**
+			 * Personal Of
+			 * @description The user whose personal space it is: what they upload lands there.
+			 */
+			personal_of: string | null;
+			/**
+			 * Editors
+			 * @description The users who edit it: a mail or folder rule files into it for one of them, or for an admin.
+			 */
+			editors: string[];
 		};
 		/** JobDurationsOut */
 		JobDurationsOut: {
@@ -13560,6 +13723,7 @@ export interface components {
 			| 'file_type_unsupported'
 			| 'mail_pages_not_editable'
 			| 'mail_file_not_replaceable'
+			| 'pages_changed_meanwhile'
 			| 'sign_in_as_json'
 			| 'webhook_tests_too_many'
 			| 'in_use'
@@ -13822,6 +13986,7 @@ export interface components {
 			| 'field_is_global'
 			| 'field_only_this_type'
 			| 'field_not_for_type'
+			| 'field_value_refused'
 			| 'field_is_template'
 			| 'field_set_by_rules'
 			| 'template_field_needs_template'
@@ -25794,6 +25959,113 @@ export interface operations {
 			};
 		};
 	};
+	count_documents_with_value_api_v1_fields__id__documents_count_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['FieldDocumentCountOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
 	field_values_api_v1_fields__id__values_get: {
 		parameters: {
 			query?: never;
@@ -29879,7 +30151,7 @@ export interface operations {
 				semantic_ratio?: number | null;
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
-				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it. */
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it. */
 				in_inbox?: boolean | null;
 				contact_id?: string[] | null;
 				document_type_id?: string[] | null;
@@ -30520,7 +30792,7 @@ export interface operations {
 			query?: {
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
-				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not. */
+				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its order, its count, its facets and an action on many take it; the search does not. */
 				ids?: string[] | null;
 				contact_id?: string[] | null;
 				document_type_id?: string[] | null;
@@ -30556,7 +30828,7 @@ export interface operations {
 				expired?: boolean | null;
 				/** @description Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one. */
 				resubmission?: boolean | null;
-				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it. */
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it. */
 				in_inbox?: boolean | null;
 				/** @description Only the documents that stand under this tab of the caller's inbox, as `GET /inbox` lists them; with `all_users` of every user's inbox. The inbox lists the hidden ones too: take them with `hidden=any`. Not beside `in_inbox`. */
 				inbox_tab?: components['schemas']['OpenInboxTab'] | null;
@@ -30796,7 +31068,7 @@ export interface operations {
 			query?: {
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
-				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it. */
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it. */
 				in_inbox?: boolean | null;
 				contact_id?: string[] | null;
 				document_type_id?: string[] | null;
@@ -32298,9 +32570,9 @@ export interface operations {
 				offset?: number;
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
-				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it. */
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it. */
 				in_inbox?: boolean | null;
-				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not. */
+				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its order, its count, its facets and an action on many take it; the search does not. */
 				ids?: string[] | null;
 				contact_id?: string[] | null;
 				document_type_id?: string[] | null;
@@ -33006,6 +33278,8 @@ export interface operations {
 					 * @description In a merge, the document the part that replaces makes the next version of: this one (the default) or one of `documents`.
 					 */
 					target?: string;
+					/** @description JSON of the files the pages were chosen from: the ID of this document and of each in `documents` with its `sha256` as read. 409 (reason `pages_changed_meanwhile`) if one has another file by now; without it, the parts take the pages of the files as they are. */
+					originals?: string;
 				};
 			};
 		};
@@ -33174,14 +33448,146 @@ export interface operations {
 			};
 		};
 	};
+	documents_order_api_v1_documents_order_get: {
+		parameters: {
+			query?: {
+				sort?: components['schemas']['DocumentListSort'];
+				/** @description The field to sort by with `sort=field` or `-field`. */
+				sort_field_id?: string | null;
+				/** @description Every user's documents instead of the caller's reach (admins). */
+				all_users?: boolean;
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it. */
+				in_inbox?: boolean | null;
+				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its order, its count, its facets and an action on many take it; the search does not. */
+				ids?: string[] | null;
+				contact_id?: string[] | null;
+				document_type_id?: string[] | null;
+				tag_id?: string[] | null;
+				space_id?: string[] | null;
+				lane?: components['schemas']['LaneFilter'][] | null;
+				field_id?: string | null;
+				/** @description With `field_id` of a date or period field: its value lies on or after this day (a period: ends on or after it). 422 without `field_id`, or for a field of another type. */
+				field_from?: string | null;
+				/** @description With `field_id` of a date or period field: its value lies on or before this day (a period: starts on or before it). */
+				field_to?: string | null;
+				contact_group_id?: string[] | null;
+				document_type_group_id?: string[] | null;
+				topic_id?: string[] | null;
+				document_date_from?: string | null;
+				document_date_to?: string | null;
+				/** @description A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind. */
+				fact?: string[] | null;
+				not_contact_id?: string[] | null;
+				not_document_type_id?: string[] | null;
+				not_tag_id?: string[] | null;
+				not_space_id?: string[] | null;
+				not_contact_group_id?: string[] | null;
+				not_document_type_group_id?: string[] | null;
+				not_topic_id?: string[] | null;
+				/** @description Kinds a document may also lack: with values of the kind chosen, one of them or none; without, only documents that have none (`tags`: all chosen tags, or no tag at all). */
+				without?: components['schemas']['Without'][] | null;
+				/** @description Conditions as the rules have them (a field, a fact, the documents it refers to, the channel, the mail and the folder it came with, a lens), by their reference from `POST /documents/conditions`, never as written: only the caller's own opens (422 otherwise). */
+				conditions?: string | null;
+				/** @description The hidden documents: left out (`false`, the default), only they (`true`), or both (`any`). */
+				hidden?: components['schemas']['HiddenFilter'];
+				/** @description Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false). */
+				expired?: boolean | null;
+				/** @description Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one. */
+				resubmission?: boolean | null;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['DocumentOrderOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
 	count_documents_api_v1_documents_count_get: {
 		parameters: {
 			query?: {
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
-				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it. */
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it. */
 				in_inbox?: boolean | null;
-				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not. */
+				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its order, its count, its facets and an action on many take it; the search does not. */
 				ids?: string[] | null;
 				contact_id?: string[] | null;
 				document_type_id?: string[] | null;
@@ -33310,9 +33716,9 @@ export interface operations {
 				sum_field_id: string[];
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
-				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it. */
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it. */
 				in_inbox?: boolean | null;
-				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not. */
+				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its order, its count, its facets and an action on many take it; the search does not. */
 				ids?: string[] | null;
 				contact_id?: string[] | null;
 				document_type_id?: string[] | null;
@@ -33439,9 +33845,9 @@ export interface operations {
 			query?: {
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
-				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it. */
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its order, its count, its sums, its facets, the search, the stream and an action on many take it. */
 				in_inbox?: boolean | null;
-				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not. */
+				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its order, its count, its facets and an action on many take it; the search does not. */
 				ids?: string[] | null;
 				contact_id?: string[] | null;
 				document_type_id?: string[] | null;
@@ -37418,6 +37824,97 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['InboxPage'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	inbox_order_api_v1_inbox_order_get: {
+		parameters: {
+			query?: {
+				/** @description Every user's inbox instead of the caller's, with the caller's seen (admins). */
+				all_users?: boolean;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['InboxOrderOut'];
 				};
 			};
 			/** @description Unauthorized */
@@ -44507,6 +45004,77 @@ export interface operations {
 					 *       "title": "Unprocessable Content",
 					 *       "status": 422,
 					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	list_intake_spaces_api_v1_intake_spaces_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['IntakeSpaceOut'][];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
 					 *     }
 					 */
 					'application/problem+json': components['schemas']['Problem'];

@@ -10,7 +10,8 @@
 	// its name and icon, and the way there at the foot. On a phone, two to a row, the whole tile
 	// is the way there with a chevron in its head: the link takes the tile, its
 	// words for screen readers only; a control inside stands above it (`relative z-10`), as the
-	// button of the `problem` of its load does. While `loading` it shows a skeleton of its figure.
+	// button of the `problem` of its load does, above what was read before. While `loading`,
+	// nothing read yet, it shows a skeleton of its figure.
 	let {
 		title,
 		icon: Icon,
@@ -47,10 +48,11 @@
 	</div>
 	{#if problem}
 		<div class="relative z-10"><LoadProblem {problem} {onretry} /></div>
-	{:else if loading}
-		<Skeleton class="h-9 w-24" />
-	{:else}
+	{/if}
+	{#if !loading}
 		{@render children()}
+	{:else if !problem}
+		<Skeleton class="h-9 w-24" />
 	{/if}
 	<a
 		{href}

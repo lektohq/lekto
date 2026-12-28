@@ -4,14 +4,17 @@
 	import { fieldKey } from '#lib/check-fields.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
+	import { ApiError } from '#lib/api/problem.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import { fieldText } from '#lib/card-fields.ts';
 	import CodeBlock from '#lib/components/CodeBlock.svelte';
+	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import PickerShell from '#lib/components/PickerShell.svelte';
 	import TemplateText from '#lib/components/templates/TemplateText.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { causeText } from '#lib/computed.ts';
 	import { fieldLabel } from '#lib/describe.ts';
+	import { describeError } from '#lib/errors.ts';
 	import { formatMoment } from '#lib/i18n.ts';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import type { FieldDefinition, Lookup } from '#lib/masterdata.svelte.ts';
@@ -47,23 +50,27 @@
 	let open = $state(false);
 	let preview = $state<Preview | null>(null);
 	let last = $state<{ at: string; cause: Cause; changed: string[] } | null>(null);
+	let problem = $state<string | null>(null);
+	let attempt = $state(0);
 
 	// Asked as it opens: what the template reads, and the newest computation of the field.
 	$effect(() => {
+		void attempt;
 		if (!open) return;
 		const [document, template, key] = [documentId, field.template ?? '', fieldKey(field.id)];
 		// What an earlier opening found stays out of sight until this one has its own.
 		preview = null;
 		last = null;
+		problem = null;
 		let current = true;
+		const failed = (error: unknown) => {
+			if (current) problem = describeError(error);
+		};
 		void unwrap(
 			api.POST('/api/v1/templates/preview', {
 				body: { template, document_id: document, purpose: 'field', field_id: field.id }
 			})
-		).then(
-			(found) => current && (preview = found),
-			() => current && (preview = null)
-		);
+		).then((found) => current && (preview = found), failed);
 		// The log is for editors of the document's space and admins: without it no "when".
 		void unwrap(api.GET('/api/v1/documents/{id}/log', { params: { path: { id: document } } })).then(
 			(entries) => {
@@ -81,7 +88,9 @@
 						}
 					: null;
 			},
-			() => current && (last = null)
+			(error) => {
+				if (!(error instanceof ApiError && error.status === 403)) failed(error);
+			}
 		);
 		return () => {
 			current = false;
@@ -119,6 +128,7 @@
 			{m.computed_info_title({ name: field.name })}
 		</p>
 		<CodeBlock><TemplateText text={field.template ?? ''} /></CodeBlock>
+		{#if problem}<LoadProblem {problem} onretry={() => attempt++} />{/if}
 		<dl class="flex flex-col gap-2">
 			{#if inputs.length > 0}
 				<div class="flex flex-col gap-0.5">

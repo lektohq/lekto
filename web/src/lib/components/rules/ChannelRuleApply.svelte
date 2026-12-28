@@ -6,8 +6,7 @@
 	import { page } from '$app/state';
 	import { ruleHref, rulesHref, justSaved } from '#lib/addresses.ts';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
-	import Loading from '#lib/components/Loading.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import ChannelDryRun, { type DryRunItem } from '#lib/components/rules/ChannelDryRun.svelte';
 	import RuleSwitch from '#lib/components/rules/RuleSwitch.svelte';
@@ -15,6 +14,7 @@
 	import type { ChannelLookup, ChannelRule, RuleChannel } from '#lib/rule-channel.ts';
 	import { RuleLoader } from '#lib/rules/page.svelte.ts';
 	import type { TreeCondition } from '#lib/rules/tree.ts';
+	import { stillHere } from '#lib/still-here.ts';
 
 	// The dry run of the rule of an intake channel (a mail rule's, a folder rule's; as the
 	// document rules', web/DESIGN.md, "A rule's dry run"): what the rule as it is stored would do
@@ -34,11 +34,14 @@
 
 	const texts = $derived(channel.texts.dryRun());
 
-	// The rule, then what it would do; another rule in the URL drops both of the one before.
+	// The rule, then what it would do; another rule in the URL drops both of the one before, and
+	// a late answer for it.
+	const here = stillHere(() => id);
 	$effect(() => {
 		const wanted = id;
 		untrack(() => {
 			[rule, items] = [null, null];
+			busy = false;
 			void loader.load(
 				async () => {
 					const found = await channel.get(wanted);
@@ -57,10 +60,13 @@
 
 	async function switchOne(enabled: boolean) {
 		if (!rule) return;
+		const still = here();
 		busy = true;
 		// Switched on, it says what it takes at the run that follows.
 		const said = enabled ? channel.texts.switchedOn(next) : undefined;
-		rule = (await channel.switch(rule.id, enabled, said)) ?? rule;
+		const changed = await channel.switch(rule.id, enabled, said);
+		if (!still()) return;
+		rule = changed ?? rule;
 		busy = false;
 	}
 
@@ -102,13 +108,14 @@
 		subtitle={saved ? channel.texts.savedHint() : channel.texts.applyHint()}
 	/>
 
-	{#if loader.problem}
-		<LoadProblem problem={loader.problem} onretry={loader.onretry} />
-	{:else if !rule || !items || !lookup}
-		<Loading />
-	{:else if items.length === 0}
+	<PanelState
+		problem={loader.problem}
+		loading={!rule || !items || !lookup}
+		onretry={loader.onretry}
+	/>
+	{#if items?.length === 0}
 		<EmptyNote>{channel.texts.dryRunNone()}</EmptyNote>
-	{:else}
+	{:else if rule && items && lookup}
 		<ChannelDryRun
 			{items}
 			enabled={rule.enabled}

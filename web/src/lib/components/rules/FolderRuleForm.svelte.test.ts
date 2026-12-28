@@ -1,10 +1,10 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { FOLDER_VALUE_MAX, formOf, newCondition } from '#lib/folder-rules.ts';
 import type { IntakeFolder } from '#lib/intake-folders.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { userOf, spaceOf, memberOf } from '#lib/testing/master-data.ts';
+import { userOf, intakeSpaceOf } from '#lib/testing/master-data.ts';
 import { choose } from '#lib/testing/select.ts';
 import { folderOf } from '#lib/testing/system.ts';
 import FolderRuleForm from './FolderRuleForm.svelte';
@@ -12,23 +12,26 @@ import FolderRuleForm from './FolderRuleForm.svelte';
 const folders: IntakeFolder[] = [folderOf()];
 const users = [userOf({ id: 'u1', username: 'erika', display_name: 'Erika' })];
 const spaces = [
-	spaceOf({ id: 's1', name: 'Haushalt', members: [memberOf('u1')] }),
-	spaceOf({ id: 's2', name: 'Fremd', role: 'read' })
+	intakeSpaceOf({ id: 's1', name: 'Haushalt', editors: ['u1'] }),
+	intakeSpaceOf({ id: 's2', name: 'Fremd' })
 ];
 
 /** The form of a new folder rule, held in `$state` as the page holds it. */
-function show(errors: Record<string, string> = {}, given = formOf(null, 'f1')) {
+function show(errors: Record<string, string> = {}, given = formOf(null, 'f1'), busy = false) {
 	const form = $state(given);
+	const onsubmit = vi.fn();
 	render(FolderRuleForm, {
 		form,
 		folders,
 		users,
 		spaces,
+		stored: false,
 		errors,
 		cancelHref: '/rules',
-		onsubmit: vi.fn()
+		busy,
+		onsubmit
 	});
-	return form;
+	return Object.assign(form, { onsubmit });
 }
 
 describe('the editor of a folder rule', () => {
@@ -51,6 +54,20 @@ describe('the editor of a folder rule', () => {
 		const value = screen.getByLabelText(m.rule_condition_value());
 		expect(value.getAttribute('aria-invalid')).toBe('true');
 		expect(screen.getByText('not a valid pattern')).toBeTruthy();
+	});
+
+	it('says what is wrong with the folder of the rule', () => {
+		show({ folder: 'gone meanwhile' });
+		expect(screen.getByText('gone meanwhile')).toBeTruthy();
+	});
+
+	it.each([
+		['once', false, 1],
+		['not again while it is being saved', true, 0]
+	])('is sent %s', async (_what, busy, times) => {
+		const form = show({}, formOf(null, 'f1'), busy);
+		await fireEvent.submit(screen.getByLabelText(m.field_name()).closest('form')!);
+		expect(form.onsubmit).toHaveBeenCalledTimes(times);
 	});
 
 	it('keeps "Speichern und Probelauf" to be pressed, so that the problems get named', () => {
@@ -82,5 +99,19 @@ describe('the editor of a folder rule', () => {
 		show();
 		const value = screen.getByLabelText(m.rule_condition_value());
 		expect(value.getAttribute('maxlength')).toBe(String(FOLDER_VALUE_MAX));
+	});
+});
+
+describe('the space of a folder rule', () => {
+	it('is forgotten with its action', async () => {
+		const given = formOf(null, 'f1');
+		given.space = true;
+		given.spaceId = 's1';
+		const form = show({}, given);
+		const row = screen
+			.getByLabelText(m.rule_action_set_space())
+			.closest<HTMLElement>('[data-rule-row]')!;
+		await userEvent.click(within(row).getByRole('button', { name: m.rule_remove() }));
+		expect([form.space, form.spaceId]).toEqual([false, '']);
 	});
 });

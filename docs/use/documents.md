@@ -30,9 +30,10 @@ The filters stand in a sidebar, on a phone in a sheet: **Period**, then a row ea
 the row. Each value shows how many documents of the current choice carry it; a value without any
 stays folded away. **Search filters** finds a value in all of them.
 
-- **Period** offers **This year**, **12 months** and **Last year**, the years as tiles and the
-  months of a year as bars, or a span with **From** and **To**. A quick choice moves with the
-  day, in a lens and a bookmark too.
+- **Period** offers **This year**, **12 months** and **Last year**, the years and the months of a
+  year as bars, or a span with **From** and **To**. Years far from the others share a bar:
+  **Earlier** stands before the years, **Later** after them (often a date read wrong). A quick
+  choice moves with the day, in a lens and a bookmark too.
 - A tap on a value chooses it, a second leaves it out (marked ⊘), a third lets it go. Of the
   chosen values of a row one must match (of the tags all of them), none of those left out.
 - **Without contact**, **Without document type**, **Without topic** and **Without tags** take the
@@ -55,7 +56,8 @@ stays folded away. **Search filters** finds a value in all of them.
 - The chosen filters stand as chips above the list; **Reset filters** clears them.
 - Outside a lens, the browser keeps the filters and whether the sidebar is open. A link with
   filters, a search or a lens goes first. The values of conditions never stand in a link: it
-  carries a reference that only you can open.
+  carries a reference that only you can open. For anyone else the filter says **Conditions not
+  readable**, and new conditions replace them.
 
 While words search, the values show no counts.
 
@@ -155,15 +157,17 @@ template, the values it read, and when and why Lekto last computed it.
 With another document type Lekto reads its fields in the background
 ([Another type for a finished document](deciding.md#another-type-for-a-finished-document)).
 **Review changes** shows **What this change does** before you **Save**: the rules that run and
-who will see the document. Below the fields, **Filing** shows where the document lies and who
+who will see the document, also when that is no longer you. When the processing, a rule or another
+person changes the document while you edit it, the fields you have not touched follow; one you
+changed keeps your value and names the new one, **Changed meanwhile: …**. Below the fields, **Filing** shows where the document lies and who
 sees it, who uploaded it, and whether a person decided the space; it is yellow at the top when
 Lekto asks where the document belongs ([Spaces and rights](spaces.md#moving-and-handing-over)).
 
 The tab **Facts** shows the document's facts in one card, each saying what it belongs to: it backs
-the contact, belongs to another contact, or to no contact yet (who maintains the contacts pins it to
-one). The document's own numbers and those a person added follow, the IBANs of third parties (in the
-bookings of a statement) folded away at the end. Below stand the persons the document names and the
-codes on the pages ([How Lekto decides](deciding.md#facts-and-persons)).
+the contact, belongs to another contact, or to no contact yet (who maintains the contacts attaches
+it to one). The document's own numbers and those a person added follow, the IBANs of third parties
+(in the bookings of a statement) folded away at the end. Below stand the persons the document names
+and the codes on the pages ([How Lekto decides](deciding.md#facts-and-persons)).
 
 ### Properties
 
@@ -189,15 +193,15 @@ from it a resubmission is due and a retention date expired, and the quick picks 
   **More** asks **When**: **Tomorrow**, **In 1 week**, **In 1 month** or **Date …** (today or
   later), and a **Note** of up to 500 characters. It shows the day with its weekday and the time
   of the daily run of the rules.
-- A resubmission does nothing by itself: a switched-on rule with the trigger **Date reached** on
-  **Resubmission** says what happens on the day ([Rules](rules.md#when-a-rule-runs)), most often
-  **Ask for a review** with the note as its reason. Without such a rule reaching the document, the
-  dialog and the document say so, with **Create rule**: it opens the rule editor filled in for
-  that, and saves nothing until you do.
+- A resubmission does nothing by itself: a switched-on rule with the trigger
+  **When a date is reached** on **Resubmission** says what happens on the day
+  ([Rules](rules.md#when-a-rule-runs)), most often **Ask for a review** with the note as its
+  reason. Without such a rule reaching the document, the dialog and the document say so, with
+  **Create rule**: it opens the rule editor filled in for that, and saves nothing until you do.
 - Under **Properties**, **Resubmission** shows the day, **due** from that day on, the note and who
   set it, with **Change** and **Remove**.
 - In the inbox, while the resubmission is due, the review such a rule asked shows the clock and
-  the day the resubmission was set, also once the rule is switched off. **Confirm** ends it and
+  the day the resubmission was set, also once the rule is paused. **Confirm** ends it and
   the resubmission that is due; a later one stays. **Later**, only beside such a review, asks the
   day anew, with the note kept and changeable, ends only the reviews of the rules on the
   resubmission, and confirms nothing ([Inbox](inbox.md#a-review-by-a-rule)).
@@ -214,8 +218,8 @@ type, a type group or a tag ([Master data](master-data.md)), or you set it by ha
 - A document still being processed or waiting in the inbox shows **Once decided**: once it is
   done, its date comes from what holds then. Until then it keeps the date it has, also from a
   type, type group or tag deleted since, which it names **(deleted)**.
-- Expiring does nothing by itself either: a rule with the trigger **Date reached** on **Retain
-  until** hides the document or moves it to the [trash](trash.md) ([Rules](rules.md)).
+- Expiring does nothing by itself either: a rule with the trigger **When a date is reached** on
+  **Retain until** hides the document or moves it to the [trash](trash.md) ([Rules](rules.md)).
 
 A **hidden** document is missing from the list, the search, the lenses, the counts, the sums, the
 overview, the stream and the inbox's **New** until you choose **Hidden** in the row **Status** of
@@ -235,17 +239,19 @@ version, and no document does while it is processed.
 
 ## Editing the PDF
 
-**Edit PDF** shows the pages as a stack. Select pages and turn them (**Left**, **Right**),
-**Delete** them or **Split off** them; drag a page to move it, and click the gap between two
-pages to split there. **Add** › **File from this device …** or **Document from Lekto …** puts
-more pages on the stack. Nothing is saved until **Apply**.
+**Edit PDF** shows the pages as a stack. Select pages, then **Turn left** or **Turn right**,
+**Move**, **Delete** or **Split off** them; or drag a page to where it belongs, and click the gap
+between two pages to split there. **Add** › **File from this device …** or
+**Document from Lekto …** puts more pages on the stack. Nothing is saved until **Apply**.
 
 **Next** shows the parts: each becomes a **New version** of the document or a **New document**,
 at most one of them a new version. A part has at most 1,000 pages, as Lekto reads no longer
 document; one that is longer already can be edited as long as no part gets longer than it was.
-**Apply** asks with **What this change does**. A document
-none of whose parts becomes its new version goes to the [trash](trash.md) once the new ones
-exist.
+**Apply** asks with **What this change does**: what each part becomes, how many pages are left
+out, and what goes to the trash. Pages left out stay in the previous version. A document none of
+whose parts becomes its new version goes to the [trash](trash.md) once the new ones exist. If the
+document got another file meanwhile, such as a new version, Lekto changes nothing and says so: open
+**Edit PDF** again.
 
 Afterwards every part is processed again and waits in the inbox for a review, even when Lekto is
 sure. What a person decided stays: contact, type, title, tags, confirmed fields, space and

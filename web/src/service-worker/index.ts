@@ -9,27 +9,31 @@ import { assets } from '$app/manifest';
 import { self as worker } from '$app/service-worker';
 import {
 	appFiles,
+	DEVICE_CACHE,
 	pageFiles,
 	pageKey,
 	fittingFiles,
-	groupShares,
-	type KeptEntry,
 	SHARED_CACHE,
-	sharedKey,
-	sharesToForget,
 	shareAddress,
 	shellPaths,
 	strategy,
+	unkeptAddress,
 	unreachable,
-	CACHE_PREFIX,
-	SHARE_HEADERS
+	CACHE_PREFIX
 } from '#lib/app-cache.ts';
+import { unwrap } from '#lib/api/call.ts';
+import { api } from '#lib/api/client.ts';
+import { setSessionHooks } from '#lib/api/fetch.ts';
 import { askToOpen } from '#lib/app-open.ts';
 import { BASE as base } from '#lib/base.ts';
+import { moveDevice, ownDevice, subscribeWith } from '#lib/push-subscription.ts';
 import { pushPayload, pushText } from '#lib/push-text.ts';
+import { keepShare, tendShares } from '#lib/shared-files.ts';
 import { messageIn, type VersionAnswer } from '#lib/worker-messages.ts';
 
 const CACHE = `${CACHE_PREFIX}${version}`;
+/** What stays when this version takes over. */
+const KEPT = new Set([CACHE, SHARED_CACHE, DEVICE_CACHE]);
 const PAGE = pageKey(base);
 // The small files of `static/`; PDF.js's decoders, fonts and maps come from the network.
 const SHELL = new Set(
@@ -56,11 +60,11 @@ worker.addEventListener('activate', (event) => {
 	event.waitUntil(
 		(async () => {
 			for (const key of await caches.keys()) {
-				if (key !== CACHE && key !== SHARED_CACHE && key.startsWith(CACHE_PREFIX)) {
+				if (!KEPT.has(key) && key.startsWith(CACHE_PREFIX)) {
 					await caches.delete(key);
 				}
 			}
-			await forgetShares(null);
+			await tendShares();
 			// The first version takes the open pages over at once; a later one comes only when the
 			// person reloads.
 			await worker.clients.claim();
@@ -97,7 +101,7 @@ worker.addEventListener('fetch', (event) => {
 	const request = event.request;
 	switch (strategy(request, worker.location.origin, base, SHELL)) {
 		case 'file':
-			event.respondWith(file(request));
+			event.respondWith(file(event));
 			break;
 		case 'page':
 			event.respondWith(page(request));
@@ -111,12 +115,16 @@ worker.addEventListener('fetch', (event) => {
 	}
 });
 
-async function file(request: Request): Promise<Response> {
+/** The answer does not hang on keeping the file: a device without room keeps no more of them,
+ * and the app goes on from the network. */
+async function file(event: FetchEvent): Promise<Response> {
 	const cache = await caches.open(CACHE);
-	const kept = await cache.match(request);
+	const kept = await cache.match(event.request);
 	if (kept) return kept;
-	const response = await fetch(request);
-	if (response.ok) await cache.put(request, response.clone());
+	const response = await fetch(event.request);
+	if (response.ok) {
+		event.waitUntil(cache.put(event.request, response.clone()).catch(() => undefined));
+	}
 	return response;
 }
 
@@ -140,48 +148,23 @@ async function page(request: Request): Promise<Response> {
 /** Files another app shared (Android's share sheet, the manifest's `share_target`): kept under a
  * random id until the page `<base>/share` uploads them, at most an hour, and as many as fit the
  * limits of the device (`SHARED_MAX_FILES`, `SHARED_MAX_BYTES`; the oldest shares go first);
- * the page names how many did not. */
+ * the page names how many did not, or that the device could keep none. */
 async function share(request: Request): Promise<Response> {
 	const form = await request.formData();
 	const given = form.getAll('files').filter((item): item is File => item instanceof File);
 	const files = fittingFiles(given);
 	const id = crypto.randomUUID();
-	const cache = await caches.open(SHARED_CACHE);
-	const now = String(Date.now());
-	await Promise.all(
-		files.map((file, index) =>
-			cache.put(
-				sharedKey(base, id, index),
-				new Response(file, {
-					headers: {
-						'content-type': file.type || 'application/octet-stream',
-						[SHARE_HEADERS.name]: encodeURIComponent(file.name),
-						[SHARE_HEADERS.kept]: now,
-						[SHARE_HEADERS.size]: String(file.size)
-					}
-				})
-			)
-		)
-	);
-	await forgetShares(id);
-	// The page says how many went beyond the limits.
-	return Response.redirect(shareAddress(base, id, given.length - files.length), 303);
-}
-
-/** Remove the shares past their hour, then the oldest beyond the limits; `newest` (the share
- * that just came, none when the worker starts) stays. */
-async function forgetShares(newest: string | null): Promise<void> {
-	const cache = await caches.open(SHARED_CACHE);
-	const entries: KeptEntry<Request>[] = [];
-	for (const request of await cache.keys()) {
-		const headers = (await cache.match(request))?.headers ?? null;
-		entries.push({ request, path: new URL(request.url).pathname, headers });
+	let to = shareAddress(base, id, given.length - files.length);
+	try {
+		// What is past its hour makes room first; what is beyond the limits goes once the new
+		// share lies there.
+		await tendShares();
+		await keepShare(id, files);
+		await tendShares({ newest: id });
+	} catch {
+		to = unkeptAddress(base);
 	}
-	const shares = groupShares(entries, base);
-	const kept = [...shares.values()].map(({ share }) => share);
-	for (const id of sharesToForget(kept, newest, Date.now())) {
-		await Promise.all((shares.get(id)?.requests ?? []).map((request) => cache.delete(request)));
-	}
+	return Response.redirect(new URL(to, worker.location.origin), 303);
 }
 
 /** A notification from Lekto (`services.push`): data, worded in the device's language. Every push
@@ -209,6 +192,33 @@ async function show(data: PushMessageData | null): Promise<void> {
 		icon: `${base}/icon-192.png`,
 		data: { url: payload.url }
 	});
+}
+
+/** The browser gave this device's subscription another address, or none and takes a new one: the
+ * server learns it. What does not work now (no connection, nobody signed in) the next start of
+ * the app does (`settleSubscription`). */
+worker.addEventListener('pushsubscriptionchange', (event) => {
+	event.waitUntil(renew(event.newSubscription ?? null).catch(() => undefined));
+});
+
+async function renew(renewed: PushSubscription | null): Promise<void> {
+	const own = await ownDevice();
+	if (!own) return;
+	const me = await unwrap(api.GET('/api/v1/auth/me'));
+	if (me.user.id !== own.user) return;
+	setSessionHooks({
+		csrfToken: () => me.csrf_token ?? null,
+		refreshCsrfToken: async () => null,
+		unauthorized: () => undefined,
+		rightRefused: () => undefined
+	});
+	const manager = worker.registration.pushManager;
+	const { public_key: key } = await unwrap(api.GET('/api/v1/push'));
+	const subscription =
+		renewed ??
+		(await manager.getSubscription()) ??
+		(key ? await subscribeWith(manager, key) : null);
+	if (subscription) await moveDevice(own, subscription);
 }
 
 /** A tap opens what it is about: in an open window of the app, else a new one. */

@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { createRawSnippet } from 'svelte';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -10,6 +10,7 @@ import DocumentCard from './DocumentCard.svelte';
 import DocumentRow from './DocumentRow.svelte';
 import InboxMark from './InboxMark.svelte';
 import { lookupOf } from '#lib/testing/master-data.ts';
+import { signIn } from '#lib/testing/session.ts';
 import { sized, tooltipOf } from '#lib/testing/tooltip.ts';
 
 type Listed = components['schemas']['ListedDocument'];
@@ -42,6 +43,65 @@ describe('the archive', () => {
 		expect(said[0]).toBe(listed().title);
 		expect(said[1]).toBe(m.doc_no_contact());
 		expect(said.join(' ')).not.toContain(m.doc_pages_short({ count: '3' }));
+	});
+
+	it('describes its link by the states, the space, the tags, the fields and the pages it shows', () => {
+		signIn('admin', { id: 'admin' });
+		const lookup = lookupOf({
+			tags: [
+				{ id: 't1', name: 'zu bezahlen', path: ['zu bezahlen'], scope: 'document', shown: true }
+			],
+			spaces: [{ id: 's9', name: 'Buchhaltung' }]
+		});
+		render(DocumentCard, {
+			document: listed({
+				space_id: 's9',
+				resubmission: { day: '2026-10-01', note: null, set_at: '2026-09-01T08:00:00Z' } as never,
+				retention: { until: '2026-01-01' } as never,
+				hidden: { since: '2026-01-08T09:00:00Z', by: null, rule_id: null, rule_version: null },
+				tag_ids: ['t1'],
+				page_count: 3
+			}),
+			lookup,
+			fields: [{ kind: 'value', name: 'Rechnungsnummer', text: '12345', due: null }],
+			children: createRawSnippet(() => ({ render: () => '<span>found here</span>' }))
+		});
+		const link = screen.getByRole('link', { name: /Stromrechnung/ });
+		const said = (link.getAttribute('aria-describedby') ?? '')
+			.split(' ')
+			.map((id) => document.getElementById(id)?.textContent?.trim() ?? `nothing at ${id}`);
+		const text = said.join(' ');
+		for (const part of [
+			m.resubmission_on_due({ day: formatDate('2026-10-01') }),
+			m.state_expired(),
+			m.state_hidden(),
+			'Buchhaltung',
+			'zu bezahlen',
+			'12345',
+			'found here',
+			m.doc_pages_short({ count: '3' })
+		]) {
+			expect(text).toContain(part);
+		}
+		// The states come first, and every id names something on the card.
+		expect(said[0]).toContain(m.state_hidden());
+		expect(text).not.toContain('nothing at');
+	});
+
+	it('shows three tags and counts the rest, whose names a tooltip gives', async () => {
+		const names = ['Auto', 'Bank', 'Haus', 'Kind', 'Verein'];
+		const lookup = lookupOf({
+			tags: names.map((name) => ({
+				id: name,
+				name,
+				path: [name],
+				scope: 'document',
+				shown: true
+			}))
+		});
+		render(DocumentCard, { document: listed({ tag_ids: names }), lookup });
+		expect(names.filter((name) => screen.queryByText(name))).toEqual(['Auto', 'Bank', 'Haus']);
+		expect(await tooltipOf(userEvent.setup(), screen.getByText('+2'))).toBe('Kind, Verein');
 	});
 
 	it('shows no progress of a document in processing', () => {
@@ -105,6 +165,15 @@ describe('the archive', () => {
 		expect(link.children[0].textContent?.trim()).toBe(m.doc_no_contact());
 	});
 
+	it.each([
+		['its own date', '2026-02-03', '2026-02-03'],
+		['the day it came where it has none', null, '2026-03-04']
+	])('dates a row by %s', (_, document_date, shown) => {
+		const document = listed({ document_date, created_at: '2026-03-04T10:00:00Z' });
+		const { container } = render(DocumentRow, { document, lookup: null });
+		expect(container.textContent).toContain(formatDate(shown));
+	});
+
 	it('shows no lane in a row, and what stands beside its link', () => {
 		const aside = createRawSnippet(() => ({ render: () => '<button>beside</button>' }));
 		const { container } = render(DocumentRow, {
@@ -133,6 +202,28 @@ describe('the archive', () => {
 			expect(shown.container.querySelector('.opacity-60')).toBeNull();
 			shown.unmount();
 		}
+	});
+
+	it.each([
+		['a card', DocumentCard],
+		['a row', DocumentRow]
+	])('chooses a document in the selection mode and takes it out again: %s', async (_, Shown) => {
+		const onchoose = vi.fn();
+		const { rerender } = render(Shown, {
+			document: listed(),
+			lookup: null,
+			chosen: false,
+			onchoose
+		});
+		const box = () =>
+			screen.getByRole('checkbox', {
+				name: m.bulk_select_document({ title: listed().title })
+			}) as HTMLInputElement;
+		await userEvent.click(box());
+		expect(onchoose).toHaveBeenLastCalledWith(true);
+		await rerender({ chosen: true });
+		await userEvent.click(box());
+		expect(onchoose).toHaveBeenLastCalledWith(false);
 	});
 
 	it('leads to the document as opened from the inbox', () => {

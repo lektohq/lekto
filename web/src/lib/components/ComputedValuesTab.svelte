@@ -26,11 +26,13 @@
 	// template misses, when and why Lekto computed it. No verdicts: no model reads the field.
 	let {
 		field,
-		counts
+		valued,
+		applies
 	}: {
 		field: FieldDefinition;
-		/** Of every user: the documents with a value, those of its types. */
-		counts: { valued: number; applies: number } | null;
+		/** Of every user, null while not known: the documents with a value, those of its types. */
+		valued: number | null;
+		applies: number | null;
 	} = $props();
 
 	let latest = $state<Computed[] | null>(null);
@@ -65,12 +67,13 @@
 	/** What a person changed, by its name; a field by the field's. */
 	const label = (part: string) => fieldLabel(part, { fields });
 	const last = $derived(latest?.[0]?.computed_at ?? null);
+	const figure = (count: number | null) => (count === null ? '–' : formatNumber(count));
+	const without = $derived(
+		valued === null || applies === null ? null : Math.max(applies - valued, 0)
+	);
 	const stats = $derived([
-		{ value: counts ? formatNumber(counts.valued) : '–', label: m.computed_with_value() },
-		{
-			value: counts ? formatNumber(Math.max(counts.applies - counts.valued, 0)) : '–',
-			label: m.computed_empty()
-		},
+		{ value: figure(valued), label: m.computed_with_value() },
+		{ value: figure(without), label: m.computed_empty() },
 		{ value: last ? formatMoment(last, 'short') : '–', label: m.computed_last() }
 	]);
 </script>
@@ -90,11 +93,14 @@
 	</div>
 	{#if problem}
 		<LoadProblem {problem} onretry={() => load(field.id, () => true)} />
-	{:else if latest === null}
-		<div class="flex flex-col gap-2" role="status" aria-label={m.loading()}>
-			<Skeleton class="h-12 w-full" />
-			<Skeleton class="h-12 w-full" />
-		</div>
+	{/if}
+	{#if latest === null}
+		{#if !problem}
+			<div class="flex flex-col gap-2" role="status" aria-label={m.loading()}>
+				<Skeleton class="h-12 w-full" />
+				<Skeleton class="h-12 w-full" />
+			</div>
+		{/if}
 	{:else if latest.length === 0}
 		<EmptyNote size="line">{m.computed_none()}</EmptyNote>
 	{:else}

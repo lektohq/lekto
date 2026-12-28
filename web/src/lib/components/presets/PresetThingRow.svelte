@@ -13,6 +13,8 @@
 	import { Switch } from '#lib/components/ui/switch/index.ts';
 	import { formatList, formatNumber, quoted } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { namedFields } from '#lib/preset-names.ts';
+	import { settingLabel, settingValue } from '#lib/preset-settings.ts';
 	import {
 		decided,
 		type Decisions,
@@ -24,8 +26,7 @@
 		type PresetPreview,
 		type PresetTarget,
 		type PresetThing,
-		settingLabel,
-		settingValue
+		targetMissing
 	} from '#lib/presets.ts';
 	import { reasonText } from '#lib/reasons.ts';
 	import { session } from '#lib/session.svelte.ts';
@@ -61,17 +62,10 @@
 	const uid = $props.id();
 	let open = $state(untrack(() => thing.refused?.code === 'preset_webhook_url_missing'));
 	const decision = $derived(decisions.of(thing.kind, thing.name));
-	// "Zuordnen" chosen before a target is: the picker shows, nothing is decided yet.
-	let mapping = $state(false);
-	const target = $derived<PresetTarget>(mapping ? 'map' : thing.target);
-	// Refused for a reason that a choice here does not change (rights, an unreadable thing).
-	const fixed = $derived(
-		thing.refused !== null &&
-			thing.in_preset &&
-			thing.refused.code !== 'preset_unassigned' &&
-			thing.refused.code !== 'preset_webhook_url_missing' &&
-			thing.refused.code !== 'preset_refused'
-	);
+	const target = $derived<PresetTarget>(decision?.target ?? thing.target);
+	// Refused for good: no choice here makes it readable. What the person may not make can still be
+	// assigned or left out, what they may not overwrite be kept.
+	const fixed = $derived(thing.refused?.code === 'preset_unreadable');
 	const here = $derived(thing.existing_id !== null);
 	const targets = $derived([
 		here
@@ -83,6 +77,7 @@
 	]);
 	const changing = $derived(target === 'existing' && thing.overwrite);
 	const users = $derived(namedBy(preview, thing));
+	const fields = $derived(namedFields(preview, lookup));
 	const headers = $derived(
 		thing.kind === 'webhook' && Array.isArray(thing.settings.headers)
 			? (thing.settings.headers as string[])
@@ -96,15 +91,21 @@
 		ondecide(decided(decisions, thing, change));
 	}
 
+	/** The header values with `value` for the header `name`; an empty one is none. */
+	function withHeader(name: string, value: string): Record<string, string> {
+		const values = { ...decision?.headers, [name]: value };
+		return Object.fromEntries(Object.entries(values).filter(([, given]) => given !== ''));
+	}
+
 	function choose(value: string) {
-		mapping = value === 'map';
-		if (value === 'map') return;
 		decide({ target: value as PresetTarget, id: null, overwrite: false, settings: null });
 	}
 
 	// What differs from the one here, as first seen; an overwrite takes the ticked ones.
 	const differences = $derived(origin.differences);
 	const differs = $derived(target === 'existing' && origin.status === 'different');
+	// The settings of the one here come only to who may change it.
+	const overwritable = $derived(origin.here !== null);
 	const ticked = (setting: string) =>
 		decision?.settings === null || decision?.settings === undefined || setting in decision.settings;
 
@@ -123,15 +124,17 @@
 	}
 
 	/** The badge of where the thing stands: yellow only where something is to do or is
-	 * overwritten. */
+	 * overwritten. What is assigned or left out is never refused: such a reason is of the preview
+	 * before. */
 	const badge = $derived.by((): { label: string; tone: 'yellow' | 'note' | 'muted' } => {
+		if (targetMissing(decision)) return { label: m.preset_state_target_missing(), tone: 'yellow' };
+		if (target === 'map') return { label: m.preset_state_mapped(), tone: 'note' };
+		if (target === 'skip') return { label: m.preset_state_skipped(), tone: 'muted' };
 		if (thing.refused?.code === 'preset_unassigned')
 			return { label: m.preset_state_waiting(), tone: 'yellow' };
 		if (thing.refused?.code === 'preset_webhook_url_missing')
 			return { label: m.preset_state_url_missing(), tone: 'yellow' };
 		if (thing.refused) return { label: m.preset_state_refused(), tone: 'yellow' };
-		if (target === 'map') return { label: m.preset_state_mapped(), tone: 'note' };
-		if (target === 'skip') return { label: m.preset_state_skipped(), tone: 'muted' };
 		if (target === 'create') return { label: m.preset_state_new(), tone: 'muted' };
 		if (changing) return { label: m.preset_state_overwritten(), tone: 'yellow' };
 		if (thing.status === 'different') return { label: m.preset_state_different(), tone: 'note' };
@@ -145,14 +148,14 @@
 		);
 		const taken = differences.filter(ticked).length;
 		const parts = [
-			thing.refused
-				? reasonText(thing.refused)
+			target === 'map'
+				? mapped
+					? m.preset_line_mapped({ name: mapped.label })
+					: m.preset_line_map_open()
 				: target === 'skip'
 					? m.preset_line_skip()
-					: target === 'map'
-						? mapped
-							? m.preset_line_mapped({ name: mapped.label })
-							: m.preset_line_map_open()
+					: thing.refused
+						? reasonText(thing.refused)
 						: target === 'create'
 							? m.preset_line_create()
 							: changing
@@ -244,7 +247,9 @@
 					</div>
 				{/if}
 
-				{#if differs}
+				{#if differs && !overwritable}
+					<p class="text-meta text-muted-foreground">{m.preset_keep_only()}</p>
+				{:else if differs}
 					<div class="flex flex-wrap items-center gap-2">
 						<Segmented
 							size="sm"
@@ -296,7 +301,7 @@
 											taken && 'text-muted-foreground line-through'
 										]}
 									>
-										{settingValue(origin.here[setting])}
+										{settingValue(setting, { kind: thing.kind, settings: origin.here, fields })}
 									</span>
 									<span
 										role="cell"
@@ -305,7 +310,11 @@
 											changing && !taken && 'text-muted-foreground line-through'
 										]}
 									>
-										{settingValue(origin.settings[setting])}
+										{settingValue(setting, {
+											kind: thing.kind,
+											settings: origin.settings,
+											fields
+										})}
 									</span>
 								</div>
 							{/each}
@@ -366,7 +375,7 @@
 									oninput={(event) =>
 										decide({
 											target: 'create',
-											headers: { ...decision?.headers, [header]: event.currentTarget.value }
+											headers: withHeader(header, event.currentTarget.value)
 										})}
 								/>
 							</Field.Field>

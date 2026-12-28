@@ -8,6 +8,7 @@ import {
 	matches,
 	sharedRole,
 	variableOf,
+	workerLeads,
 	type ConfigSetting,
 	type ConfigValue
 } from './configuration.ts';
@@ -53,11 +54,13 @@ describe('the settings of the tab "Konfiguration"', () => {
 	it("takes the worker's value of a setting only the worker reads, once it reported it", () => {
 		const url = value('http://ollama:11434/v1', 'environment');
 		const alone = setting('llm_base_url', 'llm', { role: 'worker', worker: url });
+		expect(workerLeads(alone)).toBe(true);
 		expect(leading(alone)).toBe(url);
 		expect(isSet(alone)).toBe(true);
 		expect(bySource([alone])).toEqual([{ source: 'environment', settings: [alone] }]);
 		// Before the worker reports, and for a setting both read, the API's counts.
 		const early = setting('llm_base_url', 'llm', { role: 'worker' });
+		expect(workerLeads(early)).toBe(false);
 		expect(leading(early)).toBe(early.api);
 		expect(isSet(early)).toBe(false);
 		const both = setting('vision_base_url', 'vision', { worker: url });

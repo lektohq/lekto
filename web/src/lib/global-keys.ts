@@ -4,7 +4,7 @@
  * `SEQUENCE_MS`; it is taken whatever it is, so G then U never uploads. Esc lets go of it; a held
  * G waits for it still.
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-keyboard.md`.
  */
 import { BASE } from '#lib/base.ts';
 import { isShortcut, mayPress } from '#lib/key-shortcut.ts';

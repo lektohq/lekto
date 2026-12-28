@@ -179,6 +179,7 @@ def test_the_words_of_the_parsed_text() -> None:
     assert pages is not None and list(pages) == [1]
     assert [word.text for word in pages[1]] == ["Gesamt", "1,00"]
     assert pages[1][0].box == Box(0.1, 0.1, 0.1, 0.02)
+    assert pages[1][0].upright() == pages[1][0]  # no `turn`: it reads as it is shown
     # A structure of another kind: the fake parser's.
     assert layout_words({"text": "Fake text"}) is None
     assert layout_words([]) is None

@@ -10,11 +10,16 @@ declare global {
 		}
 		// interface Locals {}
 		// interface PageData {}
+		// Read and written through `lib/entry-state.ts`.
 		interface PageState {
+			/** The user whose entry it is: it counts for no one else. */
+			by?: string;
 			/** The words of the documents' search (`lib/words.ts`), never in the address. */
 			words?: string;
-			/** The user whose words these are: they count for no one else (`lib/words.ts`). */
-			by?: string;
+			/** The sort the documents' list stands in where its address names none (`lib/listing.ts`). */
+			sort?: string;
+			/** The same for the hits of a lens's words, where the entry holds none. */
+			hitsSort?: string;
 			/** The open Beam (`lib/beam.svelte.ts`). */
 			beam?: import('#lib/beam.svelte.ts').BeamState;
 			/** Where one stood in the list this entry comes back to (`lib/list-place.svelte.ts`). */

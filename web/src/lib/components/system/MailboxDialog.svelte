@@ -3,6 +3,7 @@
 	import LogIn from '@lucide/svelte/icons/log-in';
 	import PlugZap from '@lucide/svelte/icons/plug-zap';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import { ChannelDialog } from '#lib/channel-dialog.svelte.ts';
@@ -49,6 +50,8 @@
 	import type { DocumentType, UserName } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { reasonText } from '#lib/reasons.ts';
+	import { serverDay } from '#lib/server-day.svelte.ts';
+	import { stillHere } from '#lib/still-here.ts';
 	import ChannelSchedule from './ChannelSchedule.svelte';
 	import { TONE_TEXT } from '#lib/tones.ts';
 
@@ -92,9 +95,7 @@
 	];
 
 	const creating = $derived(mailbox === null);
-	const title = $derived(
-		mailbox ? m.mailbox_edit_title({ name: mailbox.name }) : m.mailbox_new_title()
-	);
+	const title = $derived(mailbox ? m.mailbox_edit_title({ name: mailbox.name }) : m.mailbox_new());
 
 	// The form, the test of the connection, "Jetzt abrufen", saving and deleting. What a test
 	// found says nothing of another connection: a change of one of the fields it asks with
@@ -110,18 +111,20 @@
 		},
 		create: async (form) => {
 			const signs = signsIn;
+			const still = here();
 			const made = await unwrap(api.POST('/api/v1/mailboxes', { body: createBody(form) }));
-			if (signs) await signIn(made.id);
+			if (signs) await signIn(made, still);
 		},
 		patch: async (id, form) => {
 			const signs = signsIn;
+			const still = here();
 			const changed = await unwrap(
 				api.PATCH('/api/v1/mailboxes/{id}', {
 					params: { path: { id } },
 					body: patchBody(form)
 				})
 			);
-			if (signs) await signIn(id);
+			if (signs) await signIn(changed, still);
 			return changed;
 		},
 		remove: (id) => unwrap(api.DELETE('/api/v1/mailboxes/{id}', { params: { path: { id } } })),
@@ -188,10 +191,13 @@
 	const access = $derived(mailbox?.oauth?.provider === way ? mailbox.oauth : null);
 	const lost = $derived(accessLost(mailbox));
 
-	/** To the provider. The mailbox is stored by now: that it failed shows as a toast. */
-	async function signIn(id: string) {
+	const here = stillHere(() => open && (mailbox?.id ?? 'new'));
+	/** To the provider, unless the person went on meanwhile. The mailbox is stored by now: that
+	 * nobody signed in, or that it failed, shows as a toast. */
+	async function signIn({ id, name }: Pick<Mailbox, 'id' | 'name'>, still: () => boolean) {
 		try {
-			await signInAtProvider(id);
+			if (still() && (await signInAtProvider(id, still))) return;
+			toast.warning(m.mail_sign_in_left({ name }));
 		} catch (error) {
 			reportError(error);
 		}
@@ -201,10 +207,13 @@
 	/** "Neu anmelden" where the access still counts: what was typed is stored first. */
 	async function signInAgain() {
 		if (!mailbox) return;
+		const still = here();
+		const { id } = mailbox;
+		const { name } = dialog.form;
 		signingIn = true;
 		try {
 			await dialog.save();
-			await signInAtProvider(mailbox.id);
+			await signIn({ id, name }, still);
 		} catch (error) {
 			reportError(error);
 		} finally {
@@ -254,7 +263,7 @@
 	function startChanged(value: string) {
 		dialog.form.start = value as FetchStart;
 		if (dialog.form.start === 'since_date' && dialog.form.since === '') {
-			dialog.form.since = isoDayLocal(mailbox ? new Date(mailbox.created_at) : new Date());
+			dialog.form.since = mailbox ? isoDayLocal(new Date(mailbox.created_at)) : serverDay.today();
 		}
 	}
 
@@ -314,7 +323,8 @@
 							variant="outline"
 							size="sm"
 							class="ml-auto"
-							disabled={signingIn || !complete(dialog.form, mailbox)}
+							busy={signingIn}
+							disabled={!complete(dialog.form, mailbox)}
 							onclick={signInAgain}
 						>
 							<LogIn aria-hidden="true" />
@@ -512,18 +522,18 @@
 					/>
 				</Field.Field>
 			</div>
-			{#if redirectProblem}
-				<LoadProblem problem={redirectProblem} onretry={loadRedirectUri} />
-			{:else if redirectUri === null}
-				<Alert.Root variant="caution">
-					<Alert.Description>{m.reason_mail_oauth_no_public_url()}</Alert.Description>
-				</Alert.Root>
-			{:else if redirectUri}
+			{#if redirectUri}
 				<SecretField
 					label={m.mail_redirect_uri()}
 					value={redirectUri}
 					tip={m.mail_redirect_uri_hint()}
 				/>
+			{:else if redirectUri === null}
+				<Alert.Root variant="caution">
+					<Alert.Description>{m.reason_mail_oauth_no_public_url()}</Alert.Description>
+				</Alert.Root>
+			{:else if redirectProblem}
+				<LoadProblem problem={redirectProblem} onretry={loadRedirectUri} />
 			{/if}
 		{/if}
 		{#if !needed}
@@ -531,14 +541,15 @@
 				<Button
 					type="button"
 					variant="outline"
-					disabled={!testable || dialog.testing}
+					busy={dialog.testing}
+					disabled={!testable}
 					onclick={dialog.test}
 				>
 					<PlugZap aria-hidden="true" />
 					{m.mail_test()}
 				</Button>
 				{#if mailbox?.enabled}
-					<Button type="button" variant="outline" disabled={dialog.running} onclick={dialog.runNow}>
+					<Button type="button" variant="outline" busy={dialog.running} onclick={dialog.runNow}>
 						<RefreshCw aria-hidden="true" />
 						{m.mailbox_fetch()}
 					</Button>

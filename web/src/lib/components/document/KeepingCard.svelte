@@ -16,15 +16,13 @@
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { isIsoDay } from '#lib/dates.ts';
 	import { describeError, reportError } from '#lib/errors.ts';
-	import {} from '#lib/i18n.ts';
 	import { latest } from '#lib/latest.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { describeDate } from '#lib/rules/describe.ts';
-	import { dateFromApi } from '#lib/rules/model.ts';
 	import {
 		isDue,
 		isExpired,
+		periodLong,
 		resubmissionBy,
 		resubmissionRuleHref,
 		retentionDay,
@@ -84,7 +82,6 @@
 			return;
 		}
 		const path = { params: { path: { id: document.id } } };
-		problem = null;
 		try {
 			const [states, kept] = await Promise.all([
 				editable
@@ -95,6 +92,7 @@
 			if (!current()) return;
 			resubmission = states;
 			retention = kept;
+			problem = null;
 		} catch (error) {
 			if (current()) problem = describeError(error);
 		}
@@ -175,11 +173,6 @@
 		if (source.kept_for_good) return m.retention_for_good();
 		return source.until ? retentionDay(source) : m.retention_no_base();
 	}
-	function sourcePeriod(source: Source): string {
-		return 'never' in source.period
-			? m.retention_never()
-			: describeDate(dateFromApi(source.period), lookup);
-	}
 	const ruleHref = $derived(resubmissionRuleHref(document.space_id));
 </script>
 
@@ -192,12 +185,13 @@
 	class="flex flex-col gap-3"
 >
 	<SectionTitle size="card" id="{uid}-title">{m.keeping_title()}</SectionTitle>
-	{#if problem}
-		<LoadProblem {problem} onretry={load} />
-	{:else if !retention}
-		<Loading class="text-sm" />
+	{#if problem}<LoadProblem {problem} onretry={load} />{/if}
+	{#if !retention}
+		{#if !problem}<Loading class="text-sm" />{/if}
 	{:else}
-		<dl class="grid gap-x-6 gap-y-4 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]">
+		<dl
+			class="grid grid-cols-1 gap-x-6 gap-y-4 text-sm break-words sm:grid-cols-[10rem_minmax(0,1fr)]"
+		>
 			{#if editable && resubmission}
 				<dt class="font-medium">{m.rule_field_resubmission()}</dt>
 				<dd class="flex flex-col gap-1">
@@ -231,8 +225,8 @@
 					{/if}
 					{#if current && resubmission.rules.length === 0}
 						<p class="text-meta text-muted-foreground">
-							{m.resubmission_no_rule_short()}
-							<a href={ruleHref} class="font-medium text-brand underline-offset-4 hover:underline">
+							{m.resubmission_no_rule_short()} ·
+							<a href={ruleHref} class="font-medium text-brand underline underline-offset-2">
 								{m.resubmit_create_rule()}
 							</a>
 						</p>
@@ -281,7 +275,11 @@
 									<span class={holds(source) ? 'font-semibold' : undefined}>
 										{sourceName(source.origin, source.source_id, lookup)}
 									</span>
-									<span class="text-meta text-muted-foreground">{sourcePeriod(source)}</span>
+									{#if !source.kept_for_good}
+										<span class="text-meta text-muted-foreground">
+											{periodLong(source.period, lookup)}
+										</span>
+									{/if}
 									<span class="ml-auto tabular-nums">{sourceDay(source)}</span>
 									{#if holds(source)}
 										<Badge variant="outline" size="sm">{m.retention_holds()}</Badge>

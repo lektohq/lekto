@@ -37,6 +37,9 @@ describe('field values', () => {
 		expect(toApi('number', '1.234.567,89')).toBe('1234567.89');
 		expect(toApi('number', '1 234,5')).toBe('1234.5');
 		expect(toApi('number', '-12,5')).toBe('-12.5');
+		// The minus sign and the dash of a printed document.
+		expect(toApi('number', '\u2212 12,5')).toBe('-12.5');
+		expect(toApi('number', '\u20131.234,5')).toBe('-1234.5');
 		expect(toApi('number', ',5')).toBe('0.5');
 		// What fits no notation goes to the API as typed, which refuses it.
 		expect(toApi('number', '1.2.3')).toBe('1.2.3');
@@ -76,10 +79,9 @@ describe('field values', () => {
 		const september = { start: '2026-09-01', end: '2026-09-30' };
 		expect(toInput('period', september)).toEqual(september);
 		expect(toApi('period', { start: ' 2026-09-01', end: '2026-09-30 ' })).toEqual(september);
-		expect(toApi('period', { start: '2026-09-15', end: '' })).toEqual({
-			start: '2026-09-15',
-			end: '2026-09-15'
-		});
+		const day = { start: '2026-09-15', end: '2026-09-15' };
+		expect(toApi('period', { ...day, end: '' })).toEqual(day);
+		expect(toApi('period', { ...day, start: '' })).toEqual(day);
 		expect(toApi('period', emptyValue('period'))).toBeNull();
 		expect(isPeriod(september) && !isMoney(september)).toBe(true);
 		expect(isMoney({ amount: '1', currency: 'EUR' }) && !isPeriod({ amount: '1' })).toBe(true);

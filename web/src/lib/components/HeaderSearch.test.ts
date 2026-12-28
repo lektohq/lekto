@@ -34,6 +34,14 @@ describe('HeaderSearch', () => {
 		expect(goto).toHaveBeenCalledWith('/ui/documents', searching('Stromrechnung März'));
 	});
 
+	it('takes nothing of the address of another page into the search', async () => {
+		testPage.url = new URL('http://lekto/ui/inbox?tab=review');
+		render(HeaderSearch);
+		const field = screen.getByRole('searchbox', { name: m.header_search_label() });
+		await userEvent.type(field, 'Strom{Enter}');
+		expect(goto).toHaveBeenCalledWith('/ui/documents', searching('Strom'));
+	});
+
 	it('names the lens the document view has open, and keeps it', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?lens=l1&tag=7');
 		openLens.name = 'Zu bezahlen';
@@ -48,8 +56,8 @@ describe('HeaderSearch', () => {
 		}
 	});
 
-	it('keeps the filters of the document view, the sort goes with the search', async () => {
-		testPage.url = new URL('http://lekto/ui/documents?tag=7&sort=title');
+	it('keeps the filters of the document view, not the sort and the page of its list', async () => {
+		testPage.url = new URL('http://lekto/ui/documents?tag=7&sort=title&page=3');
 		testPage.state = { words: 'alt', by: USER };
 		render(HeaderSearch);
 		const field = screen.getByRole('searchbox', { name: m.header_search_label() });
@@ -57,6 +65,16 @@ describe('HeaderSearch', () => {
 		await userEvent.clear(field);
 		await userEvent.type(field, 'neu{Enter}');
 		expect(goto).toHaveBeenCalledWith('/ui/documents?tag=7', searching('neu'));
+	});
+
+	it('ends a selection by link with words, which search every document', async () => {
+		testPage.url = new URL('http://lekto/ui/documents?tag=7&ids=abc&ids=def');
+		render(HeaderSearch);
+		const field = screen.getByRole('searchbox', { name: m.header_search_label() });
+		await userEvent.type(field, '{Enter}');
+		expect(goto).toHaveBeenLastCalledWith('/ui/documents?tag=7&ids=abc&ids=def', searching(''));
+		await userEvent.type(field, 'Strom{Enter}');
+		expect(goto).toHaveBeenLastCalledWith('/ui/documents?tag=7', searching('Strom'));
 	});
 
 	it.each([

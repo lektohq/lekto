@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { scope } from './scope.svelte.ts';
 import { session, type User } from './session.svelte.ts';
 
@@ -7,7 +7,6 @@ const user = (role: 'admin' | 'user') => ({ id: 'u1', username: 'john', role }) 
 afterEach(() => {
 	scope.set(false);
 	session.clear();
-	localStorage.clear();
 });
 
 describe('the scope setting', () => {
@@ -21,6 +20,15 @@ describe('the scope setting', () => {
 		scope.set(false);
 		expect(scope.query).toBeUndefined();
 		expect(localStorage.getItem('lekto.scope.all-users')).toBeNull();
+	});
+
+	it('is still chosen after the page is loaded anew', async () => {
+		scope.set(true);
+		vi.resetModules();
+		const loaded = await import('./scope.svelte.ts');
+		const fresh = await import('./session.svelte.ts');
+		fresh.session.user = user('admin');
+		expect(loaded.scope.allUsers).toBe(true);
 	});
 
 	it('counts as off for anyone but an admin', () => {

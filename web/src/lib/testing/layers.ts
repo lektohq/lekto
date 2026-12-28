@@ -9,17 +9,23 @@ import { fireEvent, screen, waitFor, within, type ByRoleMatcher } from '@testing
 import { userEvent } from '@testing-library/user-event';
 import { expect } from 'vitest';
 
+/** Every layer that was closed and is still on its way out. */
+const LEAVING = ['dialog', 'alertdialog', 'menu', 'listbox']
+	.map((role) => `[role="${role}"][data-state="closed"]`)
+	.join();
+
 /** Wait until no element of `role` (named `name`) is on the page any more, hidden or not; or,
- * given an element, until it left (where another test may have left one of its kind). */
+ * given an element, until it left (where another test may have left one of its kind). What was
+ * closed with it, such as the question above a dialog, has left then too. */
 export async function left(
 	role: ByRoleMatcher | HTMLElement,
 	name?: string | RegExp
 ): Promise<void> {
-	if (role instanceof HTMLElement) {
-		await waitFor(() => expect(role.isConnected).toBe(false));
-		return;
-	}
-	await waitFor(() => expect(screen.queryByRole(role, { name, hidden: true })).toBeNull());
+	await waitFor(() => {
+		if (role instanceof HTMLElement) expect(role.isConnected).toBe(false);
+		else expect(screen.queryByRole(role, { name, hidden: true })).toBeNull();
+		expect(document.querySelector(LEAVING)).toBeNull();
+	});
 }
 
 /** Open the menu of `trigger`, and give it. */

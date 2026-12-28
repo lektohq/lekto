@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { goto } from '$app/navigation';
@@ -6,7 +6,7 @@ import type { components } from '#lib/api/schema.ts';
 import { apiQuery, NO_FILTERS } from '#lib/filters.ts';
 import { formatDate, formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { calls, fakeApi } from '#lib/testing/api.ts';
+import { calls, fakeApi, held, inTurn, problem } from '#lib/testing/api.ts';
 import StreamView from './StreamView.svelte';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { settled, fixedDate, FAR_EAST } from '#lib/testing/time.ts';
@@ -111,7 +111,7 @@ describe('StreamView', () => {
 		render(StreamView, { props: { query: apiQuery(NO_FILTERS), lookup: null } });
 		const table = await screen.findByRole('table', { name: m.stream_lanes() });
 		const scroller = table.closest('[data-stream-scroller]')!;
-		await vi.waitFor(() => expect(scroller.scrollLeft).toBe(200));
+		await waitFor(() => expect(scroller.scrollLeft).toBe(200));
 	});
 
 	it('folds a stretch without documents and marks a document in processing', async () => {
@@ -200,7 +200,7 @@ describe('StreamView', () => {
 		scroller.scrollLeft = 120;
 
 		await rerender({ query, lookup: null, version: 1 });
-		await vi.waitFor(() => expect(calls(api)).toHaveLength(2));
+		await waitFor(() => expect(calls(api)).toHaveLength(2));
 		await settled();
 		expect(within(table()).getByRole('link', { name: /Abschlag c/ })).toBeTruthy();
 		expect(within(table()).getByRole('button', { name: m.stream_fewer() })).toBeTruthy();
@@ -212,11 +212,67 @@ describe('StreamView', () => {
 			lookup: null,
 			version: 1
 		});
-		await vi.waitFor(() => expect(calls(api)).toHaveLength(3));
-		await vi.waitFor(() =>
+		await waitFor(() => expect(calls(api)).toHaveLength(3));
+		await waitFor(() =>
 			expect(within(table()).queryByRole('link', { name: /Abschlag c/ })).toBeNull()
 		);
 		expect(scroller.scrollLeft).toBe(0);
+	});
+
+	it('says of a branch which document it joins, also the one its lane leads to', async () => {
+		const main = series([doc('a', '2026-07-15')], { target: doc('v', '2026-06-01') });
+		const branch = (id: string, joins: string) =>
+			series([doc(id, '2026-07-16')], { kind: 'branch', parent: 0, joins });
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/documents/stream': () => ({
+					lanes: [main, branch('b', 'a'), branch('c', 'v')],
+					truncated: false
+				})
+			})
+		);
+		render(StreamView, { props: { query: apiQuery(NO_FILTERS), lookup: null } });
+		const table = await screen.findByRole('table', { name: m.stream_lanes() });
+		for (const title of ['Abschlag a', 'Abschlag v']) {
+			expect(within(table).getByText(m.stream_joins({ title }), { exact: false })).toBeTruthy();
+		}
+	});
+
+	it('keeps the lanes of the filters set last when the ones before come late', async () => {
+		const slow = held();
+		const api = fakeApi({ 'GET /api/v1/documents/stream': slow.route });
+		vi.stubGlobal('fetch', api);
+		const props = { query: apiQuery(NO_FILTERS), lookup: null };
+		const { rerender } = render(StreamView, { props });
+		await rerender({ ...props, query: apiQuery({ ...NO_FILTERS, contacts: ['c1'] }) });
+		await waitFor(() => expect(slow.asked).toBe(2));
+		const stream = (id: string) => ({ lanes: [series([doc(id, '2026-07-15')])], truncated: false });
+		slow.answer(stream('new'), 1);
+		expect(await screen.findByRole('link', { name: /Abschlag new/ })).toBeTruthy();
+		slow.answer(stream('old'), 0);
+		await settled(api);
+		expect(screen.queryByRole('link', { name: /Abschlag old/ })).toBeNull();
+		expect(screen.getByRole('link', { name: /Abschlag new/ })).toBeTruthy();
+	});
+
+	it('keeps the lanes one looks at, the problem above, when they cannot be read anew', async () => {
+		const stream = { lanes: [series([doc('a', '2026-07-15')])], truncated: false };
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/documents/stream': inTurn(
+					() => stream,
+					() => problem(500)
+				)
+			})
+		);
+		const query = apiQuery(NO_FILTERS);
+		const { rerender } = render(StreamView, { props: { query, lookup: null, version: 0 } });
+		const table = await screen.findByRole('table', { name: m.stream_lanes() });
+		await rerender({ query, lookup: null, version: 1 });
+		expect(await screen.findByRole('alert')).toBeTruthy();
+		expect(table.isConnected).toBe(true);
 	});
 
 	it('shows a chip in the Beam, paging through its lane: a chip is a small card', async () => {

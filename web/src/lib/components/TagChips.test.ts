@@ -44,6 +44,17 @@ describe('TagChips', () => {
 		expect(screen.queryByText('Paid')).toBeNull(); // hidden
 	});
 
+	it('tells the path of a topic and of a tag on a tap, where they are interactive', () => {
+		render(TagChips, {
+			document: { tag_ids: ['t2'], topic_id: 'p2' },
+			lookup,
+			interactive: true
+		});
+		for (const path of [`Versicherung${SEPARATOR}Kranken`, `Insurance${SEPARATOR}Health`]) {
+			expect(screen.getByRole('button', { name: path })).toBeTruthy();
+		}
+	});
+
 	it('shows the topic first, with an edge, all as pills', async () => {
 		const user = userEvent.setup();
 		const { container } = render(TagChips, {

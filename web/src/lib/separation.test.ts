@@ -70,6 +70,8 @@ describe('separationOf', () => {
 	it('says nothing where the entry does not tell', () => {
 		expect(separationOf({})).toBeNull();
 		expect(separationOf({ not_looked: 'unknown' })).toBeNull();
+		// A version the entry does not say as a number is none.
+		expect(separationOf({ sheets: [], version: '3' })).toMatchObject({ version: null });
 	});
 });
 

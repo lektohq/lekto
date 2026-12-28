@@ -24,6 +24,11 @@ export class DrawnPages<T> {
 		return this.#drawn.size;
 	}
 
+	/** Whether the page stands drawn. */
+	has(number: number): boolean {
+		return this.#drawn.has(number);
+	}
+
 	/** The page came near the view: it is not let go while it is there, and counts as looked
 	 * at now. */
 	show(number: number): void {
@@ -52,10 +57,5 @@ export class DrawnPages<T> {
 		}
 		for (const [other] of gone) this.#drawn.delete(other);
 		return gone;
-	}
-
-	/** The page is no longer drawn (its drawing was cancelled, or it went with the viewer). */
-	drop(number: number): void {
-		this.#drawn.delete(number);
 	}
 }

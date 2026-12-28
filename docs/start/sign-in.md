@@ -20,10 +20,14 @@ Admins manage the accounts under **Users**:
   spaces, and with a [role](../use/spaces.md#roles) also keeps master data, the intake or the
   system. The last active admin cannot lose the role, be deactivated or deleted.
 - **Deactivate** keeps the account but lets it do nothing: no sign-in, no API token, no rights.
+  Lekto asks first, as when you give up your own role **Admin**; only another admin can give you
+  back your own role or account.
 - **Reset password** sets a new one and ends the user's sessions; with
-  **Also revoke API tokens** their tokens end too.
-- **Remove two-factor** and **Remove link** (to the identity provider) help someone who lost their
-  authenticator or their provider account.
+  **Also revoke all API tokens** their tokens end too, with the webhooks created through them
+  ([Revoking](../connect/api-tokens.md#revoking)).
+- **Remove second factor** and **Remove link** (to the identity provider) help someone who lost
+  their authenticator or their provider account. For your own account both are under
+  **Settings › Sign-in**.
 - **Delete user** asks what becomes of the spaces they leave behind: the documents of their
   personal space move into another space; a shared space they alone edit goes with them
   (**Delete with the user**, if empty), moves its documents (**Move the documents, then delete**)
@@ -32,9 +36,12 @@ Admins manage the accounts under **Users**:
   is offered for nothing, and wherever the history names them (**Uploaded by**, versions, the
   trash) the name stands as **Jane Doe (deleted)**. Their username and display name stay
   taken.
-- Deactivating or deleting a user pauses the mail and folder rules that take items for them. A
+- Deactivating or deleting a user pauses the mail and folder rules that take items for them. The
+  rules stay paused after **Activate**, until someone switches them on. A
   mailbox or folder whose fallback takes everything for them takes nothing without a rule from then
   on and says why, until someone who keeps the intake chooses its fallback again.
+- The rules of a space that goes with a deleted user go too; other rules that file into it, or use
+  a webhook of the user, are paused.
 - **Deleted** folds the deleted users away at the end of the list. **Restore** brings one back,
   deactivated and with the role **User** and no other roles, even if they were an admin (an admin
   makes them one again, as for any user), with a new, empty personal space and nothing else: no
@@ -48,7 +55,8 @@ factor, the link to the identity provider and their sessions.
 
 A password has 12 to 256 characters and is not the username; there are no rules about character
 classes. **Change password** asks for the current one; **Also revoke all API tokens** ends the
-person's tokens with it.
+person's tokens with it, and the webhooks created through them
+([Revoking](../connect/api-tokens.md#revoking)).
 
 Failed sign-ins slow down: from the sixth failure on, an account waits a second before the next
 attempt, doubling up to 15 minutes; it is never locked for good. An address with 30 failures
@@ -60,12 +68,12 @@ but not that browser.
 ## Second factor
 
 **Second factor (TOTP)** in **Settings › Sign-in** adds a code from an authenticator app:
-**Set up**, scan the QR code, **Confirm with a code**. Lekto then shows ten recovery codes,
-once; each signs in one time in place of a code. **Generate new codes** replaces them. Turning
-the second factor off needs a current code or a recovery code, or an admin
-(**Remove two-factor**). After a change of `LEKTO_SECRET_KEY` Lekto can check no code any more and
-says so: sign in with a recovery code, turn the second factor off with another one, and set it up
-again.
+**Set up**, scan the QR code, **Confirm with a code**. Lekto then shows ten recovery codes, once;
+closed before you copied them, it asks first. Each signs in one time in place of a code.
+**Generate new codes** replaces them. Turning the second factor off needs a current code or a
+recovery code, or an admin (**Remove second factor**). After a change of `LEKTO_SECRET_KEY` Lekto
+can check no code any more and says so: sign in with a recovery code, turn the second factor off
+with another one, and set it up again.
 
 ## Sessions
 

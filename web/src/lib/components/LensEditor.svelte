@@ -19,6 +19,7 @@
 </script>
 
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import Chip from '#lib/components/Chip.svelte';
 	import { cn } from '#lib/utils.ts';
 	import X from '@lucide/svelte/icons/x';
@@ -38,7 +39,14 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { fieldTypeLabel } from '#lib/fields.ts';
 	import { isFiltered } from '#lib/filters.ts';
-	import { filtersOf, type Grouping, type Lens, LENS_LIMITS } from '#lib/lenses.ts';
+	import {
+		filtersOf,
+		type Grouping,
+		GROUPING_LABELS,
+		GROUPINGS,
+		type Lens,
+		LENS_LIMITS
+	} from '#lib/lenses.ts';
 	import {
 		FIELD_SORTS,
 		LAYOUT_LABELS,
@@ -77,20 +85,12 @@
 		draft: LensDraft;
 		lookup: Lookup;
 		sample?: Listed | null;
-		today: Date;
+		today: string;
 		/** The user's lenses, which a condition may name. */
 		lenses?: readonly { id: string; name: string }[];
 		onsaved: (lens: Lens, created: boolean) => void;
 		ondeleted: (id: string) => void;
 	} = $props();
-
-	const GROUPINGS: { value: Grouping; label: () => string }[] = [
-		{ value: 'none', label: m.lens_grouping_none },
-		{ value: 'month', label: m.lens_grouping_month },
-		{ value: 'due', label: m.lens_grouping_due },
-		{ value: 'document_type', label: m.lens_grouping_document_type },
-		{ value: 'contact', label: m.lens_grouping_contact }
-	];
 
 	let name = $state('');
 	// '' as the list sorts; a sort by a field as `field:<id>` or `-field:<id>`.
@@ -100,8 +100,17 @@
 	let layout = $state<Layout>('grid');
 	let cardIds = $state<string[]>([]);
 
+	// The form starts from the lens, or from the page, when the dialog opens, never again while it
+	// is open; the page's conditions may become known meanwhile (`draft`).
+	let filledFor: string | null = null;
 	$effect(() => {
-		if (!open) return;
+		const key = open ? (initial?.id ?? 'new') : null;
+		if (key === filledFor) return;
+		filledFor = key;
+		if (key !== null) untrack(fill);
+	});
+
+	function fill() {
 		name = initial?.name ?? '';
 		const field = initial ? initial.sort_field_id : draft.sortField;
 		const chosen = initial ? initial.sort : draft.sort;
@@ -110,7 +119,7 @@
 		grouping = initial?.grouping ?? 'none';
 		layout = initial?.layout ?? draft.layout;
 		cardIds = [...(initial?.card_field_ids ?? [])];
-	});
+	}
 
 	const filter = $derived(initial?.filter ?? draft.filter);
 	const query = $derived(initial ? initial.query : draft.query);
@@ -265,10 +274,10 @@
 				<Segmented
 					labelledby="lens-grouping"
 					bind:value={() => grouping, (next) => (grouping = next as Grouping)}
-					options={GROUPINGS.map((option) => ({
-						value: option.value,
-						label: option.label(),
-						disabled: option.value === 'due' && !dueId
+					options={GROUPINGS.map((value) => ({
+						value,
+						label: GROUPING_LABELS[value](),
+						disabled: value === 'due' && !dueId
 					}))}
 				/>
 				{#if !dueId}

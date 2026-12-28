@@ -49,6 +49,12 @@ export function shown(
 	return found?.utility ?? null;
 }
 
+/** Whether `control` takes nothing now: disabled, or held in its place while it has the focus
+ * (`lib/disabled-when.ts`). */
+export function isOff(control: Element): boolean {
+	return control.matches(':disabled') || control.getAttribute('aria-disabled') === 'true';
+}
+
 /** The variants of a class and its utility, split at the colons outside `[…]`. */
 function split(name: string): string[] {
 	const parts = [''];

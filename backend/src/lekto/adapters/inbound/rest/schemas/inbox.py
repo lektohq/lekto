@@ -28,6 +28,7 @@ from lekto.core.domain.inbox import (
 from lekto.core.domain.labels import LABEL_LINES, LabelCheck, LabelOutcome
 from lekto.core.domain.locations import Box, Location
 from lekto.core.domain.pipeline import SIGNALS, Lane, Node, Outcome
+from lekto.core.ports.repository import ORDER_LIMIT
 from lekto.core.services.inbox import (
     InboxItem,
     InboxSummary,
@@ -441,6 +442,20 @@ class InboxPage(BaseModel):
     next_cursor: str | None = Field(
         description="Pass as `cursor` for the next page; null on the last page."
     )
+
+
+class InboxPlaceOut(BaseModel):
+    """An open document of the inbox: where it stands (`tab`)."""
+
+    id: UUID
+    tab: InboxTab
+
+
+class InboxOrderOut(BaseModel):
+    places: list[InboxPlaceOut] = Field(
+        description=f"The open documents in the order of the inbox, the first {ORDER_LIMIT}."
+    )
+    total: int = Field(description="Everything open, as `open` of `GET /inbox/summary`.")
 
 
 class InboxSummaryOut(BaseModel):

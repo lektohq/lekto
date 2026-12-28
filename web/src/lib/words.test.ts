@@ -1,34 +1,42 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { goto } from '$app/navigation';
 import { session } from '#lib/session.svelte.ts';
+import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
-import { stateWords, wordsState } from '#lib/words.ts';
+import { entryWords, gotoSearching } from './words.ts';
 
-afterEach(() => session.clear());
+vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
+vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
+
+afterEach(() => {
+	vi.mocked(goto).mockReset();
+	session.clear();
+	goTo('/ui/documents');
+});
+
+/** Search for `words`, and stand on the history entry the search made. */
+async function search(words: string) {
+	await gotoSearching('/ui/documents', words);
+	const [href, options] = vi.mocked(goto).mock.lastCall!;
+	goTo(String(href), {}, options!.state);
+}
 
 describe('the words of a history entry', () => {
-	it('are those of the user who searched', () => {
+	it('are those searched for, never in the address', async () => {
 		signIn('user', { id: 'u1' });
-		expect(wordsState('Strom')).toEqual({ words: 'Strom', by: 'u1' });
-		expect(stateWords(wordsState(' Strom '))).toBe('Strom');
+		await search(' Strom ');
+		expect(entryWords()).toBe('Strom');
+		expect(vi.mocked(goto).mock.lastCall![0]).toBe('/ui/documents');
 		// A search for nothing is a search too: it stands against the words of a lens.
-		expect(stateWords(wordsState(''))).toBe('');
+		await search('');
+		expect(entryWords()).toBe('');
 	});
 
-	it('count for no one else: the next to sign in in this browser gets none', () => {
+	it('are none where no search led, and count for no one but who searched', async () => {
 		signIn('user', { id: 'u1' });
-		const entry = wordsState('Strom');
-		session.clear();
-		expect(stateWords(entry)).toBeUndefined();
+		expect(entryWords()).toBeUndefined();
+		await search('Strom');
 		signIn('user', { id: 'u2' });
-		expect(stateWords(entry)).toBeUndefined();
-		signIn('user', { id: 'u1' });
-		expect(stateWords(entry)).toBe('Strom');
-	});
-
-	it('are none in an entry without words, or with words of no one', () => {
-		signIn('user', { id: 'u1' });
-		expect(stateWords({})).toBeUndefined();
-		// As an entry kept them before it named their user.
-		expect(stateWords({ words: 'Strom' })).toBeUndefined();
+		expect(entryWords()).toBeUndefined();
 	});
 });

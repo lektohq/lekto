@@ -317,7 +317,14 @@ class FieldDefinition(MasterData):
 
     def refuses(self, what: str) -> ValidationError:
         """The error for `what` the field does not accept."""
-        return ValidationError(f"field '{self.name}' ({self.data_type}) does not accept {what}")
+        return ValidationError(
+            because(
+                ReasonCode.FIELD_VALUE_REFUSED,
+                field=self.name,
+                type=self.data_type.value,
+                value=what,
+            )
+        )
 
 
 MAX_FIELD_TEMPLATE = 4000
@@ -459,8 +466,7 @@ FLOAT_REFUSED = f"{_FLOAT} is refused: {_AS_TEXT}"
 
 def _refused_float(definition: FieldDefinition) -> ValidationError:
     """The refusal of a float: it names the form and the way, not the float as it arrived."""
-    refusal = definition.refuses(_FLOAT)
-    return ValidationError(f"{refusal}: {_AS_TEXT}")
+    return definition.refuses(f"{_FLOAT}: {_AS_TEXT}")
 
 
 def require_known_currency(definition: FieldDefinition, value: FieldValue, data: object) -> None:

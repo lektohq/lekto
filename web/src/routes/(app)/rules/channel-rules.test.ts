@@ -6,12 +6,31 @@ import { toast } from 'svelte-sonner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
-import { calls, fakeApi, noContent, notFound, type Routes, sentTo } from '#lib/testing/api.ts';
+import { session } from '#lib/session.svelte.ts';
+import {
+	calls,
+	fakeApi,
+	held,
+	noContent,
+	notFound,
+	problem,
+	type Routes,
+	sentTo
+} from '#lib/testing/api.ts';
+import { left } from '#lib/testing/layers.ts';
+import { intakeSpaceOf } from '#lib/testing/master-data.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { selectedValue } from '#lib/testing/select.ts';
+import { signIn } from '#lib/testing/session.ts';
 import { folderOf, mailboxOf } from '#lib/testing/system.ts';
+import { settled } from '#lib/testing/time.ts';
 import FolderApply from './folder/[id]/apply/+page.svelte';
+import FolderEdit from './folder/[id]/edit/+page.svelte';
+import FolderNew from './folder/new/+page.svelte';
 import FolderPage from './folder/[id]/+page.svelte';
 import MailApply from './mail/[id]/apply/+page.svelte';
+import MailEdit from './mail/[id]/edit/+page.svelte';
+import MailNew from './mail/new/+page.svelte';
 import MailPage from './mail/[id]/+page.svelte';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
@@ -21,6 +40,8 @@ interface Channel {
 	name: string;
 	Page: Component;
 	Apply: Component;
+	Edit: Component;
+	New: Component;
 	/** The path of the rules of the channel in the UI and in the API. */
 	path: string;
 	api: string;
@@ -29,7 +50,8 @@ interface Channel {
 	rule: Record<string, unknown>;
 	/** What the API serves besides the rule, the users and the spaces. */
 	serves: Routes;
-	/** The badge of the channel the rule belongs to. */
+	/** The id of the channel the rule belongs to, the label of its field and its badge. */
+	place: { id: string; label: string };
 	badge: string;
 	/** One item of the dry run, and the text its row opens with. */
 	item: (changes: Record<string, unknown>) => Record<string, unknown>;
@@ -69,6 +91,8 @@ const CHANNELS: Channel[] = [
 		name: 'mail',
 		Page: MailPage,
 		Apply: MailApply,
+		Edit: MailEdit,
+		New: MailNew,
 		path: 'mail',
 		api: 'mail-rules',
 		missing: () => m.mail_rule_not_found(),
@@ -76,7 +100,10 @@ const CHANNELS: Channel[] = [
 			...STORED,
 			mailbox_id: 'm1',
 			name: 'Strom',
-			conditions: { all: [{ field: 'sender', op: 'ends_with', value: '@stadtwerke.example' }] },
+			conditions: {
+				all: [{ field: 'sender', op: 'ends_with', value: '@stadtwerke.example' }],
+				not: false
+			},
 			parts: 'all',
 			text_type_id: null,
 			after: []
@@ -85,6 +112,7 @@ const CHANNELS: Channel[] = [
 			'GET /api/v1/mailboxes': () => [mailboxOf()],
 			'GET /api/v1/document-types': () => []
 		},
+		place: { id: 'm1', label: m.mail_rule_mailbox() },
 		badge: m.mail_rules_mailbox({ name: 'Haushalt' }),
 		item: (changes) => ({
 			...ITEM,
@@ -107,6 +135,8 @@ const CHANNELS: Channel[] = [
 		name: 'folder',
 		Page: FolderPage,
 		Apply: FolderApply,
+		Edit: FolderEdit,
+		New: FolderNew,
 		path: 'folder',
 		api: 'folder-rules',
 		missing: () => m.folder_rule_not_found(),
@@ -114,9 +144,10 @@ const CHANNELS: Channel[] = [
 			...STORED,
 			folder_id: 'f1',
 			name: 'Strom',
-			conditions: { all: [{ field: 'subfolder', op: 'matches', value: '**/post' }] }
+			conditions: { all: [{ field: 'subfolder', op: 'matches', value: '**/post' }], not: false }
 		},
 		serves: { 'GET /api/v1/intake-folders': () => [folderOf()] },
+		place: { id: 'f1', label: m.folder_rule_folder() },
 		badge: m.folder_rules_folder({ name: 'Eingang' }),
 		item: (changes) => ({
 			...ITEM,
@@ -143,7 +174,7 @@ function serve(channel: Channel, routes: Routes = {}) {
 		'GET /api/v1/users': () => [
 			{ id: 'u1', username: 'erika', display_name: 'Erika Mustermann', active: true }
 		],
-		'GET /api/v1/spaces': () => [],
+		'GET /api/v1/intake-spaces': () => [],
 		...routes
 	});
 	vi.stubGlobal('fetch', api);
@@ -151,8 +182,8 @@ function serve(channel: Channel, routes: Routes = {}) {
 }
 
 afterEach(() => {
+	session.clear();
 	vi.clearAllMocks();
-	vi.restoreAllMocks();
 });
 
 describe.each(CHANNELS)('the page of a $name rule', (channel) => {
@@ -162,6 +193,19 @@ describe.each(CHANNELS)('the page of a $name rule', (channel) => {
 		render(channel.Page);
 		expect(await screen.findByText(channel.badge)).toBeTruthy();
 		expect(screen.getByRole('heading', { name: 'Strom' })).toBeTruthy();
+	});
+
+	it('names the space the rule files into to who manages the intake by a role alone', async () => {
+		signIn('user', { id: 'u7', roles: ['manage:intake'] });
+		goTo(`/ui/rules/${channel.path}/r1`, { id: 'r1' });
+		serve(channel, {
+			[`GET /api/v1/${channel.api}/r1`]: () => ({ ...channel.rule, space_id: 's1' }),
+			'GET /api/v1/intake-spaces': () => [
+				intakeSpaceOf({ id: 's1', name: 'Garten', editors: ['u1'] })
+			]
+		});
+		render(channel.Page);
+		expect(await screen.findByText(/Garten/)).toBeTruthy();
 	});
 
 	it('deletes the rule and goes back to the rules of its kind', async () => {
@@ -192,6 +236,114 @@ describe.each(CHANNELS)('the page of a $name rule', (channel) => {
 		render(channel.Page);
 		expect(await screen.findByText(channel.missing())).toBeTruthy();
 		expect(screen.queryByRole('button', { name: m.retry() })).toBeNull();
+	});
+});
+
+describe.each(CHANNELS)('another $name rule in the address', (channel) => {
+	/** The page of r1 (Strom) at `path` below it, with r2 (Wasser) beside it. */
+	function shown(Page: Component, path: string, routes: Routes = {}) {
+		goTo(`/ui/rules/${channel.path}/r1${path}`, { id: 'r1' });
+		serve(channel, {
+			[`GET /api/v1/${channel.api}/r2`]: () => ({ ...channel.rule, id: 'r2', name: 'Wasser' }),
+			[`POST /api/v1/${channel.api}/dry-run`]: () => [],
+			...routes
+		});
+		render(Page);
+		return () => goTo(`/ui/rules/${channel.path}/r2${path}`, { id: 'r2' });
+	}
+
+	const theSwitch = (name: string) =>
+		screen.findByRole<HTMLButtonElement>('switch', { name: m.rule_switch_on({ name }) });
+
+	it.each([
+		['page', channel.Page, ''],
+		['dry run', channel.Apply, '/apply']
+	])('shows nothing of the one before while it loads: its %s', async (_, Page, path) => {
+		const next = shown(Page, path, { [`GET /api/v1/${channel.api}/r2`]: held().route });
+		await theSwitch('Strom');
+		next();
+		await waitFor(() => expect(screen.queryByRole('switch')).toBeNull());
+		expect(document.body.textContent).not.toContain('Strom');
+	});
+
+	it.each([
+		['page', channel.Page, ''],
+		['dry run', channel.Apply, '/apply']
+	])('stays when the switch of the one before answers: its %s', async (_, Page, path) => {
+		const late = held();
+		const next = shown(Page, path, { [`PATCH /api/v1/${channel.api}/r1`]: late.route });
+		await userEvent.click(await theSwitch('Strom'));
+		await waitFor(() => expect(late.asked).toBe(1));
+
+		next();
+		expect((await theSwitch('Wasser')).disabled).toBe(false);
+		late.answer({ ...channel.rule, enabled: true });
+		await settled();
+		expect(await theSwitch('Wasser')).toBeTruthy();
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Wasser');
+	});
+
+	it('is not asked to be deleted in place of the one before', async () => {
+		const next = shown(channel.Page, '');
+		await userEvent.click(
+			await screen.findByRole('button', { name: m.rule_delete({ name: 'Strom' }) })
+		);
+		await screen.findByRole('alertdialog');
+		next();
+		await left('alertdialog');
+	});
+
+	it('stays once the one before is deleted, and says so', async () => {
+		const said = vi.spyOn(toast, 'success').mockImplementation(() => '');
+		const late = held();
+		const next = shown(channel.Page, '', { [`DELETE /api/v1/${channel.api}/r1`]: late.route });
+		await userEvent.click(
+			await screen.findByRole('button', { name: m.rule_delete({ name: 'Strom' }) })
+		);
+		await userEvent.click(await screen.findByRole('button', { name: m.delete_title() }));
+		await waitFor(() => expect(late.asked).toBe(1));
+		next();
+		late.answer(noContent());
+		await settled();
+		expect(goto).not.toHaveBeenCalled();
+		expect(said).toHaveBeenCalledExactlyOnceWith(m.rule_deleted());
+	});
+
+	it.each([
+		['saved', () => ({ ...channel.rule }), 'success', () => m.rule_saved()],
+		['refused', () => problem(409, { detail: 'taken' }), 'error', () => 'taken']
+	] as [string, () => unknown, 'success' | 'error', () => string][])(
+		'keeps its editor, and says that the one before was %s',
+		async (_, answer, kind, text) => {
+			const said = vi.spyOn(toast, kind).mockImplementation(() => '');
+			const late = held();
+			const next = shown(channel.Edit, '/edit', {
+				[`PATCH /api/v1/${channel.api}/r1`]: late.route
+			});
+			await userEvent.type(await screen.findByDisplayValue('Strom'), '!');
+			await userEvent.click(screen.getByRole('button', { name: m.rule_save() }));
+			await waitFor(() => expect(late.asked).toBe(1));
+			next();
+			expect(await screen.findByDisplayValue('Wasser')).toBeTruthy();
+			late.answer(answer());
+			await settled();
+			expect(goto).not.toHaveBeenCalled();
+			expect(said).toHaveBeenCalledExactlyOnceWith(text());
+		}
+	);
+});
+
+describe.each(CHANNELS)('the editor of a $name rule', (channel) => {
+	it.each([
+		{ of: 'a stored rule, which keeps it', path: 'r1/edit', off: true },
+		{ of: 'a new one, to be chosen', path: 'new', off: false }
+	])('shows the channel of $of', async ({ path, off }) => {
+		goTo(`/ui/rules/${channel.path}/${path}`, off ? { id: 'r1' } : {});
+		serve(channel);
+		render(off ? channel.Edit : channel.New);
+		const field = await screen.findByLabelText<HTMLButtonElement>(channel.place.label);
+		expect(selectedValue(field)).toBe(channel.place.id);
+		expect(field.disabled).toBe(off);
 	});
 });
 
@@ -276,7 +428,7 @@ describe('a file in the dry run of a folder rule', () => {
 				[`GET /api/v1/${channel.api}/r1`]: () => channel.rule,
 				...channel.serves,
 				'GET /api/v1/users': () => [],
-				'GET /api/v1/spaces': () => [],
+				'GET /api/v1/intake-spaces': () => [],
 				[`POST /api/v1/${channel.api}/dry-run`]: () => [channel.item({ subfolder: 'post' })]
 			})
 		);

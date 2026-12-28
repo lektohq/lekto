@@ -22,14 +22,45 @@ type Document = components['schemas']['DocumentDetails'];
 
 const HOUR = 3_600_000;
 
-/** Restore a document from the trash; `replacing`: the upload of its file held red, which it
- * takes the place of. */
-export async function restoreDocument(id: string, replacing?: string): Promise<Document> {
-	return unwrap(
-		api.POST('/api/v1/documents/{id}/restore', {
-			params: { path: { id }, query: replacing ? { replacing } : {} }
-		})
+// The documents being deleted for good from here: the event of it may come before the answer.
+const deleting = new Set<string>();
+
+/** Whether `id` is being deleted for good from here: its event is no news then. */
+export const isDeletingForGood = (id: string): boolean => deleting.has(id);
+
+async function deleteForGood<T>(id: string, send: () => Promise<T>): Promise<T> {
+	deleting.add(id);
+	try {
+		return await send();
+	} finally {
+		deleting.delete(id);
+	}
+}
+
+/** Delete a document in the trash for good, before its time (admins). */
+export async function purgeDocument(id: string): Promise<void> {
+	await deleteForGood(id, () =>
+		unwrap(api.DELETE('/api/v1/documents/trash/{id}', { params: { path: { id } } }))
 	);
+}
+
+/** Delete the upload of a file that lies in the trash, held red, for good: past the trash. */
+export async function discardDocument(id: string): Promise<void> {
+	await deleteForGood(id, () =>
+		unwrap(api.POST('/api/v1/documents/{id}/discard', { params: { path: { id } } }))
+	);
+}
+
+/** Restore a document from the trash; `replacing`: the upload of its file held red, which it
+ * takes the place of and which is deleted for good. */
+export async function restoreDocument(id: string, replacing?: string): Promise<Document> {
+	const restore = () =>
+		unwrap(
+			api.POST('/api/v1/documents/{id}/restore', {
+				params: { path: { id }, query: replacing ? { replacing } : {} }
+			})
+		);
+	return replacing ? deleteForGood(replacing, restore) : restore();
 }
 
 /** Why a document lies in the trash: "Gelöscht von Erika Mustermann", "Zusammengeführt in

@@ -4,7 +4,7 @@
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { describe, expect, it } from 'vitest';
-import { line, offenders, tests } from './sources.ts';
+import { line, offenders, testing, tests } from './sources.ts';
 import thisFile from './test-hygiene.test.ts?raw';
 
 describe('the tests', () => {
@@ -70,6 +70,42 @@ describe('the tests', () => {
 		);
 		expect(TURN.test('setTimeout(() => leave(), 0);')).toBe(false);
 		expect(offenders((source) => line(source, TURN), { files: tests })).toEqual([]);
+	});
+
+	it('waits as long as the setup says: with waitFor, on the fake clock with elapseUntil', () => {
+		// What Vitest brings to wait gives up after a second, whatever `tests/setup.ts` says.
+		const SHORT = /\bvi\s*\.\s*wait(?:For|Until)\(|\bexpect\s*\.\s*poll\(/;
+		expect(SHORT.test('await vi.waitFor(() => expect(api).toHaveBeenCalled());')).toBe(true);
+		expect(SHORT.test('await vi\n\t.waitUntil(() => done);')).toBe(true);
+		expect(SHORT.test('await expect.poll(() => api.mock.calls).toHaveLength(1);')).toBe(true);
+		expect(SHORT.test('await waitFor(() => expect(api).toHaveBeenCalled());')).toBe(false);
+		expect(
+			offenders((source) => line(source, SHORT), {
+				files: { ...tests, ...testing },
+				except: ['/src/lib/testing/time.ts']
+			})
+		).toEqual([]);
+	});
+
+	it('waits with left() for a layer to go, which takes along what closes with it', () => {
+		// The question above a dialog hides it from a query by its role: gone it seems while both
+		// still stand.
+		const GONE =
+			/\b(?:waitFor|elapseUntil)\(\s*(?:async )?\(\) =>\s*\{?\s*expect\([^;]*?queryByRole\(\s*'(?:alertdialog|dialog|listbox|menu)'[^;]*?\)\s*\)\.toBeNull\(\)/;
+		for (const wait of [
+			"await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());",
+			"await waitFor(() =>\n\texpect(screen.queryByRole('menu', { name: 'More' })).toBeNull()\n);",
+			"await elapseUntil(() => {\n\texpect(screen.queryByRole('alertdialog')).toBeNull();\n});"
+		])
+			expect(GONE.test(wait), wait).toBe(true);
+		for (const other of [
+			"await left('dialog');",
+			"expect(screen.queryByRole('dialog')).toBeNull();",
+			"await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeNull());",
+			"await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());"
+		])
+			expect(GONE.test(other), other).toBe(false);
+		expect(offenders((source) => GONE.exec(source)?.[0] ?? null, { files: tests })).toEqual([]);
 	});
 
 	it('writes a number a test looks for through formatNumber, never with its separator typed', () => {
@@ -157,9 +193,10 @@ describe('the tests', () => {
 				/vi\.mock\('\$app\/navigation', \(\) => \(\{\s*(?:(?:goto|beforeNavigate|afterNavigate): vi\.fn\(\),?\s*)+\}\)\)/,
 			'app-state.ts, app-navigation.ts (lib/testing)':
 				/import\('#lib\/testing\/page-state\.svelte\.ts'\)\)\.(?:testPage|fakeGoto)/,
-			'unstubGlobals (vite.config.ts)':
-				/(?:after|before)Each\((?:async )?\(\) => (?:\{[^}]*)?vi\.unstubAllGlobals\(\)/,
+			'what a test leaves behind (tests/setup.ts, vite.config.ts)':
+				/(?:after|before)Each\((?:async )?\(\) => (?:void )?(?:\{[^}]*)?(?:vi\.(?:unstubAllGlobals|restoreAllMocks|useRealTimers)|(?:local|session)Storage\.clear)\(\)/,
 			'the pointer (tests/setup.ts)': /pointerEventsCheck|body\.style\.pointerEvents = /,
+			'pdfjs.ts (lib/testing)': /\bgetViewport: \(\) => \(\{ width: 595,/,
 			// The master data, the log and the browser.
 			'lookupOf (lib/testing/master-data.ts)': /as unknown as Lookup\b/,
 			'logEntry (lib/testing/pipeline.ts)': /\bpipeline_version: 'test'/,

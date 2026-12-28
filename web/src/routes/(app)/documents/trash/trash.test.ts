@@ -1,20 +1,29 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { toast } from 'svelte-sonner';
 import { goto } from '$app/navigation';
 import type { components } from '#lib/api/schema.ts';
 import { POLL } from '#lib/bulk.svelte.ts';
+import { bulkDocuments } from '#lib/bulk.ts';
+import { LIST_PAUSE_MS } from '#lib/coalesce.ts';
+import { desktop } from '#lib/desktop.svelte.ts';
 import { events } from '#lib/events.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
-import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, json, masterData } from '#lib/testing/api.ts';
-import { documentOf, OWNER } from '#lib/testing/documents.ts';
-import { takeFromMenu } from '#lib/testing/layers.ts';
 import { reasonText } from '#lib/reasons.ts';
+import { scope } from '#lib/scope.svelte.ts';
+import { session } from '#lib/session.svelte.ts';
+import { calls, fakeApi, held, inTurn, masterData, problem } from '#lib/testing/api.ts';
+import { documentOf, operationOf, OWNER, trashOf } from '#lib/testing/documents.ts';
+import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
+import { isOff } from '#lib/testing/greyed.ts';
+import { left, takeFromMenu } from '#lib/testing/layers.ts';
+import { userOf } from '#lib/testing/master-data.ts';
+import { followsReach } from '#lib/testing/reach.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
 import { signIn } from '#lib/testing/session.ts';
-import { elapse, fakeTime } from '#lib/testing/time.ts';
+import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
 import { formatMoment, quoted } from '#lib/i18n.ts';
 import { usageLabel } from '#lib/components/UsageCount.svelte';
 import { DOUBLE_MS } from '#lib/view-or-open.ts';
@@ -29,18 +38,11 @@ const trashed = (id: string, title: string, more: Partial<Document> = {}): Docum
 	documentOf({
 		id,
 		title,
-		trash: {
-			trashed_at: '2026-12-09T10:00:00Z',
-			trashed_by: OWNER,
-			reason: 'deleted',
-			merged_into: null,
-			split_into: [],
-			purge_at: '2027-01-08T10:00:00Z'
-		},
+		trash: trashOf(),
 		...more
 	});
 
-const USERS = [{ id: OWNER, username: 'erika', display_name: 'Erika Mustermann', role: 'user' }];
+const USERS = [userOf({ id: OWNER, username: 'erika', display_name: 'Erika Mustermann' })];
 
 function start(items: Document[], routes: Parameters<typeof fakeApi>[0] = {}) {
 	const api = fakeApi({
@@ -54,8 +56,18 @@ function start(items: Document[], routes: Parameters<typeof fakeApi>[0] = {}) {
 	return api;
 }
 
+/** A screen that wide: a desktop has the table, a tablet and a phone the rows. */
+const SCREENS = ['desktop', 'tablet', 'phone'] as const;
+function onScreen(kind: (typeof SCREENS)[number]) {
+	desktop.override(kind === 'desktop');
+	phone.override(kind === 'phone');
+}
+
+beforeEach(() => onScreen('desktop'));
+
 afterEach(() => {
 	session.clear();
+	desktop.override(null);
 	phone.override(null);
 });
 
@@ -105,18 +117,23 @@ describe('the trash', () => {
 		);
 	});
 
-	it.each([false, true])(
-		'takes a finger on the title and the lines below it, named by the title (phone: %s)',
-		async (onPhone) => {
-			phone.override(onPhone);
+	it.each(SCREENS)(
+		'takes a finger on the title and the lines below it, named by the title, described by the lines (%s)',
+		async (kind) => {
+			onScreen(kind);
 			signIn('user', { id: OWNER });
 			start([trashed('d1', 'Werbung')]);
 			// As a row or a card of the documents: the link is the title with what stands below it,
 			// not the line of the title alone; on a desktop as tall as a target there.
 			const link = await screen.findByRole('link', { name: 'Werbung' });
 			expect(link.textContent).toContain(m.doc_no_contact());
-			if (onPhone) {
-				expect(link.textContent).toContain(m.trash_reason_deleted({ name: 'Erika Mustermann' }));
+			// A screen reader hears the lines after the name.
+			const described = document.getElementById(link.getAttribute('aria-describedby')!)!;
+			expect(described.textContent).toContain(m.doc_no_contact());
+			if (kind !== 'desktop') {
+				const reason = m.trash_reason_deleted({ name: 'Erika Mustermann' });
+				expect(link.textContent).toContain(reason);
+				expect(described.textContent).toContain(reason);
 			} else {
 				expect(link.className).toContain('min-h-10');
 			}
@@ -128,10 +145,10 @@ describe('the trash', () => {
 		}
 	);
 
-	it.each([false, true])(
-		'chooses a document in the selection mode with a tap on its title or the lines below it (phone: %s)',
-		async (onPhone) => {
-			phone.override(onPhone);
+	it.each(SCREENS)(
+		'chooses a document in the selection mode with a tap on its title or the lines below it (%s)',
+		async (kind) => {
+			onScreen(kind);
 			signIn('user', { id: OWNER });
 			start([trashed('d1', 'Werbung')]);
 			const user = userEvent.setup();
@@ -154,11 +171,11 @@ describe('the trash', () => {
 					.mock.calls.some(([, options]) =>
 						Boolean((options as { state?: { beam?: unknown } } | undefined)?.state?.beam)
 					);
-			// The line below the title: on a phone the reason, on a desktop "Kein Kontakt".
+			// The line below the title: in a row the reason, in the table "Kein Kontakt".
 			await tap(
-				onPhone
-					? screen.getByText(new RegExp(m.trash_reason_deleted({ name: 'Erika Mustermann' })))
-					: screen.getByText(m.doc_no_contact())
+				kind === 'desktop'
+					? screen.getByText(m.doc_no_contact())
+					: screen.getByText(new RegExp(m.trash_reason_deleted({ name: 'Erika Mustermann' })))
 			);
 			expect({ beam: beam(), chosen: box.checked }).toEqual({ beam: false, chosen: true });
 			expect(
@@ -175,7 +192,6 @@ describe('the trash', () => {
 	);
 
 	it('chooses a document in the selection mode with a click anywhere in its row of the table, once', async () => {
-		phone.override(false);
 		signIn('user', { id: OWNER });
 		start([trashed('d1', 'Werbung')]);
 		const user = userEvent.setup();
@@ -222,7 +238,7 @@ describe('the trash', () => {
 	});
 
 	it('chooses a document in the selection mode with a tap anywhere in its row on a phone, once', async () => {
-		phone.override(true);
+		onScreen('phone');
 		signIn('user', { id: OWNER });
 		start([trashed('d1', 'Werbung')]);
 		const user = userEvent.setup();
@@ -264,7 +280,6 @@ describe('the trash', () => {
 	});
 
 	it('leaves the cells of a row to themselves outside the selection mode', async () => {
-		phone.override(false);
 		signIn('user', { id: OWNER });
 		start([trashed('d1', 'Werbung')]);
 		const link = await screen.findByRole('link', { name: 'Werbung' });
@@ -273,6 +288,9 @@ describe('the trash', () => {
 		await userEvent.click(within(row).getAllByRole('cell')[2]);
 		expect(screen.queryByRole('checkbox')).toBeNull();
 		expect(screen.queryByRole('region', { name: /ausgewählt|selected/ })).toBeNull();
+		// Nor has it chosen the document for the mode one turns on afterwards.
+		await userEvent.click(screen.getByRole('button', { name: m.bulk_mode() }));
+		expect(screen.getByRole('region', { name: m.selection_selected({ count: '0' }) })).toBeTruthy();
 	});
 
 	it('says when it is empty, without the selection', async () => {
@@ -284,8 +302,9 @@ describe('the trash', () => {
 
 	it('restores a document from its row', async () => {
 		signIn('user', { id: OWNER });
+		const said = vi.spyOn(toast, 'success').mockReturnValue('');
 		const api = start([trashed('d1', 'Werbung')], {
-			'POST /api/v1/documents/d1/restore': () => json(documentOf({ id: 'd1' }))
+			'POST /api/v1/documents/d1/restore': () => documentOf({ id: 'd1' })
 		});
 		const restore = await screen.findByRole('button', {
 			name: m.trash_restore_named({ title: 'Werbung' })
@@ -296,6 +315,288 @@ describe('the trash', () => {
 		expect(within(restore).getByText(m.trash_restore()).className).toContain('max-sm:sr-only');
 		await userEvent.click(restore);
 		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/documents/d1/restore'));
+		await waitFor(() =>
+			expect(said).toHaveBeenCalledExactlyOnceWith(
+				m.trash_restored_one({ title: quoted('Werbung') })
+			)
+		);
+	});
+
+	it.each([
+		['with its event', true],
+		['without', false]
+	])(
+		'reads the list once after a restore, whose button waits until then (%s)',
+		async (_, heard) => {
+			signIn('user', { id: OWNER });
+			const send = streamEvents();
+			onTestFinished(() => events.stop());
+			FakeEventSource.last.onopen?.();
+			let items = [trashed('d1', 'Werbung'), trashed('d2', 'Strom')];
+			const api = start(items, {
+				'GET /api/v1/documents/trash': () => ({ items, next_cursor: null }),
+				'POST /api/v1/documents/d1/restore': () => {
+					items = items.slice(1);
+					return documentOf({ id: 'd1' });
+				}
+			});
+			const restore = (title: string) =>
+				screen.getByRole('button', { name: m.trash_restore_named({ title }) });
+			await screen.findByText('Werbung');
+			await settled(api);
+			const before = calls(api).length;
+			const asked = () =>
+				calls(api)
+					.slice(before)
+					.map((call) => call.split('?')[0]);
+			fakeTime(); // the wait for a burst passes at once
+			await fireEvent.click(restore('Werbung'));
+			await elapse(100);
+			// Restored, and still there: a double click asks for nothing, the others may go meanwhile.
+			await fireEvent.click(restore('Werbung'));
+			expect(asked()).toEqual(['POST /api/v1/documents/d1/restore']);
+			expect(restore('Werbung').getAttribute('aria-disabled')).toBe('true');
+			expect(restore('Strom').hasAttribute('disabled')).toBe(false);
+			if (heard) send('document.restored', { document_id: 'd1' });
+			await elapse(1000);
+			expect(asked().slice(1)).toEqual([
+				'GET /api/v1/documents/trash',
+				'GET /api/v1/documents/trash/count'
+			]);
+			expect(screen.queryByText('Werbung')).toBeNull();
+		}
+	);
+
+	it('offers a restore again that the API refused', async () => {
+		signIn('user', { id: OWNER });
+		const refused = vi.spyOn(toast, 'error').mockReturnValue('');
+		const api = start([trashed('d1', 'Werbung')], {
+			'POST /api/v1/documents/d1/restore': () => problem(500, { detail: 'boom' })
+		});
+		const restore = await screen.findByRole('button', {
+			name: m.trash_restore_named({ title: 'Werbung' })
+		});
+		await userEvent.click(restore);
+		await waitFor(() => expect(refused).toHaveBeenCalledTimes(1));
+		await userEvent.click(restore);
+		await waitFor(() => expect(refused).toHaveBeenCalledTimes(2));
+		expect(calls(api).filter((call) => call.startsWith('POST'))).toHaveLength(2);
+	});
+
+	it('gives the button of a restored document back where the list cannot be read anew', async () => {
+		signIn('user', { id: OWNER });
+		const api = start([trashed('d1', 'Werbung')], {
+			'GET /api/v1/documents/trash': inTurn(
+				() => ({ items: [trashed('d1', 'Werbung')], next_cursor: null }),
+				() => problem(500)
+			),
+			'POST /api/v1/documents/d1/restore': () => documentOf({ id: 'd1' })
+		});
+		const restore = await screen.findByRole('button', {
+			name: m.trash_restore_named({ title: 'Werbung' })
+		});
+		await settled(api);
+		fakeTime(); // the wait for a burst passes at once
+		await fireEvent.click(restore);
+		await elapse(100);
+		expect(restore.getAttribute('aria-disabled')).toBe('true');
+		await elapse(1000);
+		expect(calls(api).filter((call) => /^GET \S+\/trash(\?|$)/.test(call))).toHaveLength(2);
+		expect(restore.getAttribute('aria-disabled')).not.toBe('true');
+	});
+
+	it('keeps the button waiting where a newer read of the list overtakes one', async () => {
+		signIn('user', { id: OWNER });
+		const send = streamEvents();
+		onTestFinished(() => events.stop());
+		FakeEventSource.last.onopen?.();
+		const there = { items: [trashed('d1', 'Werbung')], next_cursor: null };
+		const again = held();
+		const api = start(there.items, {
+			'GET /api/v1/documents/trash': inTurn(() => there, again.route),
+			'POST /api/v1/documents/d1/restore': () => documentOf({ id: 'd1' })
+		});
+		const name = m.trash_restore_named({ title: 'Werbung' });
+		const restore = await screen.findByRole('button', { name });
+		await settled(api);
+		fakeTime(); // the wait for a burst passes at once
+		await fireEvent.click(restore);
+		await elapse(LIST_PAUSE_MS);
+		send('document.trashed', { document_id: 'd9' });
+		await elapse(LIST_PAUSE_MS);
+		expect(again.asked).toBe(2);
+		again.answer(there, 0);
+		await elapse(0);
+		expect(restore.getAttribute('aria-disabled')).toBe('true');
+		again.answer({ items: [], next_cursor: null }, 1);
+		await elapse(0);
+		expect(screen.queryByText('Werbung')).toBeNull();
+	});
+
+	it('frees the button of a restored document where the list, read with the next page, fails', async () => {
+		signIn('user', { id: OWNER });
+		const there = { items: [trashed('d1', 'Werbung')], next_cursor: 'c1' };
+		const again = held();
+		const api = start(there.items, {
+			'GET /api/v1/documents/trash': inTurn(() => there, again.route),
+			'POST /api/v1/documents/d1/restore': () => documentOf({ id: 'd1' })
+		});
+		const name = m.trash_restore_named({ title: 'Werbung' });
+		const restore = await screen.findByRole('button', { name });
+		await settled(api);
+		fakeTime(); // the wait for a burst passes at once
+		await fireEvent.click(restore);
+		await elapse(LIST_PAUSE_MS);
+		await fireEvent.click(screen.getByRole('button', { name: m.load_more() }));
+		again.answer(there, 0);
+		await elapse(0);
+		expect(restore.getAttribute('aria-disabled')).toBe('true');
+		again.answer(problem(500, { detail: 'boom' }), 1);
+		await elapse(0);
+		expect(screen.getByRole('alert').textContent).toContain('boom');
+		expect(restore.getAttribute('aria-disabled')).not.toBe('true');
+	});
+
+	it.each<[string, (send: ReturnType<typeof streamEvents>) => unknown]>([
+		['the next page', () => fireEvent.click(screen.getByRole('button', { name: m.load_more() }))],
+		['a new read of the list', (send) => send('document.trashed', { document_id: 'd9' })]
+	])('keeps the button waiting for the restore where %s fails meanwhile', async (_, ask) => {
+		signIn('user', { id: OWNER });
+		const send = streamEvents();
+		onTestFinished(() => events.stop());
+		FakeEventSource.last.onopen?.();
+		const there = { items: [trashed('d1', 'Werbung')], next_cursor: 'c1' };
+		const restored = held();
+		const api = start(there.items, {
+			'GET /api/v1/documents/trash': inTurn(
+				() => there,
+				() => problem(500),
+				() => ({ items: [], next_cursor: null })
+			),
+			'POST /api/v1/documents/d1/restore': restored.route
+		});
+		const lists = () => calls(api).filter((call) => /^GET \S+\/trash(\?|$)/.test(call)).length;
+		const name = m.trash_restore_named({ title: 'Werbung' });
+		const restore = await screen.findByRole('button', { name });
+		await settled(api);
+		fakeTime(); // the wait for a burst passes at once
+		await fireEvent.click(restore);
+		await ask(send);
+		await elapse(LIST_PAUSE_MS);
+		expect(lists()).toBe(2);
+		expect(restore.getAttribute('aria-disabled')).toBe('true');
+		restored.answer(documentOf({ id: 'd1' }));
+		await elapse(LIST_PAUSE_MS);
+		expect(screen.queryByText('Werbung')).toBeNull();
+	});
+
+	it('takes a restored document off the list with the next page asked for meanwhile', async () => {
+		signIn('user', { id: OWNER });
+		const there = { items: [trashed('d1', 'Werbung')], next_cursor: 'c1' };
+		const again = held();
+		const api = start(there.items, {
+			'GET /api/v1/documents/trash': inTurn(() => there, again.route),
+			'POST /api/v1/documents/d1/restore': () => documentOf({ id: 'd1' })
+		});
+		const name = m.trash_restore_named({ title: 'Werbung' });
+		const restore = await screen.findByRole('button', { name });
+		await settled(api);
+		fakeTime(); // the wait for a burst passes at once
+		await fireEvent.click(restore);
+		await elapse(LIST_PAUSE_MS);
+		expect(again.asked).toBe(1);
+		await fireEvent.click(screen.getByRole('button', { name: m.load_more() }));
+		again.answer(there, 0);
+		await elapse(0);
+		expect(restore.getAttribute('aria-disabled')).toBe('true');
+		again.answer({ items: [trashed('d2', 'Strom')], next_cursor: null }, 1);
+		await elapse(0);
+		expect(screen.getByText('Strom')).toBeTruthy();
+		expect(screen.queryByText('Werbung')).toBeNull();
+	});
+
+	it('offers to restore again what came back to the trash before the list was read anew', async () => {
+		signIn('user', { id: OWNER });
+		const there = { items: [trashed('d1', 'Werbung')], next_cursor: null };
+		const again = held();
+		const api = start(there.items, {
+			'GET /api/v1/documents/trash': inTurn(() => there, again.route),
+			'POST /api/v1/documents/d1/restore': () => documentOf({ id: 'd1' })
+		});
+		const name = m.trash_restore_named({ title: 'Werbung' });
+		const restore = await screen.findByRole('button', { name });
+		await settled(api);
+		fakeTime(); // the wait for a burst passes at once
+		await fireEvent.click(restore);
+		await elapse(LIST_PAUSE_MS);
+		expect(restore.getAttribute('aria-disabled')).toBe('true');
+		again.answer(there);
+		await elapse(0);
+		expect(restore.getAttribute('aria-disabled')).not.toBe('true');
+	});
+
+	it('lets go of a chosen one that left, also where one asks again for a page that failed meanwhile', async () => {
+		signIn('admin', { id: 'admin-1' });
+		const send = streamEvents();
+		onTestFinished(() => events.stop());
+		FakeEventSource.last.onopen?.();
+		const [first, second] = [trashed('d1', 'Werbung'), trashed('d2', 'Prospekt')];
+		const again = held();
+		const api = start([first, second], {
+			'GET /api/v1/documents/trash': inTurn(
+				() => ({ items: [first, second], next_cursor: 'c1' }),
+				() => problem(500),
+				again.route
+			)
+		});
+		await userEvent.click(await screen.findByRole('button', { name: m.bulk_mode() }));
+		for (const title of ['Werbung', 'Prospekt'])
+			await userEvent.click(
+				screen.getByRole('checkbox', { name: m.bulk_select_document({ title }) })
+			);
+		const count = (number: string) =>
+			screen.queryByRole('region', { name: m.selection_selected({ count: number }) });
+		expect(count('2')).toBeTruthy();
+		await userEvent.click(screen.getByRole('button', { name: m.load_more() }));
+		const retry = within(await screen.findByRole('alert')).getByRole('button', { name: m.retry() });
+		await settled(api);
+		fakeTime(); // the wait for a burst passes at once
+		send('document.restored', { document_id: 'd1' });
+		await elapse(LIST_PAUSE_MS);
+		expect(again.asked).toBe(1);
+		await fireEvent.click(retry);
+		again.answer({ items: [second, trashed('d3', 'Strom')], next_cursor: 'c2' }, 0);
+		await elapse(0);
+		again.answer({ items: [trashed('d4', 'Gas')], next_cursor: null }, 1);
+		await elapse(0);
+		expect(screen.getByText('Gas')).toBeTruthy();
+		expect(count('1')).toBeTruthy();
+	});
+
+	it('offers to restore again what comes back to the trash', async () => {
+		signIn('user', { id: OWNER });
+		const send = streamEvents();
+		onTestFinished(() => events.stop());
+		FakeEventSource.last.onopen?.();
+		const there = [trashed('d1', 'Werbung')];
+		let items = there;
+		start(items, {
+			'GET /api/v1/documents/trash': () => ({ items, next_cursor: null }),
+			'POST /api/v1/documents/d1/restore': () => {
+				items = [];
+				return documentOf({ id: 'd1' });
+			}
+		});
+		const name = m.trash_restore_named({ title: 'Werbung' });
+		const restore = await screen.findByRole('button', { name });
+		fakeTime(); // the wait for a burst passes at once
+		await fireEvent.click(restore);
+		await elapse(1000);
+		expect(screen.queryByText('Werbung')).toBeNull();
+		items = there;
+		send('document.trashed', { document_id: 'd1' });
+		await elapse(1000);
+		expect(screen.getByRole('button', { name }).getAttribute('aria-disabled')).not.toBe('true');
 	});
 
 	it('restores the chosen ones; only admins delete them for good, after asking', async () => {
@@ -304,7 +605,7 @@ describe('the trash', () => {
 		start([trashed('d1', 'Werbung'), trashed('d2', 'Prospekt')], {
 			'POST /api/v1/documents/bulk': async (request) => {
 				sent.push(await request.json());
-				return { id: 'op-1', kind: 'purge', status: 'queued', total: 1, done: 0, skipped: [] };
+				return operationOf({ kind: 'purge' });
 			}
 		});
 		const user = userEvent.setup();
@@ -323,6 +624,50 @@ describe('the trash', () => {
 		await waitFor(() =>
 			expect(sent).toEqual([{ document_ids: ['d2'], action: { kind: 'purge' } }])
 		);
+	});
+
+	it('asks with their number before it deletes more than one for good', async () => {
+		signIn('admin', { id: 'admin-1' });
+		start([trashed('d1', 'Werbung'), trashed('d2', 'Prospekt')]);
+		const user = userEvent.setup();
+		await user.click(await screen.findByRole('button', { name: m.bulk_mode() }));
+		for (const title of ['Werbung', 'Prospekt'])
+			await user.click(screen.getByRole('checkbox', { name: m.bulk_select_document({ title }) }));
+		await user.click(screen.getByRole('button', { name: m.trash_purge() }));
+		const dialog = await screen.findByRole('alertdialog', { name: m.trash_purge_title() });
+		expect(dialog.textContent).toContain(m.trash_purge_many({ documents: bulkDocuments(2) }));
+	});
+
+	it('lets go of the chosen ones once the action ends, and leaves the mode with the last of them', async () => {
+		signIn('user', { id: OWNER });
+		let items = [trashed('d1', 'Werbung'), trashed('d2', 'Prospekt')];
+		start(items, {
+			'GET /api/v1/documents/trash': () => ({ items, next_cursor: null }),
+			'GET /api/v1/documents/trash/count': () => ({ total: items.length }),
+			'POST /api/v1/documents/bulk': () => operationOf({ kind: 'restore', total: 2 }),
+			'GET /api/v1/documents/bulk/op-1': () =>
+				operationOf({ kind: 'restore', status: 'done', total: 2 })
+		});
+		await userEvent.click(await screen.findByRole('button', { name: m.bulk_mode() }));
+		const box = (title: string) =>
+			screen.getByRole('checkbox', { name: m.bulk_select_document({ title }) }) as HTMLInputElement;
+		fakeTime(); // the next look at the action and the wait for a burst pass at once
+		const restoreBoth = async () => {
+			for (const title of ['Werbung', 'Prospekt'])
+				if (screen.queryByText(title)) await fireEvent.click(box(title));
+			await fireEvent.click(screen.getByRole('button', { name: m.trash_restore() }));
+			await elapse(POLL + LIST_PAUSE_MS);
+			await elapse(LIST_PAUSE_MS);
+		};
+		// "Werbung" stays: it is chosen no more.
+		items = items.slice(0, 1);
+		await restoreBoth();
+		expect(screen.queryByText('Prospekt')).toBeNull();
+		expect(box('Werbung').checked).toBe(false);
+		items = [];
+		await restoreBoth();
+		expect(screen.getByText(m.trash_empty())).toBeTruthy();
+		expect(screen.queryByRole('region', { name: /ausgewählt|selected/ })).toBeNull();
 	});
 
 	it('chooses the page or none from the menu of the bar, as the documents list does', async () => {
@@ -378,7 +723,7 @@ describe('the trash', () => {
 		start([trashed('d1', 'Werbung', { access: 'read' }), trashed('d2', 'Prospekt')], {
 			'POST /api/v1/documents/bulk': async (request) => {
 				sent.push(await request.json());
-				return { id: 'op-1', kind: 'restore', status: 'queued', total: 2, done: 0, skipped: [] };
+				return operationOf({ kind: 'restore', total: 2 });
 			}
 		});
 		const user = userEvent.setup();
@@ -400,75 +745,183 @@ describe('the trash', () => {
 		);
 	});
 
-	it('names what it skipped behind "Details", and keeps what is chosen while it runs', async () => {
-		vi.useFakeTimers({ shouldAdvanceTime: true });
-		onTestFinished(() => void vi.useRealTimers());
-		signIn('user', { id: 'mixed-1' });
-		const warned = vi.spyOn(toast, 'warning').mockImplementation(() => 1);
-		const reason = { code: 'no_write_access_to_document' as const, params: { id: 'd1' } };
-		const operation = {
-			id: 'op-1',
-			kind: 'restore',
-			status: 'queued',
-			total: 2,
-			done: 0,
-			changed: 0,
-			unchanged: 0,
-			skipped: []
+	it('keeps its list where the next page did not load, and asks for that page again', async () => {
+		signIn('user', { id: OWNER });
+		let down = true;
+		const api = start([], {
+			'GET /api/v1/documents/trash': (_, url) =>
+				!url.searchParams.get('cursor')
+					? { items: [trashed('d1', 'Werbung')], next_cursor: 'c1' }
+					: down
+						? problem(500, { detail: 'boom' })
+						: { items: [trashed('d2', 'Strom')], next_cursor: null }
+		});
+		await userEvent.click(await screen.findByRole('button', { name: m.load_more() }));
+		const alert = await screen.findByRole('alert');
+		expect(alert.textContent).toContain('boom');
+		expect(screen.getByText('Werbung')).toBeTruthy();
+		down = false;
+		await userEvent.click(within(alert).getByRole('button', { name: m.retry() }));
+		expect(await screen.findByText('Strom')).toBeTruthy();
+		expect(screen.getByText('Werbung')).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
+		const lists = calls(api).filter((call) => /^GET \/api\/v1\/documents\/trash(\?|$)/.test(call));
+		expect(lists.map((call) => call.includes('cursor=c1'))).toEqual([false, true, true]);
+	});
+
+	it('asks for the trash of all users while an admin includes them, and only then', async () => {
+		signIn('admin', { id: 'admin-1' });
+		await followsReach(start([trashed('d1', 'Werbung')]));
+	});
+
+	it('counts for the reach of now, also where the count of the one before comes last', async () => {
+		signIn('admin', { id: 'admin-1' });
+		onTestFinished(() => scope.set(false));
+		const count = held();
+		start([trashed('d1', 'Werbung')], { 'GET /api/v1/documents/trash/count': count.route });
+		await screen.findByText('Werbung');
+		scope.set(true);
+		await waitFor(() => expect(count.asked).toBe(2));
+		count.answer({ total: 77 }, 1);
+		await screen.findByText(usageLabel(77), { exact: false });
+		count.answer({ total: 5 });
+		await settled();
+		expect(screen.getByText(usageLabel(77), { exact: false })).toBeTruthy();
+	});
+
+	it('reads anew after a reconnect of the event stream, and keeps the choice', async () => {
+		signIn('user', { id: OWNER });
+		streamEvents();
+		onTestFinished(() => events.stop());
+		FakeEventSource.last.onopen?.();
+		let items = [trashed('d1', 'Werbung'), trashed('d2', 'Prospekt')];
+		start(items, {
+			'GET /api/v1/documents/trash': () => ({ items, next_cursor: null }),
+			'GET /api/v1/documents/trash/count': () => ({ total: items.length })
+		});
+		await userEvent.click(await screen.findByRole('button', { name: m.bulk_mode() }));
+		const box = (title: string) =>
+			screen.getByRole('checkbox', {
+				name: m.bulk_select_document({ title })
+			}) as HTMLInputElement;
+		await userEvent.click(box('Werbung'));
+		await userEvent.click(box('Prospekt'));
+		const kept = box('Werbung');
+		// Meanwhile one went for good, and another came.
+		items = [trashed('d3', 'Strom'), items[0]];
+		FakeEventSource.last.onopen?.();
+		await screen.findByText('Strom');
+		expect(screen.queryByText('Prospekt')).toBeNull();
+		expect(kept.isConnected).toBe(true);
+		expect(kept.checked).toBe(true);
+		expect(screen.getByRole('region', { name: m.selection_selected({ count: '1' }) })).toBeTruthy();
+	});
+
+	it('names what an action left as it was, by the titles of the list, from the toast and from the bar', async () => {
+		signIn('user', { id: OWNER });
+		const warned = vi.spyOn(toast, 'warning').mockImplementation(() => '');
+		let items = ['Werbung', 'Prospekt', 'Strom'].map((title, at) => trashed(`d${at + 1}`, title));
+		const back = reasonOf('not_in_trash', { id: 'd1' });
+		start(items, {
+			'GET /api/v1/documents/trash': () => ({ items, next_cursor: null }),
+			'POST /api/v1/documents/bulk': () => operationOf({ kind: 'restore', total: 2 }),
+			'GET /api/v1/documents/bulk/op-1': () => {
+				// Someone else took the first one back meanwhile.
+				items = items.slice(2);
+				return operationOf({
+					kind: 'restore',
+					status: 'done',
+					total: 2,
+					skipped: [{ document_id: 'd1', reason: back }]
+				});
+			}
+		});
+		const mode = await screen.findByRole('button', { name: m.bulk_mode() });
+		fakeTime();
+		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+		await user.click(mode);
+		for (const title of ['Werbung', 'Prospekt'])
+			await user.click(screen.getByRole('checkbox', { name: m.bulk_select_document({ title }) }));
+		await user.click(screen.getByRole('button', { name: m.trash_restore() }));
+		await elapse(POLL + LIST_PAUSE_MS); // the action ends, then the list is read anew
+		vi.useRealTimers();
+		const [text, { description, action }] = warned.mock.calls[0] as unknown as [
+			string,
+			{ description: string; action: { onClick: () => void } }
+		];
+		expect(text).toBe(m.bulk_restored({ changed: '1' }));
+		expect(description).toBe(m.bulk_skipped({ count: '1' }));
+		await waitFor(() => expect(screen.queryByText('Werbung')).toBeNull());
+
+		const named = async () => {
+			const dialog = await screen.findByRole('dialog', { name: m.bulk_details_title() });
+			expect(dialog.textContent).toContain('Werbung');
+			expect(dialog.textContent).toContain(reasonText(back));
+			await userEvent.keyboard('{Escape}');
+			await left(dialog);
 		};
-		const items = [
+		action.onClick();
+		await named();
+		// The bar keeps it until the next action.
+		const bar = screen.getByRole('region', { name: m.selection_selected({ count: '0' }) });
+		expect(bar.textContent).toContain(m.bulk_restored({ changed: '1' }));
+		await userEvent.click(within(bar).getByRole('button', { name: m.bulk_details() }));
+		await named();
+	});
+
+	it('keeps what is chosen while an action runs, and its bar where nothing is left to restore', async () => {
+		signIn('user', { id: OWNER });
+		vi.spyOn(toast, 'warning').mockImplementation(() => '');
+		const only = reasonOf('no_write_access_to_document', { id: 'd1' });
+		const started = held();
+		// One of them may be restored no longer.
+		let items = [
 			trashed('d1', 'Werbung', { access: 'read' }),
 			trashed('d2', 'Prospekt'),
 			trashed('d3', 'Katalog')
 		];
 		start(items, {
-			'POST /api/v1/documents/bulk': () => operation,
+			'GET /api/v1/documents/trash': () => ({ items, next_cursor: null }),
+			'POST /api/v1/documents/bulk': started.route,
 			'GET /api/v1/documents/bulk/op-1': () => {
-				items.splice(1, 1);
-				const skipped = [{ document_id: 'd1', reason }];
-				return { ...operation, status: 'done', done: 2, changed: 1, skipped };
-			},
-			// The list of documents brings none of the trash.
-			'GET /api/v1/documents': () => ({ items: [], next_cursor: null })
+				items = items.filter((item) => item.id !== 'd2');
+				const skipped = [{ document_id: 'd1', reason: only }];
+				return operationOf({ kind: 'restore', status: 'done', total: 2, skipped });
+			}
 		});
+		const mode = await screen.findByRole('button', { name: m.bulk_mode() });
+		fakeTime();
 		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-		await user.click(await screen.findByRole('button', { name: m.bulk_mode() }));
 		const box = (title: string) =>
-			screen.getByRole('checkbox', {
-				name: m.bulk_select_document({ title })
-			}) as HTMLInputElement;
+			screen.getByRole<HTMLInputElement>('checkbox', { name: m.bulk_select_document({ title }) });
+		const bar = (count: string) =>
+			screen.getByRole('region', { name: m.selection_selected({ count }) });
+		await user.click(mode);
 		await user.click(box('Werbung'));
 		await user.click(box('Prospekt'));
+		// Held from the click on; the bar shows how far it has come in place of its actions once
+		// the API took it.
 		await user.click(screen.getByRole('button', { name: m.trash_restore() }));
-		// The bar shows how far it has come in place of its actions.
-		await screen.findByRole('progressbar');
+		await elapse(0);
+		expect(isOff(screen.getByRole('button', { name: m.trash_restore() }))).toBe(true);
+		started.answer(operationOf({ kind: 'restore', total: 2 }));
+		await elapse(0);
+		within(bar('2')).getByRole('progressbar');
 		expect(screen.queryByRole('button', { name: m.trash_restore() })).toBeNull();
 		await user.click(box('Katalog'));
-		await vi.advanceTimersByTimeAsync(POLL);
-		await vi.waitFor(() => expect(warned).toHaveBeenCalledOnce());
-		await screen.findByRole('region', { name: m.selection_selected({ count: '1' }) });
+		await elapse(POLL + LIST_PAUSE_MS); // the action ends, then the list is read anew
+		expect(screen.queryByText('Prospekt')).toBeNull();
+		expect(within(bar('1')).queryByRole('progressbar')).toBeNull();
 		expect([box('Werbung').checked, box('Katalog').checked]).toEqual([false, true]);
 
-		const action = warned.mock.calls[0][1]?.action as { label: string; onClick: () => void };
-		expect(action.label).toBe(m.bulk_details());
-		action.onClick();
-		const dialog = await screen.findByRole('dialog', { name: m.bulk_details_title() });
-		expect(dialog.textContent).toContain('Werbung');
-		expect(dialog.textContent).toContain(reasonText(reason));
-		await user.keyboard('{Escape}');
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-
-		// The bar keeps the way there, also where nothing is left that may be restored.
-		items.splice(1, 1);
+		// Another person restored the last one: the bar keeps the way to what was skipped.
+		items = items.filter((item) => item.id !== 'd3');
 		events.generation += 1;
-		await waitFor(() => expect(screen.queryByText('Katalog')).toBeNull());
-		const bar = screen.getByRole('region', { name: m.selection_selected({ count: '0' }) });
-		expect(bar.textContent).toContain(m.bulk_skipped({ count: '1' }));
-		await user.click(within(bar).getByRole('button', { name: m.bulk_details() }));
-		await screen.findByRole('dialog', { name: m.bulk_details_title() });
-		await user.keyboard('{Escape}');
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-		await user.click(within(bar).getByRole('button', { name: m.bulk_mode_end() }));
+		await elapse(LIST_PAUSE_MS);
+		expect(screen.queryByText('Katalog')).toBeNull();
+		expect(bar('0').textContent).toContain(m.bulk_skipped({ count: '1' }));
+		within(bar('0')).getByRole('button', { name: m.bulk_details() });
+		await user.click(within(bar('0')).getByRole('button', { name: m.bulk_mode_end() }));
 		expect(screen.queryByRole('region', { name: /ausgewählt|selected/ })).toBeNull();
 		expect(screen.queryByRole('button', { name: m.bulk_mode() })).toBeNull();
 	});

@@ -96,6 +96,7 @@
 		variant="outline"
 		size="sm"
 		disabled={count === 0 || tooMany}
+		busy={run.busy}
 		onclick={() => (reprocessing = true)}
 	>
 		<RefreshCw aria-hidden="true" />
@@ -107,9 +108,9 @@
 	count={m.selection_selected({ count: formatNumber(count) })}
 	busy={run.busy}
 	{lead}
-	trail={phone.current && !run.busy ? chooser : undefined}
-	hint={run.busy || run.last || all || tooMany || beyond || count === 0 ? hint : undefined}
-	actions={run.busy ? undefined : actions}
+	trail={phone.current && !run.operation ? chooser : undefined}
+	hint={run.operation || run.last || all || tooMany || beyond || count === 0 ? hint : undefined}
+	actions={run.operation ? undefined : actions}
 />
 
 <BulkReprocessDialog bind:open={reprocessing} {count} documents={bulkDocuments(count)} {start} />

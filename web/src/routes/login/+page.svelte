@@ -30,14 +30,15 @@
 	// An abandoned or refused sign-in at the identity provider comes back with a code.
 	let message = $derived<string | null>(oidcErrorMessage(data.error));
 	let busy = $state(false);
+	let usernameInput = $state<HTMLInputElement | null>(null);
 	let codeInput = $state<HTMLInputElement | null>(null);
 
-	// The code field takes the focus as soon as it appears.
+	// The first field of a step takes the focus as soon as it appears.
 	async function showStep(next: Step) {
 		step = next;
 		code = '';
 		await tick();
-		codeInput?.focus();
+		(next === 'password' ? usernameInput : codeInput)?.focus();
 	}
 
 	async function submit(event: SubmitEvent) {
@@ -79,9 +80,8 @@
 	}
 
 	function back() {
-		step = 'password';
-		code = '';
 		message = null;
+		void showStep('password');
 	}
 
 	function swapCode() {
@@ -134,6 +134,7 @@
 								autocomplete="username"
 								required
 								bind:value={username}
+								bind:ref={usernameInput}
 								aria-invalid={message ? true : undefined}
 								aria-describedby={message ? 'login-error' : undefined}
 								class="h-12"

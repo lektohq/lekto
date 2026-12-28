@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
 	childCounts,
 	kindFilter,
@@ -15,11 +15,6 @@ const TAGS = [
 	tagAt('c', ['Tax', 'Tax 2025', 'Receipts'], 'b'),
 	tagAt('d', ['Health'], null)
 ];
-
-afterEach(() => {
-	localStorage.clear();
-	vi.restoreAllMocks();
-});
 
 describe('the Tags tab', () => {
 	it('reads the kind from the URL, all kinds for none or an unknown one', () => {

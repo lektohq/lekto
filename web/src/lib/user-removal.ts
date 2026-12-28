@@ -26,10 +26,22 @@ export function choicesOf(space: BlockingSpace): How[] {
 	return HOWS.filter((how) => space.choices.includes(how));
 }
 
-/** The first choice of each space, nothing picked yet. */
-export function initialDecisions(spaces: readonly BlockingSpace[]): Record<string, Decision> {
+/** A decision per space: its first choice, nothing picked yet, or the one taken `before` as far as
+ * it can still be had (`offered`: the space or user it names can still be picked). */
+export function decisionsFor(
+	spaces: readonly BlockingSpace[],
+	before: Record<string, Decision> = {},
+	offered: (decision: Decision) => boolean = () => false
+): Record<string, Decision> {
 	return Object.fromEntries(
-		spaces.map((space) => [space.space_id, { how: choicesOf(space)[0] ?? 'move_to', target: '' }])
+		spaces.map((space) => {
+			const taken = before[space.space_id];
+			const decision =
+				taken && space.choices.includes(taken.how)
+					? { how: taken.how, target: offered(taken) ? taken.target : '' }
+					: { how: choicesOf(space)[0] ?? 'move_to', target: '' };
+			return [space.space_id, decision];
+		})
 	);
 }
 

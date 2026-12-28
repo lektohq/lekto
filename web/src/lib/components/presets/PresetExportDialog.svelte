@@ -7,7 +7,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Choice } from '#lib/components/ui/choice/index.ts';
 	import { writeClipboard } from '#lib/clipboard.ts';
-	import { describeError } from '#lib/errors.ts';
+	import { describeError, NotCopied } from '#lib/errors.ts';
 	import { fileSize } from '#lib/file-passport.ts';
 	import { formatList } from '#lib/i18n.ts';
 	import { latest } from '#lib/latest.ts';
@@ -37,23 +37,24 @@
 	} = $props();
 
 	let fields = $state(true);
+	// The file as it is ticked: none while it loads, or where that failed.
 	let yaml = $state<string | null>(null);
 	let problem = $state<string | null>(null);
 	let along = $state<PresetNeed[]>([]);
 	let placeholders = $state<PresetNeed[]>([]);
 	const begin = latest();
 
+	// Read once: the page behind may read its thing anew meanwhile.
+	const kind = $derived(thing.kind);
+	const id = $derived(thing.id);
+	const what = $derived<Exported>(kind === 'document_type' ? { kind, id, fields } : { kind, id });
 	$effect(() => {
-		if (!open) return;
-		const what: Exported =
-			thing.kind === 'document_type'
-				? { kind: 'document_type', id: thing.id, fields }
-				: { kind: thing.kind, id: thing.id };
-		void load(what);
+		if (open) void load(what);
 	});
 
 	async function load(what: Exported) {
 		const mine = begin();
+		yaml = null;
 		problem = null;
 		try {
 			const text = await exportPreset(what);
@@ -89,8 +90,11 @@
 	}}
 	alternative={{
 		label: m.preset_copy(),
+		disabled: yaml === null,
 		action: async () => {
-			if (yaml !== null && (await writeClipboard(yaml))) toast.success(m.preset_copied());
+			if (yaml === null) return;
+			if (!(await writeClipboard(yaml))) throw new NotCopied();
+			toast.success(m.preset_copied());
 		}
 	}}
 >
@@ -98,7 +102,7 @@
 		<Choice bind:checked={fields}>{m.preset_export_fields()}</Choice>
 	{/if}
 	{#if problem}
-		<LoadProblem {problem} />
+		<LoadProblem {problem} onretry={() => load(what)} />
 	{:else if yaml === null}
 		<Loading />
 	{:else}
@@ -113,7 +117,7 @@
 			</div>
 		{/if}
 		<!-- It scrolls: a region the keyboard reaches, named by its file. -->
-		<CodeBlock label={name} class="max-h-80">{yaml}</CodeBlock>
+		<CodeBlock label={name} class="max-h-80 shrink-0">{yaml}</CodeBlock>
 		<p class="text-meta text-muted-foreground">
 			<span class="font-mono">{name}</span> · {size}
 		</p>

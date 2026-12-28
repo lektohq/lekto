@@ -3,7 +3,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import Link2 from '@lucide/svelte/icons/link-2';
 	import X from '@lucide/svelte/icons/x';
-	import { tick, untrack } from 'svelte';
+	import { tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
@@ -23,6 +23,7 @@
 	import { describeError, reportError } from '#lib/errors.ts';
 	import { events } from '#lib/events.svelte.ts';
 	import { latest } from '#lib/latest.ts';
+	import { onChange } from '#lib/watch.svelte.ts';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
@@ -34,7 +35,6 @@
 
 	type Relations = components['schemas']['RelationsOut'];
 	type Related = components['schemas']['RelatedOut'];
-	/** The sources of Lekto's relations that rest on a number both documents show. */
 	// The relations of the document: the older documents it refers to, the newer ones
 	// that refer to it, and Lekto's suggestions, each with what Lekto had as evidence. Who edits
 	// the document relates it with another (the newer refers to the older), accepts or rejects a
@@ -101,10 +101,10 @@
 	});
 
 	// Read anew after a break of the stream.
-	$effect(() => {
-		if (events.generation === 0) return;
-		untrack(() => void load());
-	});
+	onChange(
+		() => events.generation,
+		() => void load()
+	);
 
 	/** Never fails: its error is told here. */
 	async function act(call: () => Promise<Relations>, done: string) {
@@ -133,23 +133,10 @@
 				),
 			done
 		);
-	/** The button of a row pressed last. */
-	let pressed: HTMLElement | null = null;
-	/** Once a row's button was answered: it lost the focus while it was busy, and the row may be
-	 * gone with it. Then the focus goes on at the picker, else at the title. Someone who went on
-	 * elsewhere meanwhile stays there. */
-	async function placeFocus() {
-		await tick();
-		const at = document.activeElement;
-		const closing = at?.closest('[role="alertdialog"]'); // the question of this very button
-		if (at && at !== document.body && !closing) return;
-		focusAfterDelete(
-			pressed?.isConnected ? pressed : document.getElementById('relations-add'),
-			document.getElementById('relations-title')
-		);
-	}
 	// Removing a relation asks first; rejecting a suggestion does not (web/DESIGN.md).
 	let removing = $state<{ id: string; title: string } | null>(null);
+	/** The button that asked. */
+	let asked: HTMLElement | null = null;
 
 	const unrelate = (other: string, done: string) =>
 		act(
@@ -160,7 +147,7 @@
 					})
 				),
 			done
-		).then(placeFocus);
+		);
 
 	// A document picked: related at once, the picker empty again; picked while another change
 	// runs, once that is done (not dropped without a word).
@@ -253,7 +240,8 @@
 	</div>
 	{#if problem}
 		<div class="px-1 py-2"><LoadProblem {problem} onretry={() => void load()} /></div>
-	{:else if !relations}
+	{/if}
+	{#if !relations && !problem}
 		<div class="flex flex-col gap-2 px-1 py-2" aria-hidden="true">
 			<Skeleton class="h-4 w-2/3" />
 			<Skeleton class="h-4 w-1/2" />
@@ -302,13 +290,10 @@
 						variant="outline"
 						size="sm"
 						class="shrink-0"
-						disabled={busy}
+						{busy}
 						label={m.relations_accept({ title: item.document.title })}
 						hint={m.relations_accept_short()}
-						onclick={(event) => {
-							pressed = event.currentTarget;
-							void relate(item.document.id, m.relations_accepted()).then(placeFocus);
-						}}
+						onclick={() => relate(item.document.id, m.relations_accepted())}
 					>
 						<Check aria-hidden="true" />
 					</IconButton>
@@ -317,7 +302,7 @@
 					<IconButton
 						size="sm"
 						class="shrink-0"
-						disabled={busy}
+						{busy}
 						label={group.key === 'suggested'
 							? m.relations_reject({ title: item.document.title })
 							: m.relations_remove({ title: item.document.title })}
@@ -325,10 +310,10 @@
 							? m.relations_reject_short()
 							: m.relations_remove_short()}
 						onclick={(event) => {
-							pressed = event.currentTarget;
-							if (group.key === 'suggested') {
-								void unrelate(item.document.id, m.relations_rejected());
-							} else removing = item.document;
+							if (group.key === 'suggested')
+								return void unrelate(item.document.id, m.relations_rejected());
+							asked = event.currentTarget;
+							removing = item.document;
 						}}
 					>
 						<X aria-hidden="true" />
@@ -357,6 +342,14 @@
 	description={m.relations_remove_confirm()}
 	confirmLabel={m.relations_remove_short()}
 	onconfirm={async () => {
-		if (removing) await unrelate(removing.id, m.relations_removed());
+		if (!removing) return;
+		await unrelate(removing.id, m.relations_removed());
+		await tick();
+		// Still there, as it failed: the question gives the focus back to it.
+		if (asked?.isConnected) return;
+		focusAfterDelete(
+			document.getElementById('relations-add'),
+			document.getElementById('relations-title')
+		);
 	}}
 />

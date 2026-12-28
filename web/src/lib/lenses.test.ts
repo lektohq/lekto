@@ -1,3 +1,4 @@
+import { waitFor } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_FILTERS, parseFilters, quickPick, relativePeriod, yearPeriod } from './filters.ts';
 import {
@@ -8,16 +9,19 @@ import {
 	lensReady,
 	lensUnreadable,
 	learnLensFacts,
-	type Lens
+	type Lens,
+	lensCount
 } from './lenses.ts';
 import { forgetRefs, refValue } from './fact-refs.svelte.ts';
 import { conditionsOfRef, forgetConditions } from './filter-conditions.svelte.ts';
 import { knowConditions } from '#lib/testing/refs.ts';
 import { factFilterLabel } from './facts.ts';
-import { fakeApi, problem, noAnswer } from '#lib/testing/api.ts';
-import { lensOf } from '#lib/testing/documents.ts';
+import { calls, fakeApi, problem, noAnswer } from '#lib/testing/api.ts';
+import { session } from '#lib/session.svelte.ts';
+import { signIn } from '#lib/testing/session.ts';
+import { lensOf, searchPageOf } from '#lib/testing/documents.ts';
 
-const TODAY = new Date(2026, 9, 20); // 20 October 2026
+const TODAY = '2026-10-20';
 
 describe('periods that move with the day', () => {
 	it('are this year, the last twelve months up to today and last year', () => {
@@ -38,12 +42,12 @@ describe('periods that move with the day', () => {
 	// The cases of the core (`test_a_relative_period_as_the_web_ui_reckons_it`), one day of
 	// documents apart on a leap day before.
 	it.each([
-		['this_year', new Date(2026, 10, 1), '2026-01-01', '2026-12-31'],
-		['last_year', new Date(2026, 0, 1), '2025-01-01', '2025-12-31'],
-		['last_12_months', new Date(2026, 10, 1), '2025-11-02', null],
-		['last_12_months', new Date(2028, 1, 29), '2027-03-01', null],
-		['last_12_months', new Date(2028, 1, 28), '2027-03-01', null],
-		['last_12_months', new Date(2028, 2, 1), '2027-03-02', null]
+		['this_year', '2026-11-01', '2026-01-01', '2026-12-31'],
+		['last_year', '2026-01-01', '2025-01-01', '2025-12-31'],
+		['last_12_months', '2026-11-01', '2025-11-02', null],
+		['last_12_months', '2028-02-29', '2027-03-01', null],
+		['last_12_months', '2028-02-28', '2027-03-01', null],
+		['last_12_months', '2028-03-01', '2027-03-02', null]
 	] as const)('%s as of %s is the core’s', (period, today, dateFrom, dateTo) => {
 		expect(relativePeriod(period, today)).toEqual({ dateFrom, dateTo });
 	});
@@ -110,7 +114,7 @@ describe('a lens in the URL', () => {
 	it('keeps a year chosen as such, though it is last year today', () => {
 		// The bar "2025" gives the days of "last year" in 2026; a lens of them must not show
 		// 2026 from the first of January on.
-		const year = { ...NO_FILTERS, ...yearPeriod(TODAY.getFullYear() - 1) };
+		const year = { ...NO_FILTERS, ...yearPeriod(2025) };
 		expect(lensFilter(year)).toMatchObject({
 			document_period: null,
 			document_date_from: '2025-01-01',
@@ -257,14 +261,37 @@ describe('the conditions and the status of a lens', () => {
 		// Another user's, damaged, or sealed with an older key: a lens would keep none of them.
 		vi.stubGlobal(
 			'fetch',
-			fakeApi({ 'GET /api/v1/documents/conditions/ref-refused': () => problem(404) })
+			fakeApi({ 'GET /api/v1/documents/conditions/ref-refused': () => problem(422) })
 		);
 		const filters = { ...NO_FILTERS, conditions: 'ref-refused' };
 		expect(lensReady(filters)).toBe(false); // asks the API
-		await vi.waitFor(() => expect(lensUnreadable(filters)).toBe(true));
+		await waitFor(() => expect(lensUnreadable(filters)).toBe(true));
 		expect(lensReady(filters)).toBe(false);
 		await knowConditions('ref-read', { all: [], not: false });
 		expect(lensUnreadable({ ...NO_FILTERS, conditions: 'ref-read' })).toBe(false);
 		expect(lensUnreadable(NO_FILTERS)).toBe(false);
+	});
+});
+
+describe('how many documents of all users a lens shows', () => {
+	it.each([
+		['all documents', null],
+		['a filter', lensOf({ id: 'l1' })]
+	])('counts %s over all users', async (_, lens) => {
+		const countOf = vi.fn().mockResolvedValue({ total: 7 });
+		expect(await lensCount(lens, '2026-12-01', true, countOf)).toBe(7);
+		expect(countOf).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ all_users: true }));
+	});
+
+	it('counts a search over all users', async () => {
+		signIn('admin');
+		const api = fakeApi({
+			'POST /api/v1/documents/search': () => searchPageOf([], { estimated_total: 3 })
+		});
+		vi.stubGlobal('fetch', api);
+		const lens = lensOf({ id: 'l1', query: 'Strom' });
+		expect(await lensCount(lens, '2026-12-01', true, vi.fn())).toBe(3);
+		expect(calls(api)[0]).toContain('all_users=true');
+		session.clear();
 	});
 });

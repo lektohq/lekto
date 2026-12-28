@@ -24,8 +24,8 @@ export interface Upload {
 	reason: SkipReason | null;
 	/** Why it failed. */
 	message: string | null;
-	/** Where a file that failed can be handed to the upload again: a shared file still lies on
-	 * the device, at the page of its share. */
+	/** Where the file can be handed to the upload again if it fails: a shared file lies on the
+	 * device until then, at the page of its share. */
 	again: string | null;
 }
 
@@ -33,7 +33,7 @@ export interface Upload {
 export interface UploadOptions {
 	/** Hears of every file sent, once it has come to something. */
 	settled?: (file: File, state: UploadState) => void;
-	/** Where the files can be handed over again while they failed (`Upload.again`). */
+	/** Where the files can be handed over again if they fail (`Upload.again`). */
 	again?: string;
 }
 
@@ -77,10 +77,15 @@ export class Uploads {
 		}
 		for (const { file, name } of intake.files) {
 			// Work goes on with the pushed item, the proxy.
-			const upload = this.#push({ name, state: 'waiting' });
+			const upload = this.#push({ name, state: 'waiting', again: options.again ?? null });
 			this.#queue.push({ upload, file, options });
 		}
 		this.#pump();
+	}
+
+	/** Whether files handed over from `again` still wait or are on their way. */
+	busy(again: string): boolean {
+		return this.items.some((item) => item.again === again && PENDING.includes(item.state));
 	}
 
 	/** Forget what is finished; files still on their way stay. */
@@ -111,7 +116,6 @@ export class Uploads {
 			const job = this.#queue.shift()!;
 			this.#running++;
 			void this.#send(job.upload, job.file).finally(() => {
-				if (job.upload.state === 'failed') job.upload.again = job.options.again ?? null;
 				job.options.settled?.(job.file, job.upload.state);
 				this.#running--;
 				this.#pump();

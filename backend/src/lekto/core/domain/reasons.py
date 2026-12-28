@@ -229,6 +229,7 @@ class ReasonCode(StrEnum):
     FILE_TYPE_UNSUPPORTED = "file_type_unsupported"
     MAIL_PAGES_NOT_EDITABLE = "mail_pages_not_editable"
     MAIL_FILE_NOT_REPLACEABLE = "mail_file_not_replaceable"
+    PAGES_CHANGED_MEANWHILE = "pages_changed_meanwhile"
     SIGN_IN_AS_JSON = "sign_in_as_json"
     WEBHOOK_TESTS_TOO_MANY = "webhook_tests_too_many"
     IN_USE = "in_use"
@@ -494,6 +495,7 @@ class ReasonCode(StrEnum):
     FIELD_IS_GLOBAL = "field_is_global"
     FIELD_ONLY_THIS_TYPE = "field_only_this_type"
     FIELD_NOT_FOR_TYPE = "field_not_for_type"
+    FIELD_VALUE_REFUSED = "field_value_refused"
     FIELD_IS_TEMPLATE = "field_is_template"
     FIELD_SET_BY_RULES = "field_set_by_rules"
     TEMPLATE_FIELD_NEEDS_TEMPLATE = "template_field_needs_template"
@@ -643,14 +645,12 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.SPACE_OTHER: "suggests another space",
     ReasonCode.SPACES_DISAGREE: "the signals name different spaces",
     ReasonCode.DATE_NONE: "no date recognised",
-    ReasonCode.DATE_NONE_FROM_MODEL: (
-        "no date recognised: the language model gave none ({why:reason})"
-    ),
+    ReasonCode.DATE_NONE_FROM_MODEL: "no date recognised: {why:reason}",
     ReasonCode.NOT_A_DATE: "'{value}' is not a date",
     ReasonCode.DATE_IMPLAUSIBLE: "{date:date} is not plausible",
     ReasonCode.SAME_AS_DOCUMENT_DATE: "the same date as the document date",
     ReasonCode.NOT_A_PERIOD: "'{value}' is not a period",
-    ReasonCode.PERIOD_IMPLAUSIBLE: "{period} is not plausible",
+    ReasonCode.PERIOD_IMPLAUSIBLE: "{period:period} is not plausible",
     ReasonCode.PERIOD_NO_YEAR: "no year given; the year of the document date is assumed",
     ReasonCode.PERIOD_IN_WORDS: "given only in words, not as dates",
     ReasonCode.SAME_DAY_AS_DOCUMENT_DATE: "the same day as the document date",
@@ -658,7 +658,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.FIELD_BY_HAND_MISSING: "'{field}' is set by hand and has no value yet",
     ReasonCode.FIELD_NOT_FOUND: "'{field}' was not found",
     ReasonCode.FIELD_NOT_READ_NO_MODEL: "'{field}' was not read: no language model is configured",
-    ReasonCode.VALUE_INVALID: "'{value}' is not a valid value of '{field}' ({type})",
+    ReasonCode.VALUE_INVALID: "'{value}' is not a valid value of '{field}' ({type:field_type})",
     ReasonCode.QUOTE_NOT_IN_TEXT: "the quoted passage does not appear in the text",
     ReasonCode.QUOTE_MISSING: "no quoted passage",
     ReasonCode.QUOTE_WITHOUT_VALUE: "the quoted passage does not show the value",
@@ -749,8 +749,8 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.TEMPLATE_MISSING_VALUE: "{path} has no value",
     ReasonCode.TEMPLATE_UNREADABLE: "'{value}' cannot be read as {type:field_type}",
     ReasonCode.NODE_ATTEMPTS_EXHAUSTED: (
-        "node did not finish in {attempts:number} attempts (the worker died or ran out of time "
-        "each time)"
+        "node did not finish, attempts: {attempts:number} (the worker died or ran out of time each "
+        "time)"
     ),
     ReasonCode.NODE_CRASHED: "{error}: {detail}",
     ReasonCode.FILE_NOT_PDF_OR_IMAGE: "the file is no PDF and no image",
@@ -879,12 +879,15 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.INPUT_PATTERN: "not in the expected form",
     ReasonCode.INPUT_INVALID: "{detail}",
     ReasonCode.CURSOR_INVALID: "the cursor is invalid",
-    ReasonCode.BODY_TOO_LARGE: "the request body is larger than {max:number} bytes",
-    ReasonCode.UPLOAD_TOO_LARGE: "the file is larger than {max:number} bytes",
+    ReasonCode.BODY_TOO_LARGE: "the request body is larger than {max:bytes}",
+    ReasonCode.UPLOAD_TOO_LARGE: "the file is larger than {max:bytes}",
     ReasonCode.FILE_EMPTY: "the file is empty",
-    ReasonCode.FILE_TYPE_UNSUPPORTED: "unsupported file type; supported: {types:list}",
+    ReasonCode.FILE_TYPE_UNSUPPORTED: "unsupported file type; supported: {types:media_types}",
     ReasonCode.MAIL_PAGES_NOT_EDITABLE: "the pages of a mail cannot be edited",
     ReasonCode.MAIL_FILE_NOT_REPLACEABLE: "the file of a mail cannot be replaced",
+    ReasonCode.PAGES_CHANGED_MEANWHILE: (
+        "'{document}' has another file by now: read its pages again and edit those"
+    ),
     ReasonCode.SIGN_IN_AS_JSON: "send the sign-in as application/json",
     ReasonCode.WEBHOOK_TESTS_TOO_MANY: (
         "at most {max:number} test deliveries per {seconds:number} seconds; try again later"
@@ -937,7 +940,8 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.LOGO_TYPE: "a logo is a PNG, JPEG, WebP or ICO image",
     ReasonCode.LOGO_UPLOAD_TYPE: "a logo is a PNG, JPEG or WebP image",
     ReasonCode.TRAINING_NEEDS_EXAMPLES: (
-        "{confirmed:number} confirmed documents or decided spaces; training needs {needed:number}"
+        "training needs {needed:number} confirmed documents or decided spaces; so far: "
+        "{confirmed:number}"
     ),
     ReasonCode.JOB_NOT_FAILED: "only a failed job can be tried again",
     ReasonCode.JOB_ALREADY_QUEUED: "the same work is queued or running already",
@@ -983,7 +987,9 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ),
     ReasonCode.RULES_LIMIT: "at most {max:number} rules per space",
     ReasonCode.WEBHOOKS_LIMIT: "at most {max:number} webhooks per user",
-    ReasonCode.MODEL_CALL_TAKEN: "webhook '{webhook}' serves as the model call '{kind}' already",
+    ReasonCode.MODEL_CALL_TAKEN: (
+        "webhook '{webhook}' serves as the model call '{kind:model_call}' already"
+    ),
     ReasonCode.MODEL_CALL_ADMINS: "only an admin's webhook serves as a model call",
     ReasonCode.MODEL_CALL_WITHOUT_PUBLIC_URL: (
         "a webhook that serves a model call needs Lekto's public URL: its consumer answers there"
@@ -1060,14 +1066,14 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.UPLOAD_ONLY_TOKEN_FIELDS: (
         "this API token uploads only for its own user, without {fields:list}"
     ),
-    ReasonCode.TOKEN_LACKS_RIGHT: "this API token lacks the right {right}",
+    ReasonCode.TOKEN_LACKS_RIGHT: "this API token lacks the right {right:right}",
     ReasonCode.TOKEN_RIGHTS_EMPTY: "an API token needs at least one right",
     ReasonCode.TOKEN_ADMIN_RIGHTS: "only an admin's API token carries admin rights",
     ReasonCode.TOKEN_RIGHT_NOT_HELD: (
-        "an API token carries only rights its user holds; {right} is not among them"
+        "an API token carries only rights its user holds; {right:right} is not among them"
     ),
-    ReasonCode.RIGHT_MISSING: "this needs the right {right}, which a role gives",
-    ReasonCode.ROLE_RIGHT_INVALID: "a role cannot give the right {right}",
+    ReasonCode.RIGHT_MISSING: "this needs the right {right:right}, which a role gives",
+    ReasonCode.ROLE_RIGHT_INVALID: "a role cannot give the right {right:right}",
     ReasonCode.ROLES_FROM_PROVIDER: (
         "the identity provider gives the roles of '{username}'; change them there"
     ),
@@ -1127,7 +1133,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ),
     ReasonCode.RULE_CONDITIONS_DROPPED: (
         "an update dropped every condition of this version of rule '{rule}' or of one of its "
-        "condition steps: it matches no document and is neither saved, applied nor switched on"
+        "condition steps: it matches no document and is neither saved, applied nor activated"
     ),
     ReasonCode.RULE_WEBHOOK_GONE: (
         "rule '{rule}': its webhook is gone or no longer belongs to whoever saved the rule; "
@@ -1139,7 +1145,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.TASK_NO_ANSWER: "webhook '{webhook}' gave no answer in time",
     ReasonCode.TASK_ERROR: "webhook '{webhook}' answered with an error: {reason}",
     ReasonCode.TASK_INVALID: "the answer of webhook '{webhook}' is invalid: {detail}",
-    ReasonCode.TASK_TOO_LARGE: "the answer of webhook '{webhook}' is larger than {limit} bytes",
+    ReasonCode.TASK_TOO_LARGE: "the answer of webhook '{webhook}' is larger than {limit:bytes}",
     ReasonCode.TASK_UNDELIVERED: (
         "the request could not be delivered to webhook '{webhook}': {error}"
     ),
@@ -1175,7 +1181,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ),
     ReasonCode.BULK_IDS_AND_FILTER: "name the documents or give a filter, not both",
     ReasonCode.PRESET_YAML_UNREADABLE: "line {line:number}: {detail}",
-    ReasonCode.PRESET_TOO_LARGE: "a preset has at most {max:number} bytes",
+    ReasonCode.PRESET_TOO_LARGE: "a preset has at most {max:bytes}",
     ReasonCode.PRESET_TOO_MANY: "a preset holds at most {max:number} things",
     ReasonCode.PRESET_SECTION_UNKNOWN: (
         "line {line:number}: '{section}' is no section of a preset; not taken"
@@ -1208,7 +1214,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.NOT_IBAN: "'{value}' is not a valid IBAN",
     ReasonCode.FACT_KIND_UNKNOWN: "'{kind}' is no kind of fact Lekto knows",
     ReasonCode.FACT_NOT_IN_TEXT: "'{value}' does not appear in the text",
-    ReasonCode.FACT_NOT_ASKED: "a fact '{kind}' was not asked for",
+    ReasonCode.FACT_NOT_ASKED: "a fact '{kind:identifier_kind}' was not asked for",
     ReasonCode.HOLDER_NOT_LISTED: "'{value}' was not among the numbers asked about",
     ReasonCode.HOLDER_KIND_UNKNOWN: "'{holder}' is no holder Lekto knows",
     ReasonCode.HOLDER_NAME_NOT_NEAR: "the name '{name}' does not stand near the number",
@@ -1274,7 +1280,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ),
     ReasonCode.RECOMMEND_CONFIRM_NAMED: "{count:number} documents name '{name}' as its holder",
     ReasonCode.RECOMMEND_REJECT_FOREIGN: (
-        "in {count:number} documents of '{name}' it is someone else's"
+        "documents of '{name}' where it is someone else's: {count:number}"
     ),
     ReasonCode.RECOMMEND_REJECT_CONTACTS: "in documents of {count:number} contacts",
     ReasonCode.IDENTIFIER_CONTACT_UNCLEAR: (
@@ -1328,6 +1334,9 @@ TEMPLATES: Mapping[ReasonCode, str] = {
         "'{field}' belongs to no other type: give it one or delete it in its own dialog"
     ),
     ReasonCode.FIELD_NOT_FOR_TYPE: "field '{field}' does not apply to this document type",
+    ReasonCode.FIELD_VALUE_REFUSED: (
+        "field '{field}' takes {type:field_type} and does not accept {value}"
+    ),
     ReasonCode.NOT_A_URL: "invalid URL '{value}'",
     ReasonCode.URL_NOT_HTTP: "URL must be absolute http(s), got '{value}'",
     ReasonCode.RECEIPT_IN_FUTURE: "created_at: not in the future",
@@ -1343,7 +1352,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.URL_INVALID: "the URL is not valid",
     ReasonCode.URL_SCHEME: "the URL must start with http:// or https://",
     ReasonCode.URL_NO_HOST: "the URL needs a host",
-    ReasonCode.URL_CREDENTIALS: "the URL must not contain a user name or password",
+    ReasonCode.URL_CREDENTIALS: "the URL must not contain a username or password",
     ReasonCode.URL_FRAGMENT: "the URL must not have a fragment",
     ReasonCode.WEBHOOK_PRIVATE_ADMINS: (
         "only the webhook of an admin or a role with manage:private_webhooks may reach an "
@@ -1380,8 +1389,8 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ),
     ReasonCode.SEARCH_NO_EMBEDDINGS: "searched by words only: no embeddings are set up",
     ReasonCode.SEARCH_EMBED_TIMEOUT: (
-        "searched by words only: the meaning of the query was not ready within "
-        "{seconds:number} seconds"
+        "searched by words only: the meaning of the query was not ready in time (limit: "
+        "{seconds:number} s)"
     ),
     ReasonCode.SEARCH_EMBED_FAILED: (
         "searched by words only: the embedding service could not give the meaning of the query"
@@ -1397,7 +1406,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.CLASSIFIER_NOT_CONFIGURED: "no classifier is configured",
     ReasonCode.MAIL_UNREACHABLE: "the mail server {host} cannot be reached",
     ReasonCode.MAIL_TLS_FAILED: "no secure connection to the mail server {host}",
-    ReasonCode.MAIL_LOGIN_FAILED: "the mail server refused the user name or the password",
+    ReasonCode.MAIL_LOGIN_FAILED: "the mail server refused the username or the password",
     ReasonCode.MAIL_FOLDER_MISSING: "the mailbox has no folder '{folder}'",
     ReasonCode.MAIL_SERVER_ERROR: "the mail server answered with an error: {detail}",
     ReasonCode.MAIL_PASSWORD_UNREADABLE: (
@@ -1456,11 +1465,11 @@ TEMPLATES: Mapping[ReasonCode, str] = {
         "'{user}', for whom it took every mail without a rule, is deleted or deactivated: "
         "such mails are not taken now"
     ),
-    ReasonCode.WEBHOOK_FAILING: "Lekto switched it off after repeated failed deliveries",
+    ReasonCode.WEBHOOK_FAILING: "Lekto paused it after repeated failed deliveries",
     ReasonCode.WEBHOOK_TEMPLATE_FACT_KIND_GONE: (
-        "Lekto switched it off: its body writes '{kind}', a kind of number Lekto no longer knows"
+        "Lekto paused it: its body writes '{kind}', a kind of number Lekto no longer knows"
     ),
-    ReasonCode.DELIVERY_WEBHOOK_OFF: "the webhook is switched off",
+    ReasonCode.DELIVERY_WEBHOOK_OFF: "the webhook is paused",
     ReasonCode.DELIVERY_OWNER_INACTIVE: "the owner's account is not active",
     ReasonCode.DELIVERY_DOCUMENT_UNAVAILABLE: "the document is not available to the owner",
     ReasonCode.DELIVERY_OWNER_NO_ADMIN: "the owner is no admin any more",
@@ -1636,6 +1645,7 @@ class Action(StrEnum):
     EDIT_PAGES = "edit_pages"
     RESET_OWN_PASSWORD = "reset_own_password"
     TURN_OFF_OWN_TOTP = "turn_off_own_totp"
+    REMOVE_OWN_LINK = "remove_own_link"
 
 
 ACTIONS: Mapping[Action, str] = {
@@ -1673,6 +1683,7 @@ ACTIONS: Mapping[Action, str] = {
     Action.EDIT_PAGES: "edit the pages of this document",
     Action.RESET_OWN_PASSWORD: "reset their own password here",
     Action.TURN_OFF_OWN_TOTP: "turn off their own TOTP here",
+    Action.REMOVE_OWN_LINK: "remove their own link to the identity provider here",
 }
 
 
@@ -1693,6 +1704,11 @@ KINDS: Mapping[str, str] = {
     "action": "action",
     "field_type": "field_type",
     "identifier_kind": "identifier_kind",
+    "period": "period",
+    "right": "right",
+    "model_call": "model_call",
+    "bytes": "bytes",
+    "media_types": "media_types",
 }
 """The kinds a template may give a parameter (after its colon; none: text), by the name the
 catalog gives them: `number` a number, `percent` a fraction from 0 to 1, `date` a day in ISO
@@ -1705,7 +1721,11 @@ a list of names one after the other (spaces a document went through), `reason` a
 (`Reason.to_json`), `list` a list of names, quoted and joined by commas, `nodes` a list of
 nodes of the pipeline (`ocr`, ...), `thing` what something is, as an English noun (`document
 type`, `title`), `action` one of `Action` (what only some may do), `field_type` a field's data
-type (`amount`), `identifier_kind` a kind of identifier or fact (`invoice_number`)."""
+type (`amount`), `identifier_kind` a kind of identifier or fact (`invoice_number`), `period` its
+first and last day in ISO 8601 (`2026-01-01/2026-03-31`), `right` a right (`manage:contacts`),
+`model_call` a request to the language model (`propose`), `bytes` a size in bytes, `media_types` a
+list of media types (`application/pdf`). A client writes each in its words: what is a code, a size
+or a day has a kind, text is only what stands as it is (a name, a value read, a path)."""
 
 
 class _Formatter(string.Formatter):
@@ -1727,8 +1747,10 @@ class _Formatter(string.Formatter):
                 )
             case "path":
                 return " → ".join(str(item) for item in _items(value))
-            case "list":
+            case "list" | "media_types":
                 return ", ".join(f"'{item}'" for item in _items(value))
+            case "bytes":
+                return f"{value} bytes"
             case "nodes":
                 return ", ".join(str(item) for item in _items(value))
             case "action":

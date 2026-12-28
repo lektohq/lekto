@@ -7,7 +7,6 @@
 	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
-	import { ChannelList } from '#lib/channel-list.svelte.ts';
 	import ChannelSection from '#lib/components/system/ChannelSection.svelte';
 	import FolderDialog from '#lib/components/system/FolderDialog.svelte';
 	import MailboxDialog from '#lib/components/system/MailboxDialog.svelte';
@@ -19,6 +18,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { session } from '#lib/session.svelte.ts';
 	import { switchFolder, switchMailbox } from '#lib/rules/switch.ts';
+	import { SwitchList } from '#lib/switch-list.svelte.ts';
 
 	// The tab "Eingangskanäle" of the page "System", for who manages the intake: the ways documents come in
 	// besides the web UI and the API, one section each (`ChannelSection`): the mailboxes Lekto
@@ -28,36 +28,32 @@
 	// (`mailbox.fetched`, `intake_folder.scanned`). A new folder only an admin makes, since only
 	// an admin sets where it is (`set_intake_files`). The provider of a mailbox sends the browser
 	// back here after a sign-in: a toast says that it went well, an alert why not.
-	const mail = new ChannelList(() => unwrap(api.GET('/api/v1/mailboxes')));
-	const folder = new ChannelList(() => unwrap(api.GET('/api/v1/intake-folders')));
+	const mail = new SwitchList(() => unwrap(api.GET('/api/v1/mailboxes')));
+	const folder = new SwitchList(() => unwrap(api.GET('/api/v1/intake-folders')));
 	let mailOpen = $state(false);
 	let mailEditing = $state<mailboxes.Mailbox | null>(null);
 	let folderOpen = $state(false);
 	let folderEditing = $state<folders.IntakeFolder | null>(null);
 
 	const signInProblem = $derived(mailSignInError(page.url.searchParams.get('error')));
-
 	onMount(() => {
-		void mail.load();
-		void folder.load();
-		if (page.url.searchParams.has('signed_in')) {
-			toast.success(m.mail_sign_in_done());
-			// Once: not again when the page loads anew.
-			void goto(tabLink('intake'), { replace: true, reset: false });
-		}
+		if (!page.url.searchParams.has('signed_in')) return;
+		toast.success(m.mail_sign_in_done());
+		// Once: not again when the page loads anew.
+		void goto(tabLink('intake'), { replace: true, reset: false });
 	});
 
-	// The end of a run shows in its row at once, and after a break of the stream the lists load
-	// anew.
-	onMount(() => events.on('mailbox.fetched', () => void mail.load()));
-	onMount(() => events.on('intake_folder.scanned', () => void folder.load()));
+	// The lists load when the tab opens and after a break of the stream; the end of a run shows in
+	// its row at once.
 	$effect(() => {
-		if (events.generation === 0) return;
+		void events.generation;
 		untrack(() => {
 			void mail.load();
 			void folder.load();
 		});
 	});
+	onMount(() => events.on('mailbox.fetched', () => void mail.load()));
+	onMount(() => events.on('intake_folder.scanned', () => void folder.load()));
 
 	let newMailbox = $state<HTMLElement | null>(null);
 	let newFolder = $state<HTMLElement | null>(null);
@@ -106,7 +102,7 @@
 		info={m.intake_mail_info()}
 		newLabel={m.mailbox_new()}
 		none={m.mailbox_none()}
-		channels={mail.channels}
+		channels={mail.items}
 		problem={mail.problem}
 		busy={mail.busy}
 		row={mailRow}
@@ -129,7 +125,7 @@
 		info={m.intake_folder_info()}
 		newLabel={m.folder_new()}
 		none={m.folder_none()}
-		channels={folder.channels}
+		channels={folder.items}
 		problem={folder.problem}
 		busy={folder.busy}
 		row={folderRow}

@@ -227,12 +227,12 @@ def text_pdf(lines: list[str], *, signed: bool = False, page: str = "") -> bytes
     return pdf(text_lines("F1", 24, 36, 72, 760, lines), signed=signed, page=page)
 
 
-def printout_pdf(title: str, lines: list[str]) -> bytes:
+def printout_pdf(title: str, lines: list[str], *, page: str = "") -> bytes:
     """A page printed by a program: `title` in Helvetica, below it `lines` in Courier (an empty
-    line stays empty)."""
+    line stays empty). `page`: as in `pdf`."""
     heading = text_lines("F1", 14, 0, 60, 790, [title])
     content = f"{heading} {text_lines('F2', 9.5, 13.5, 60, 750, lines)}"
-    return pdf(content, fonts=("Helvetica", "Courier"))
+    return pdf(content, fonts=("Helvetica", "Courier"), page=page)
 
 
 def text_lines(font: str, size: float, leading: float, x: float, y: float, lines: list[str]) -> str:

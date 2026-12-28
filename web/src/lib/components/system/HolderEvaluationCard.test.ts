@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { kindLabel } from '#lib/identifiers.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { fakeApi } from '#lib/testing/api.ts';
+import { fakeApi, inTurn, newer, problem, type Route } from '#lib/testing/api.ts';
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import HolderEvaluationCard from './HolderEvaluationCard.svelte';
 
@@ -28,16 +28,17 @@ describe('the holders against the decisions', () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				'GET /api/v1/automation/holders': () => ({
-					kinds: [
-						{ kind: 'email_domain', ...tally({ right: 2, unclear: 1 }) },
-						{ kind: 'iban', ...tally({ right: 29 }) },
-						// A kind this build does not know stands after the known ones, as it comes.
-						{ kind: 'lei', ...tally({ unread: 1 }) },
-						{ kind: 'customer_number', ...tally({ unread: 3 }) }
-					],
-					recommendation: tally({ right: 40, learned_rejected: 3, unclear: 25 })
-				})
+				// A kind this build does not know stands after the known ones, as it comes.
+				'GET /api/v1/automation/holders': () =>
+					newer({
+						kinds: [
+							{ kind: 'email_domain', ...tally({ right: 2, refused_confirmed: 1, unclear: 1 }) },
+							{ kind: 'iban', ...tally({ right: 29 }) },
+							{ kind: 'lei', ...tally({ unread: 1 }) },
+							{ kind: 'customer_number', ...tally({ unread: 3 }) }
+						],
+						recommendation: tally({ right: 40, learned_rejected: 3, unclear: 25 })
+					})
 			})
 		);
 		render(HolderEvaluationCard);
@@ -53,8 +54,13 @@ describe('the holders against the decisions', () => {
 		expect(rows[0].textContent).toContain(m.holders_of({ count: '29' }));
 		const cells = within(rows[4]).getAllByRole('cell');
 		expect(cells[1].textContent).toContain(m.holders_of({ count: '43' }));
-		expect(cells[2].className).toContain('text-lane-red-foreground');
-		expect(cells[3].className).not.toContain('text-lane-red-foreground');
+		const red = (row: HTMLElement) =>
+			within(row)
+				.getAllByRole('cell')
+				.map((cell) => cell.className.includes('text-lane-red-foreground'));
+		expect(red(rows[4])).toEqual([false, false, true, false, false, false]);
+		expect(red(rows[1])).toEqual([false, false, false, true, false, false]);
+		expect(red(rows[0])).not.toContain(true);
 		// Nothing told yet: no share, no ways wrong.
 		expect(within(rows[2]).getAllByRole('cell')[1].textContent?.trim()).toBe('–');
 	});
@@ -64,7 +70,9 @@ describe('the holders against the decisions', () => {
 		const asked: Record<string, string>[] = [];
 		const api = fakeApi({
 			'GET /api/v1/automation/holders': () => ({
-				kinds: [{ kind: 'iban', ...tally({ right: 41, learned_rejected: 2 }) }],
+				kinds: [
+					{ kind: 'iban', ...tally({ right: 41, learned_rejected: 2, refused_confirmed: 1 }) }
+				],
 				recommendation: tally({ right: 40 })
 			}),
 			'GET /api/v1/automation/holders/cases': (_, url) => {
@@ -98,6 +106,10 @@ describe('the holders against the decisions', () => {
 				outcome: m.holders_learned_rejected()
 			})
 		});
+		const which = { measure: kindLabel('iban'), outcome: m.holders_refused_confirmed() };
+		expect(
+			within(iban).getByRole('button', { name: m.holders_cases_open_one(which) }).textContent
+		).toContain('1');
 		await userEvent.click(number);
 		expect(testPage.state.holders).toEqual({ measure: 'iban', outcome: 'learned_rejected' });
 		const dialog = await screen.findByRole('dialog');
@@ -118,5 +130,90 @@ describe('the holders against the decisions', () => {
 		});
 		// The dialog stays under the Beam, in the same history entry.
 		expect(testPage.state.holders).toEqual({ measure: 'iban', outcome: 'learned_rejected' });
+	});
+});
+
+describe('the cases behind a number of the holders', () => {
+	const found = (count: number) => ({
+		cases: Array.from({ length: count }, (_, nth) => ({
+			kind: 'iban',
+			value: `DE89 ${nth}`,
+			ref: `r-${nth}`,
+			contact_id: 'c-1',
+			contact: 'Musterbank AG',
+			confirmed: false,
+			document_ids: ['d-1']
+		}))
+	});
+
+	/** The card with its one number, the cases behind it opened. */
+	async function opened(cases: Route) {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/automation/holders': () => ({
+					kinds: [{ kind: 'iban', ...tally({ learned_rejected: 1 }) }],
+					recommendation: tally()
+				}),
+				'GET /api/v1/automation/holders/cases': cases
+			})
+		);
+		goTo('/ui/system?tab=automation');
+		render(HolderEvaluationCard);
+		await userEvent.click(
+			await screen.findByRole('button', {
+				name: m.holders_cases_open_one({
+					measure: kindLabel('iban'),
+					outcome: m.holders_learned_rejected()
+				})
+			})
+		);
+		return within(await screen.findByRole('dialog'));
+	}
+
+	it('says that they could not be read, and reads them on request', async () => {
+		const dialog = await opened(
+			inTurn(
+				() => problem(500, { detail: 'boom' }),
+				() => found(1)
+			)
+		);
+		expect((await dialog.findByRole('alert')).textContent).toContain('boom');
+		await userEvent.click(dialog.getByRole('button', { name: m.retry() }));
+		expect(await dialog.findByText('Musterbank AG')).toBeTruthy();
+		expect(dialog.queryByRole('alert')).toBeNull();
+	});
+
+	it('says so where there is none any more', async () => {
+		const dialog = await opened(() => found(0));
+		expect(await dialog.findByText(m.holders_cases_none())).toBeTruthy();
+	});
+
+	it.each([
+		[99, false],
+		[100, true]
+	])('says of %i cases whether only the first are shown: %s', async (count, cut) => {
+		const dialog = await opened(() => found(count));
+		await dialog.findByText(m.holders_cases_beam());
+		expect(dialog.queryByText(m.holders_cases_first({ count: '100' })) !== null).toBe(cut);
+	});
+});
+
+describe('the holders that could not be counted', () => {
+	it('are said to be so, and counted on request', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/automation/holders': inTurn(
+					() => problem(500, { detail: 'boom' }),
+					() => ({ kinds: [], recommendation: tally() })
+				)
+			})
+		);
+		render(HolderEvaluationCard);
+		expect((await screen.findByRole('alert')).textContent).toContain('boom');
+		await userEvent.click(screen.getByRole('button', { name: m.retry() }));
+		expect(await screen.findByRole('table')).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 });

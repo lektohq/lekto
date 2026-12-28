@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-keyboard.md`.
 	import KeyHint from '#lib/components/KeyHint.svelte';
 	import { hinted } from '#lib/shortcut-hints.svelte.ts';
 	import { hintCaps, type Shortcut } from '#lib/shortcuts.ts';

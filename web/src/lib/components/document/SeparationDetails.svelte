@@ -105,7 +105,7 @@
 				{:else if groups.length > 1}
 					<span
 						class={cn(
-							'h-1.5 rounded-b border-2 border-t-0',
+							'h-1.5 rounded-b-xs border-2 border-t-0',
 							marked ? 'border-primary' : 'border-transparent'
 						)}
 						aria-hidden="true"
@@ -156,9 +156,13 @@
 			</span>
 			<span class="text-xs text-muted-foreground">
 				{#if !sheet}
-					{m.details_separate_as_it_came({ pages: formatNumber(separation.pages) })}
+					{separation.pages === 1
+						? m.details_separate_as_it_came_one()
+						: m.details_separate_as_it_came({ count: formatNumber(separation.pages) })}
 				{:else if parts.length === 0 || separation.version === null}
-					{m.details_separate_only_sheets({ pages: formatNumber(separation.pages) })}
+					{separation.pages === 1
+						? m.details_separate_only_sheets_one()
+						: m.details_separate_only_sheets({ count: formatNumber(separation.pages) })}
 				{:else}
 					{m.details_separate_stack_kept({
 						pages: formatNumber(separation.pages),

@@ -1,3 +1,4 @@
+import { waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { calls, fakeApi, noContent } from '#lib/testing/api.ts';
 import { forgetMeaningSearch, warmSearch } from './meaning-search.ts';
@@ -30,13 +31,13 @@ describe('warming the search', () => {
 		warmSearch(1_000_000);
 		warmSearch(1_030_000);
 		warmSearch(1_060_000);
-		await vi.waitFor(() => expect(warmed(fetch)).toHaveLength(2));
+		await waitFor(() => expect(warmed(fetch)).toHaveLength(2));
 	});
 
 	it('does nothing without a search by meaning', async () => {
 		const fetch = stub(false);
 		warmSearch(1_000_000);
-		await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
 		await settled();
 		expect(warmed(fetch)).toHaveLength(0);
 	});

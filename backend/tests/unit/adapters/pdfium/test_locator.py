@@ -11,6 +11,7 @@ from lekto.core.domain.locations import Box
 from tests.builders import SAMPLES
 from tests.contracts.processing import TextLocatorContract
 from tests.samples.make_samples import LINES, pdf, text_lines, text_pdf
+from tests.unit.adapters.pdfium.test_layout import RUNS
 
 
 @pytest.fixture
@@ -55,6 +56,31 @@ async def test_boxes_follow_the_rotation_of_the_page(
     pdf.write_bytes(text_pdf(LINES, page=f"/Rotate {rotation}"))
     (places,) = await PdfiumTextLocator().locate(pdf, ["123,45"])
     assert near(places[0].boxes[0], *expected)
+
+
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+@pytest.mark.parametrize("run", RUNS)
+async def test_a_quote_over_two_lines_has_a_box_for_each_whichever_way_they_run(
+    tmp_path: Path, rotation: int, run: str
+) -> None:
+    """Read upright: the first line's, below it the second's, neither with the other's."""
+    matrix, turn = RUNS[run]
+    path = tmp_path / "turned.pdf"
+    path.write_bytes(
+        pdf(
+            f"BT /F1 10 Tf {matrix} 200 300 Tm (Rechnung Nummer 4711) Tj"
+            " 0 -20 Td (Betrag 123,45 EUR) Tj ET",
+            page=f"/Rotate {rotation}",
+        )
+    )
+    both = "Rechnung Nummer 4711 Betrag 123,45 EUR"
+    for (place,) in await PdfiumTextLocator().locate(path, ["4711 Betrag", both]):
+        first, second = sorted(
+            (box.turned(turn - rotation) for box in place.boxes), key=lambda box: box.y
+        )
+        assert first.y + first.height < second.y
+        assert first.width > first.height and second.width > second.height
+        assert second.x < first.x + 0.001
 
 
 async def test_a_hyphen_at_a_line_end_joins_the_word(tmp_path: Path) -> None:

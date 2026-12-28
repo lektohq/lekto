@@ -3,8 +3,9 @@
  * form of the editor as the API takes it, and a rule in one line for the list.
  */
 import type { components } from '#lib/api/schema.ts';
+import { tooLong } from '#lib/characters.ts';
 import { everyOf } from '#lib/every-of.ts';
-import type { Space } from '#lib/masterdata.svelte.ts';
+import type { IntakeSpace } from '#lib/masterdata.svelte.ts';
 import {
 	flagLabel,
 	importanceLabel,
@@ -257,7 +258,10 @@ export function formOf(rule: MailRule | null, mailboxId = '', typeId = ''): Mail
 
 /** The problems of the form in words, by key: `name`, `priority`, `mailbox`, `user`, and the
  * key of a condition, an empty group or a step (as the document rules' `validate`). */
-export function validate(form: MailRuleForm, spaces?: readonly Space[]): Record<string, string> {
+export function validate(
+	form: MailRuleForm,
+	spaces?: readonly IntakeSpace[]
+): Record<string, string> {
 	const problems = headProblems(form, headOf(form), spaces);
 	for (const item of conditionsOf(form.conditions)) {
 		if (!hasValue(item.op)) continue;
@@ -266,7 +270,7 @@ export function validate(form: MailRuleForm, spaces?: readonly Space[]): Record<
 			if (!isKeyword(value)) problems[item.key] = m.mail_rule_error_keyword();
 		} else if (value === '') {
 			problems[item.key] = m.rule_error_value();
-		} else if (item.field !== 'folder' && value.length > MAIL_TEXT_MAX) {
+		} else if (item.field !== 'folder' && tooLong(value, MAIL_TEXT_MAX)) {
 			problems[item.key] = m.rule_error_text_long({ max: formatNumber(MAIL_TEXT_MAX) });
 		}
 	}

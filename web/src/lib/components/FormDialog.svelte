@@ -1,11 +1,11 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-dialogs.md`.
 	import PhoneEditorBar, { FULL_SCREEN } from '#lib/components/PhoneEditorBar.svelte';
 	import type { Snippet } from 'svelte';
 	import AsyncForm from '#lib/components/AsyncForm.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import { phone } from '#lib/phone.svelte.ts';
+	import { phoneFrame } from '#lib/phone.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 	import DialogError from '#lib/components/DialogError.svelte';
 	import DialogFooter from '#lib/components/DialogFooter.svelte';
@@ -22,6 +22,7 @@
 	// `ondelete` deletes what the dialog edits, which then closes.
 	let {
 		open = $bindable(false),
+		inEntry,
 		title,
 		description,
 		submitLabel,
@@ -38,6 +39,8 @@
 		children: fields
 	}: {
 		open?: boolean;
+		/** The history entry holds whether it is open (`GuardedDialog`). */
+		inEntry?: boolean;
 		title: string;
 		description?: string;
 		submitLabel: string;
@@ -50,8 +53,9 @@
 		size?: 'sm' | 'md' | 'lg';
 		action: () => Promise<void>;
 		/** A second way to finish, at the start of the footer, without asking (an open
-		 * identifier: rejecting it beside confirming it). */
-		alternative?: { label: string; action: () => Promise<void> };
+		 * identifier: rejecting it beside confirming it); `disabled` while it is not possible
+		 * yet, on its own beside `disabled` of submitting. */
+		alternative?: { label: string; disabled?: boolean; action: () => Promise<void> };
 		/** Ask before Escape, a click beside the dialog or its X drop what was typed. */
 		guarded?: boolean;
 		/** The fields, told the error and the id of the text that says it, for a field's
@@ -74,7 +78,8 @@
 		<Button
 			type="button"
 			variant="outline"
-			class={phone.current ? 'mt-2' : ''}
+			class={phoneFrame.current ? 'mt-2' : ''}
+			disabled={alternative.disabled}
 			{busy}
 			onclick={() => run.start(alternative.action, close)}
 		>
@@ -85,6 +90,7 @@
 
 <GuardedDialog
 	bind:open
+	{inEntry}
 	held={run.busy}
 	dirty={guarded ? undefined : false}
 	ondelete={ondelete &&
@@ -98,18 +104,18 @@
 	{#snippet children({ changed, remove })}
 		<Dialog.Content
 			{size}
-			showCloseButton={!phone.current}
-			class={cn('flex flex-col overflow-hidden', phone.current && FULL_SCREEN)}
+			showCloseButton={!phoneFrame.current}
+			class={cn('flex flex-col overflow-hidden', phoneFrame.current && FULL_SCREEN)}
 		>
 			<AsyncForm
-				class={cn('flex min-h-0 flex-col gap-4', phone.current && 'flex-1 gap-0')}
+				class={cn('flex min-h-0 flex-col gap-4', phoneFrame.current && 'flex-1 gap-0')}
 				{action}
 				{run}
 				onchanged={changed}
 				ondone={close}
 			>
 				{#snippet children({ busy, error })}
-					{#if phone.current}
+					{#if phoneFrame.current}
 						<!-- On a phone the editor pattern of web/DESIGN.md: full screen, a bar on top. -->
 						<PhoneEditorBar
 							{title}
@@ -120,23 +126,31 @@
 							oncancel={close}
 						/>
 						<DialogError {error} id={errorId} />
-						<div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
-							{#if description}<p class="text-sm text-muted-foreground">{description}</p>{/if}
-							{@render fields(error, errorId)}
-							{@render other(busy)}
-							{@render remove?.()}
-						</div>
 					{:else}
 						<Dialog.Header>
 							<Dialog.Title>{title}</Dialog.Title>
 							{#if description}<Dialog.Description>{description}</Dialog.Description>{/if}
 						</Dialog.Header>
-						<!-- Title and footer stay; the fields scroll, the scrollbar at the dialog's edge. -->
-						<div
-							class="-mx-5 -my-1 flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-1"
-						>
-							{@render fields(error, errorId)}
-						</div>
+					{/if}
+					<!-- Title and footer stay; the fields scroll, the scrollbar at the dialog's edge. The
+					     same element in both frames, with the focus in it: a phone may turn, a keyboard
+					     take half the window. -->
+					<div
+						class={cn(
+							'flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain',
+							phoneFrame.current ? 'flex-1 p-4' : '-mx-5 -my-1 px-5 py-1'
+						)}
+					>
+						{#if phoneFrame.current && description}
+							<p class="text-sm text-muted-foreground">{description}</p>
+						{/if}
+						{@render fields(error, errorId)}
+						{#if phoneFrame.current}
+							{@render other(busy)}
+							{@render remove?.()}
+						{/if}
+					</div>
+					{#if !phoneFrame.current}
 						<DialogError {error} id={errorId} />
 						<DialogFooter {submitLabel} {destructive} {disabled} {busy} oncancel={close}>
 							{#snippet start()}

@@ -5,7 +5,7 @@
  * an option is about, regardless of case and of the order of the words ("Bäckerei Muster"
  * finds "Muster Bäckerei").
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents-lists.md`.
  */
 import { nameKey } from '#lib/name-key.ts';
 

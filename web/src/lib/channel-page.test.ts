@@ -11,7 +11,6 @@ import type { Component } from 'svelte';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
-import type { components } from '#lib/api/schema.ts';
 import { events } from '#lib/events.svelte.ts';
 import type { FolderFile } from '#lib/folder-log.ts';
 import { formatNumber } from '#lib/i18n.ts';
@@ -22,6 +21,7 @@ import { session } from '#lib/session.svelte.ts';
 import {
 	calls,
 	fakeApi,
+	held,
 	holdReads,
 	noContent,
 	problem,
@@ -29,16 +29,17 @@ import {
 	noAnswer
 } from '#lib/testing/api.ts';
 import { streamEvents } from '#lib/testing/events.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
 import { choose } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
-import { folderOf, mailboxOf, webhookOf } from '#lib/testing/system.ts';
+import { folderOf, mailboxOf, webhookOf, deliveryOf } from '#lib/testing/system.ts';
 import { settled } from '#lib/testing/time.ts';
+import { left } from '#lib/testing/layers.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
-
-type Delivery = components['schemas']['DeliveryOut'];
 
 /** A page of a channel: where it is, what its API answers, what it says. */
 interface ChannelPageCase {
@@ -71,6 +72,7 @@ interface ChannelPageCase {
 interface IntakePageCase extends ChannelPageCase {
 	tipText: (kept: string) => string;
 	runLabel: () => string;
+	runQueued: () => string;
 	/** A run on demand is `POST <api>/c1/<run>`. */
 	run: string;
 	/** The event that tells a run of the channel `id` ended. */
@@ -133,23 +135,7 @@ const FILE: FolderFile = {
 	next_rule: null
 };
 
-const DELIVERY: Delivery = {
-	id: 'd1',
-	webhook_id: 'c1',
-	event_id: 'e1',
-	event_type: 'document.filed',
-	document_id: 'doc-1',
-	attempt: 1,
-	started_at: '2026-10-27T08:15:59Z',
-	duration_ms: 48,
-	outcome: 'delivered',
-	status_code: 200,
-	error: null,
-	reason: null,
-	next_attempt_at: null,
-	document: { id: 'doc-1', title: 'Stadtwerke – Abschlag' },
-	document_hidden: false
-};
+const DELIVERY = deliveryOf({ webhook_id: 'c1' });
 
 const RULE = { id: 'r1', name: 'Post', enabled: true };
 
@@ -175,12 +161,13 @@ const INTAKE: IntakePageCase[] = [
 		deleted: m.mailbox_deleted,
 		tipText: (kept) => m.mailbox_log_info({ kept }),
 		runLabel: m.mailbox_fetch,
+		runQueued: m.mailbox_fetch_queued,
 		run: 'fetch',
 		ended: (id) => ['mailbox.fetched', { mailbox_id: id }],
 		waiting: { rule: RULE, mails: 1 },
 		waitingText: () =>
 			m.mailbox_waiting_note_one({ rules: m.mailbox_waiting_rule({ name: 'Post', count: '1' }) }),
-		fallback: { code: 'mail_fallback_person_gone', params: { user: 'anna' } },
+		fallback: reasonOf('mail_fallback_person_gone', { user: 'anna' }),
 		dialog: { 'GET /api/v1/users': () => [], 'GET /api/v1/document-types': () => [] }
 	},
 	{
@@ -203,12 +190,13 @@ const INTAKE: IntakePageCase[] = [
 		deleted: m.folder_deleted,
 		tipText: (kept) => m.folder_log_info({ kept }),
 		runLabel: m.folder_scan,
+		runQueued: m.folder_scan_queued,
 		run: 'scan',
 		ended: (id) => ['intake_folder.scanned', { folder_id: id }],
 		waiting: { rule: RULE, files: 1 },
 		waitingText: () =>
 			m.folder_waiting_note_one({ rules: m.mailbox_waiting_rule({ name: 'Post', count: '1' }) }),
-		fallback: { code: 'folder_fallback_person_gone', params: { user: 'anna' } },
+		fallback: reasonOf('folder_fallback_person_gone', { user: 'anna' }),
 		dialog: { 'GET /api/v1/users': () => [] }
 	}
 ];
@@ -278,6 +266,11 @@ function serve(page: ChannelPageCase, routes: Routes = {}) {
 type Api = ReturnType<typeof fakeApi>;
 
 const move = (page: ChannelPageCase, { id } = FIRST) => goTo(`${page.address}/${id}`, { id });
+/** How someone goes on from the page of the first channel before an answer is there. */
+const WAYS_ON: [string, (page: ChannelPageCase, unmount: () => void) => void][] = [
+	['left the page', (_, unmount) => unmount()],
+	['went on to another channel', (page) => move(page, OTHER)]
+];
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
 const readsOf = (api: Api, start: string) =>
 	calls(api).filter((call) => call.startsWith(`GET ${start}`));
@@ -292,11 +285,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-	vi.restoreAllMocks();
 	events.stop();
 	events.generation = 0;
 	session.clear();
-	localStorage.clear();
 });
 
 describe('the pages that build on ChannelPage', () => {
@@ -342,7 +333,7 @@ describe.each(PAGES)('the page of $name', (page) => {
 	it('loads the log too when trying again brought the channel', async () => {
 		let down = true;
 		const api = serve(page, {
-			[`GET ${page.api}/c1`]: () => (down ? problem(503) : page.channel('c1', FIRST.name))
+			[`GET ${page.api}/c1`]: () => (down ? problem(500) : page.channel('c1', FIRST.name))
 		});
 		render(Page);
 		await screen.findByRole('alert');
@@ -403,12 +394,16 @@ describe.each(PAGES)('the page of $name', (page) => {
 		render(Page);
 		await screen.findByRole('table');
 		const user = userEvent.setup();
-		await user.click(screen.getByRole('button', { name: m.pagination_next() }));
-		await waitFor(() => expect(logReads(api, page).at(-1)).toMatch(/\?offset=25&limit=25$/));
+		const next = async () => {
+			await user.click(screen.getByRole('button', { name: m.pagination_next() }));
+			await waitFor(() => expect(logReads(api, page).at(-1)).toMatch(/\boffset=25&limit=25$/));
+		};
+		await next();
 		await user.click(view(page.view.label()));
 		await waitFor(() =>
 			expect(logReads(api, page).at(-1)).toMatch(`?${page.view.query}&offset=0&limit=25`)
 		);
+		await next();
 		await choose(
 			user,
 			screen.getByRole('combobox', { name: page.filter.label() }),
@@ -430,6 +425,27 @@ describe.each(PAGES)('the page of $name', (page) => {
 		);
 	});
 
+	it('tells a log that is empty from one in which nothing fits the choice', async () => {
+		const said = {
+			mails: [m.mailbox_mails_none(), m.mailbox_mails_none_chosen()],
+			files: [m.folder_files_none(), m.folder_files_none_chosen()],
+			deliveries: [m.delivery_none(), m.delivery_none_chosen()]
+		} as Record<string, string[]>;
+		const [none, noneChosen] = said[page.items];
+		serve(page, {
+			[`GET ${page.api}/c1/${page.items}`]: () => ({ items: [], total: 0, next_offset: null })
+		});
+		render(Page);
+		expect(await screen.findByText(none)).toBeTruthy();
+		await choose(
+			userEvent.setup(),
+			screen.getByRole('combobox', { name: page.filter.label() }),
+			page.filter.value
+		);
+		expect(await screen.findByText(noneChosen)).toBeTruthy();
+		expect(screen.queryByText(none)).toBeNull();
+	});
+
 	it('reads the channel and its log again after a break of the stream', async () => {
 		const api = serve(page);
 		render(Page);
@@ -442,6 +458,73 @@ describe.each(PAGES)('the page of $name', (page) => {
 		expect(channelReads(api, page)).toHaveLength(2);
 	});
 
+	it('stays as it is, the problem above, when a break of the stream leaves the server away', async () => {
+		let down = false;
+		const api = serve(page, {
+			[`GET ${page.api}/c1`]: () => (down ? problem(500) : page.channel('c1', FIRST.name)),
+			[`GET ${page.api}/c1/${page.items}`]: () => ({
+				items: [page.item],
+				total: 60,
+				next_offset: 25
+			})
+		});
+		render(Page);
+		const table = await screen.findByRole('table');
+		const user = userEvent.setup();
+		await user.click(screen.getByRole('button', { name: m.pagination_next() }));
+		await waitFor(() => expect(logReads(api, page).at(-1)).toMatch(/\?offset=25&limit=25$/));
+		down = true;
+		events.generation += 1;
+		expect(await screen.findByRole('alert')).toBeTruthy();
+		expect(table.isConnected).toBe(true);
+		down = false;
+		// Tried again, its log stands where it stood.
+		await user.click(screen.getByRole('button', { name: m.retry() }));
+		await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+		await settled();
+		expect(table.isConnected).toBe(true);
+		expect(logReads(api, page).at(-1)).toMatch(/\?offset=25&limit=25$/);
+	});
+
+	it('shows the newest answer for the channel, not the slowest', async () => {
+		const reads = held();
+		serve(page, { [`GET ${page.api}/c1`]: reads.route });
+		render(Page);
+		await waitFor(() => expect(reads.asked).toBe(1));
+		reads.answer(page.channel('c1', FIRST.name));
+		await screen.findByRole('table');
+		events.generation += 1;
+		await waitFor(() => expect(reads.asked).toBe(2));
+		events.generation += 1;
+		await waitFor(() => expect(reads.asked).toBe(3));
+		reads.answer(page.channel('c1', 'Zuhause'), 2);
+		await heading('Zuhause');
+		reads.answer(page.channel('c1', FIRST.name), 1);
+		await settled();
+		expect(await heading('Zuhause')).toBeTruthy();
+	});
+
+	it('keeps nothing of a channel that is gone or out of reach', async () => {
+		const next = held();
+		let gone = false;
+		serve(page, {
+			[`GET ${page.api}/c1`]: () => (gone ? problem(404) : page.channel('c1', FIRST.name)),
+			[`GET ${page.api}/c2`]: next.route
+		});
+		render(Page);
+		await screen.findByRole('table');
+		gone = true;
+		events.generation += 1;
+		expect(await screen.findByText(page.notFoundText())).toBeTruthy();
+		expect(screen.queryByRole('table')).toBeNull();
+		expect(screen.queryByText(FIRST.name)).toBeNull();
+		expect(screen.queryByRole('button', { name: m.retry() })).toBeNull();
+		// The next channel starts without the problem of this one.
+		move(page, OTHER);
+		await waitFor(() => expect(next.asked).toBe(1));
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
 	it('loads once when it opens after the stream broke before', async () => {
 		events.generation = 2; // two reconnects on earlier pages
 		const api = serve(page);
@@ -450,6 +533,18 @@ describe.each(PAGES)('the page of $name', (page) => {
 		await settled();
 		expect(channelReads(api, page)).toHaveLength(1);
 		expect(logReads(api, page)).toHaveLength(1);
+	});
+
+	it('takes the question about deleting the one before with it', async () => {
+		serve(page, channelApi(page, OTHER));
+		render(Page);
+		await userEvent.click(
+			await screen.findByRole('button', { name: page.deleteTitle(FIRST.name) })
+		);
+		await screen.findByRole('alertdialog', { name: page.deleteTitle(FIRST.name) });
+		move(page, OTHER);
+		await screen.findByText(OTHER.name);
+		await left('alertdialog');
 	});
 
 	it('says that the channel is deleted from its head, and goes back to the list', async () => {
@@ -465,6 +560,29 @@ describe.each(PAGES)('the page of $name', (page) => {
 		expect(calls(api)).toContain(`DELETE ${page.api}/c1`);
 		expect(said).toHaveBeenCalledExactlyOnceWith(page.deleted());
 	});
+
+	it.each(WAYS_ON)(
+		'takes nobody back who %s while it was deleted from its head, and says that it is',
+		async (_, goOn) => {
+			const said = vi.spyOn(toast, 'success').mockImplementation(() => '');
+			const late = held();
+			const api = serve(page, {
+				...channelApi(page, OTHER),
+				[`DELETE ${page.api}/c1`]: late.route
+			});
+			const { unmount } = render(Page);
+			const user = userEvent.setup();
+			await user.click(await screen.findByRole('button', { name: page.deleteTitle(FIRST.name) }));
+			const ask = await screen.findByRole('alertdialog');
+			await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
+			await waitFor(() => expect(late.asked).toBe(1));
+			goOn(page, unmount);
+			late.answer(noContent());
+			await settled(api);
+			expect(said).toHaveBeenCalledExactlyOnceWith(page.deleted());
+			expect(goto).not.toHaveBeenCalled();
+		}
+	);
 });
 
 describe.each(INTAKE)('the page of $name, which runs', (page) => {
@@ -510,6 +628,23 @@ describe.each(INTAKE)('the page of $name, which runs', (page) => {
 		expect(screen.getAllByRole('alert')).toHaveLength(1);
 	});
 
+	it('says nothing more of what waits once the channel is gone', async () => {
+		let gone = false;
+		serve(page, {
+			[`GET ${page.api}/c1`]: () => (gone ? problem(404) : page.channel('c1', FIRST.name)),
+			[`GET ${page.api}/c1/${page.items}/summary`]: () => ({
+				...page.summary,
+				waiting: [page.waiting]
+			})
+		});
+		render(Page);
+		expect(await screen.findByText(page.waitingText())).toBeTruthy();
+		gone = true;
+		events.generation += 1;
+		expect(await screen.findByText(page.notFoundText())).toBeTruthy();
+		expect(screen.queryByText(page.waitingText())).toBeNull();
+	});
+
 	it('reads the channel and its log again when a run of it ends, not when one of another does', async () => {
 		const send = streamEvents();
 		const api = serve(page);
@@ -537,17 +672,38 @@ describe.each(INTAKE)('the page of $name, which runs', (page) => {
 
 	it('starts a run on demand, one at a time', async () => {
 		const run = `POST ${page.api}/c1/${page.run}`;
-		const { promise, resolve } = Promise.withResolvers<Response>();
+		const { promise, resolve } = Promise.withResolvers<null>();
 		const api = serve(page, { [run]: () => promise });
 		render(Page);
 		await screen.findByRole('table');
 		const user = userEvent.setup();
-		const start = screen.getAllByRole<HTMLButtonElement>('button', { name: page.runLabel() })[0];
+		const start = screen.getAllByRole('button', { name: page.runLabel() })[0];
 		await user.click(start);
 		await waitFor(() => expect(calls(api)).toContain(run));
-		expect(start.disabled).toBe(true);
-		resolve(new Response(null, { status: 202 }));
-		await waitFor(() => expect(start.disabled).toBe(false));
+		expect(isOff(start)).toBe(true);
+		await user.click(start);
+		expect(calls(api).filter((call) => call === run)).toHaveLength(1);
+		resolve(null);
+		await waitFor(() => expect(isOff(start)).toBe(false));
+	});
+
+	it('says that a run on demand waits, and why none could be started', async () => {
+		const [waits, failed] = [vi.spyOn(toast, 'success'), vi.spyOn(toast, 'error')];
+		let down = false;
+		serve(page, {
+			[`POST ${page.api}/c1/${page.run}`]: () => (down ? problem(500, { detail: 'boom' }) : null)
+		});
+		render(Page);
+		await screen.findByRole('table');
+		const user = userEvent.setup();
+		const start = screen.getAllByRole('button', { name: page.runLabel() })[0];
+		await user.click(start);
+		await waitFor(() => expect(waits).toHaveBeenCalledExactlyOnceWith(page.runQueued()));
+		expect(failed).not.toHaveBeenCalled();
+		down = true;
+		await user.click(start);
+		await waitFor(() => expect(failed).toHaveBeenCalledExactlyOnceWith('boom'));
+		expect(waits).toHaveBeenCalledOnce();
 	});
 
 	it('closes its dialog and shows what it saved at once, before the channel is read anew', async () => {
@@ -561,7 +717,7 @@ describe.each(INTAKE)('the page of $name, which runs', (page) => {
 		const save = await screen.findByRole('button', { name: m.save() });
 		holdReads(api);
 		await user.click(save);
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect(await heading('Zuhause')).toBeTruthy();
 	});
 
@@ -581,7 +737,7 @@ describe.each(INTAKE)('the page of $name, which runs', (page) => {
 		await waitFor(() => expect(document.querySelector('h1')?.textContent).toContain(OTHER.name));
 		holdReads(api);
 		saved.resolve(page.channel('c1', FIRST.name));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect(document.querySelector('h1')?.textContent).toContain(OTHER.name);
 	});
 
@@ -606,4 +762,30 @@ describe.each(INTAKE)('the page of $name, which runs', (page) => {
 		// Not on the page of a channel that is gone.
 		expect(screen.queryByText(page.notFoundText())).toBeNull();
 	});
+
+	it.each(WAYS_ON)(
+		'takes nobody back who %s while its dialog deleted it, and says that it is',
+		async (_, goOn) => {
+			const said = vi.spyOn(toast, 'success').mockImplementation(() => '');
+			const late = held();
+			const api = serve(page, {
+				...channelApi(page, OTHER),
+				...page.dialog,
+				[`DELETE ${page.api}/c1`]: late.route
+			});
+			const { unmount } = render(Page);
+			const user = userEvent.setup();
+			await user.click(await screen.findByRole('button', { name: m.edit_do() }));
+			const dialog = await screen.findByRole('dialog');
+			await user.click(within(dialog).getByRole('button', { name: page.deleteTitle(FIRST.name) }));
+			const ask = await screen.findByRole('alertdialog');
+			await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
+			await waitFor(() => expect(late.asked).toBe(1));
+			goOn(page, unmount);
+			late.answer(noContent());
+			await settled(api);
+			expect(said).toHaveBeenCalledExactlyOnceWith(page.deleted());
+			expect(goto).not.toHaveBeenCalled();
+		}
+	);
 });

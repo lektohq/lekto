@@ -6,7 +6,8 @@
 	import { reasonText, reasonsText } from '#lib/reasons.ts';
 
 	// What a rule does to a document: field old → new, the webhooks it sends to, then its
-	// notes (skipped, conflicts, …) and the requests that would not go.
+	// notes (skipped, conflicts, …) and the requests that would not go. A field can come more than
+	// once: each tag it adds or removes is an effect of its own, and so is each note.
 	let {
 		effects,
 		notes = [],
@@ -27,7 +28,7 @@
 </script>
 
 <ul class="flex flex-col gap-0.5">
-	{#each effects as effect (effect.field)}
+	{#each effects as effect, index (index)}
 		<li>
 			{fieldLabel(effect.field, lookup)}:
 			{describeValue(effect.old, lookup)} → {describeValue(effect.new, lookup)}
@@ -36,7 +37,7 @@
 	{#each sends as id (id)}
 		<li>{m.rule_sends_to({ webhook: webhookName(id) })}</li>
 	{/each}
-	{#each notes as note (note.field + note.kind)}
+	{#each notes as note, index (index)}
 		<li class="text-muted-foreground">
 			{fieldLabel(note.field, lookup)}:
 			{reasonsText(note.reasons, note.reason, { field: (name) => fieldLabel(name, lookup) })}

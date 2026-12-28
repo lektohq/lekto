@@ -85,6 +85,23 @@ class SqlInboxRepository(InboxRepository):
         rows = (await self._tx.read(statement.where(*criteria).order_by(*order).limit(limit))).all()
         return await self._entries(rows)
 
+    async def order(
+        self, viewer: UserId, *, editor: UserId | None, limit: int
+    ) -> list[tuple[DocumentId, InboxGroup]]:
+        first = func.min(_rank())
+        statement = (
+            select(_documents.c.id, first.label("inbox_rank"))
+            .select_from(_with_questions(viewer))
+            .where(_open(), *_whose(editor))
+            .group_by(_documents.c.id)
+            .order_by(first.asc(), _documents.c.id.desc())
+            .limit(limit)
+        )
+        by_rank = tuple(InboxGroup)
+        return [
+            (DocumentId(row.id), by_rank[row.inbox_rank]) for row in await self._tx.read(statement)
+        ]
+
     async def entry(self, viewer: UserId, document: DocumentId) -> InboxEntry | None:
         rows = (
             await self._tx.read(

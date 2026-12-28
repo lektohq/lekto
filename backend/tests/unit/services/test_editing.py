@@ -305,6 +305,43 @@ async def test_a_file_changed_meanwhile_stops_the_edit_and_leaves_nothing(world:
         assert await uow.documents.count_all() == 1
 
 
+async def test_pages_chosen_from_an_earlier_file_are_not_taken_from_the_one_now(
+    world: World,
+) -> None:
+    owner, document = await received(world)
+    caller = Actor(owner.id)
+    await world.pipeline().new_version(
+        caller, document.id, incoming(fake_pdf(3, "other pages")), filename="other.pdf"
+    )
+    await world.drain()
+    before = world.object_store.keys("originals/")
+    parts = [part(1, 2, replaces=True)]
+    read = {document.id: document.sha256}
+    with pytest.raises(ConcurrencyError) as refused:
+        await world.editing.edit(caller, document.id, parts, originals=read)
+    async with world.uow() as uow:
+        now = await uow.documents.get(document.id)
+    assert refused.value.reason == because(ReasonCode.PAGES_CHANGED_MEANWHILE, document=now.title)
+    assert world.object_store.keys("originals/") == before
+    # Chosen from the file it has now, the same parts are taken.
+    result = await world.editing.edit(
+        caller, document.id, parts, originals={document.id: now.sha256}
+    )
+    assert [view.document.id for view in result.documents] == [document.id]
+
+
+async def test_the_files_read_are_those_of_the_documents_edited(world: World) -> None:
+    owner, document = await received(world)
+    other = await world.arrive(owner, fake_pdf(1, "another"), filename="another.pdf")
+    with pytest.raises(ValidationError, match="originals"):
+        await world.editing.edit(
+            Actor(owner.id),
+            document.id,
+            [part(1, 2, replaces=True)],
+            originals={other.id: other.sha256},
+        )
+
+
 async def test_a_part_that_cannot_be_stored_leaves_no_other(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:

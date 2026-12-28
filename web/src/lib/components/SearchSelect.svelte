@@ -16,6 +16,7 @@
 	import type { Snippet } from 'svelte';
 	import PickerShell from '#lib/components/PickerShell.svelte';
 	import * as Command from '#lib/components/ui/command/index.ts';
+	import { disabledWhen } from '#lib/disabled-when.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { matchesWords, searchWords, withMade, nameFree } from '#lib/picking.ts';
 	import { cn } from '#lib/utils.ts';
@@ -122,7 +123,7 @@
 		{...props}
 		type="button"
 		{id}
-		{disabled}
+		{@attach disabledWhen(disabled)}
 		role="combobox"
 		aria-label={ariaLabel}
 		aria-invalid={ariaInvalid}

@@ -1,3 +1,5 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
+
 import { unwrap } from '#lib/api/call.ts';
 import { api } from '#lib/api/client.ts';
 import type { components } from '#lib/api/schema.ts';
@@ -19,43 +21,58 @@ export function tokensChanged(): void {
 /**
  * The caller's API tokens, read once for everything that shows them or asks whether one
  * exists: the list of the tab API-Tokens, the shortcut's card beside it, the hint of the upload
- * dialog. Read again after a change (`tokensChanged`) and for another user.
+ * dialog. Read again as one of these cards opens, after a change (`tokensChanged`) and for
+ * another user.
  */
 class Tokens {
-	/** Null until read, and when the read failed. */
+	/** Null until read for the user signed in; kept where a later read fails. */
 	list = $state<Token[] | null>(null);
 	/** Why the last read failed; null when it did not. */
 	failure = $state<unknown>(null);
 	#read: string | null = null;
 	#reading: Promise<void> = Promise.resolve();
+	/** Whether the last read is still on its way. */
+	#waiting = false;
+	/** Whose tokens `list` holds. */
+	#owner: string | null = null;
 
-	/** Read the list, unless it is read (or on its way) for this user and this state of the
-	 * tokens; `again` reads it in any case ("Erneut versuchen"). Called in an effect, it runs
-	 * again after a change. */
+	/** The user signed in and the state of their tokens: what a read is for. */
+	#wanted(): string {
+		return `${session.user?.id ?? ''}:${tokenChanges.version}`;
+	}
+
+	/** Read the list, unless it was read for this user and this state of the tokens; `again`:
+	 * also then (a card that opens, "Erneut versuchen"). A read on its way serves everyone who
+	 * asks. Called in an effect, it runs again after a change. */
 	load(again = false): Promise<void> {
-		const wanted = `${session.user?.id ?? ''}:${tokenChanges.version}`;
-		if (!again && this.#read === wanted) return this.#reading;
-		this.#read = wanted;
+		const wanted = this.#wanted();
+		if (this.#read === wanted && (this.#waiting || !again)) return this.#reading;
+		const owner = session.user?.id ?? '';
+		if (this.#owner !== owner) [this.#owner, this.list, this.failure] = [owner, null, null];
+		[this.#read, this.#waiting] = [wanted, true];
+		const answered = (take: () => void) => {
+			if (this.#wanted() !== wanted) return; // of before a change, or another user's
+			this.#waiting = false;
+			take();
+		};
 		this.#reading = unwrap(api.GET('/api/v1/auth/tokens')).then(
-			(list) => {
-				if (this.#read === wanted) [this.list, this.failure] = [list, null];
-			},
-			(failure: unknown) => {
-				if (this.#read === wanted) [this.list, this.failure] = [null, failure];
-			}
+			(list) => answered(() => ([this.list, this.failure] = [list, null])),
+			(failure: unknown) => answered(() => (this.failure = failure))
 		);
 		return this.#reading;
 	}
 
-	/** The token `id` is revoked: gone at once, while the list is read again. */
-	revoked(id: string): void {
-		if (this.list) this.list = without(this.list, id);
+	/** The token `id` is revoked, without it every token: gone at once, while the list is read
+	 * again. */
+	revoked(id?: string): void {
+		if (this.list) this.list = id === undefined ? [] : without(this.list, id);
 		tokensChanged();
 	}
 
 	/** Whether a token that only uploads exists (the shortcut is set up); null while that is
-	 * not known: not read yet, or the read failed. */
+	 * not known: not read yet, or the last read failed. */
 	get hasUploadToken(): boolean | null {
+		if (this.failure !== null) return null;
 		return this.list?.some((token) => token.scope === 'upload') ?? null;
 	}
 }

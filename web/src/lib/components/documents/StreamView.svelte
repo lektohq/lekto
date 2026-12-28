@@ -43,11 +43,18 @@
 	// runs down, newest first. Lanes beyond the limit come folded and open on demand. `version`
 	// changes when documents change: the stream loads again, and stays where the person looks
 	// (the month scrolled to, the lanes unfolded). Only the stream of other filters opens anew.
+	// `onread` hears each time its lanes have been read, and for which `query`.
 	let {
 		query,
 		lookup,
-		version = 0
-	}: { query: ReturnType<typeof apiQuery>; lookup: Lookup | null; version?: number } = $props();
+		version = 0,
+		onread
+	}: {
+		query: ReturnType<typeof apiQuery>;
+		lookup: Lookup | null;
+		version?: number;
+		onread?: (query: ReturnType<typeof apiQuery>) => void;
+	} = $props();
 
 	let stream = $state<StreamOut | null>(null);
 	let problem = $state<string | null>(null);
@@ -58,22 +65,25 @@
 	// (an event, a retry) does not count.
 	let opened = $state(0);
 	let openedFor: string | null = null;
+	// The query by its content: the same filters in another address ask for nothing.
+	const key = $derived(JSON.stringify(query));
 
 	$effect(() => {
-		const asked = query;
-		const key = JSON.stringify(asked);
+		const asked = key;
 		void attempt;
 		void version;
 		let current = true;
-		void unwrap(api.GET('/api/v1/documents/stream', { params: { query: asked } })).then(
+		const params = { query: untrack(() => query) };
+		void unwrap(api.GET('/api/v1/documents/stream', { params })).then(
 			(found) => {
 				if (!current) return;
 				stream = found;
 				problem = null;
-				if (key !== openedFor) {
-					openedFor = key;
+				if (asked !== openedFor) {
+					openedFor = asked;
 					opened++;
 				}
+				onread?.(params.query);
 			},
 			(error) => {
 				if (current) problem = describeError(error);
@@ -202,9 +212,10 @@
 {/snippet}
 
 {#if problem}
-	<LoadProblem {problem} onretry={() => attempt++} />
-{:else if !stream}
-	<Loading />
+	<div class={[stream && 'mb-4']}><LoadProblem {problem} onretry={() => attempt++} /></div>
+{/if}
+{#if !stream}
+	{#if !problem}<Loading />{/if}
 {:else if lanes.length === 0}
 	<EmptyNote>{m.stream_none()}</EmptyNote>
 {:else}
@@ -315,11 +326,11 @@
 												aria-hidden="true"
 											/>
 										{/if}
-										<CutText text={laneTitle(lane, lookup)} class="line-clamp-2" />
+										<CutText text={laneTitle(lane, lookup)} class="line-clamp-2 break-words" />
 									</span>
 									<!-- What a branch refers to stands there, as on a phone: not only on hover. -->
 									{#if joined(lane)}
-										<span class="line-clamp-2 pl-3 text-xs text-muted-foreground">
+										<span class="line-clamp-2 pl-3 text-xs break-words text-muted-foreground">
 											{joined(lane)}
 										</span>
 									{:else if lane.number}

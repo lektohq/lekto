@@ -20,13 +20,13 @@
 	import Segmented from '#lib/components/Segmented.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import SelectionBar from '#lib/components/SelectionBar.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 	import { usageLabel } from '#lib/components/UsageCount.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { ChoiceBox } from '#lib/components/ui/choice/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import * as Table from '#lib/components/ui/table/index.ts';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { shown } from '#lib/facts.ts';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
@@ -62,6 +62,7 @@
 	// shows those alone, and "Empfohlene übernehmen" confirms every one recommended to confirm,
 	// over all pages, after asking. Rejecting is never done at once.
 	let { query = '' }: { query?: string } = $props();
+	const words = $derived(query.trim());
 
 	type Source = '' | OpenIdentifier['source'];
 	const SIZE = 50;
@@ -74,6 +75,7 @@
 	let kind = $state('');
 	let counts = $state<OpenPage['counts']>({ learned: 0, suggested: 0 });
 	let kinds = $state<OpenPage['kinds']>({});
+	// Chosen across the pages of one list; another source, kind or words let go of them.
 	let chosen = $state<Record<string, OpenIdentifier>>({});
 	let busy = $state(false);
 	// The open dialog lives in the history entry (`page.state.identifier`): the back button
@@ -112,7 +114,6 @@
 			}
 		};
 		// Words go in the body, never in an address (web/DESIGN.md).
-		const words = query.trim();
 		const found = await learnOpenRefs(
 			unwrap(
 				words
@@ -137,7 +138,8 @@
 	// Again for other words, a moment after the last key.
 	const again = coalesced(() => void list.reload(), TYPING_PAUSE_MS);
 	$effect(() => {
-		void query;
+		void words;
+		chosen = {};
 		again();
 		// The first time at once; the list is no dependency of the effect.
 		untrack(() => {
@@ -157,6 +159,7 @@
 	function show(next: string) {
 		onlyRecommended = next === 'recommended';
 		source = onlyRecommended ? '' : (next as Source);
+		chosen = {};
 		void list.reload();
 	}
 
@@ -186,6 +189,7 @@
 
 	function narrow(next: string) {
 		kind = next;
+		chosen = {};
 		void list.reload();
 	}
 
@@ -267,12 +271,13 @@
 {#snippet advice(item: OpenIdentifier, tip: boolean)}
 	{@const advised = item.recommendation}
 	{#if advised && tip}
-		<Tooltip.Root>
-			<Tooltip.Trigger type="button" class="rounded-full">
-				<AdviceBadge advice={advised} spoken />
-			</Tooltip.Trigger>
-			<Tooltip.Content>{reasonText(advised.reason)}</Tooltip.Content>
-		</Tooltip.Root>
+		<Tip text={reasonText(advised.reason)}>
+			{#snippet children(props)}
+				<button {...props} type="button" class="rounded-full">
+					<AdviceBadge advice={advised} spoken />
+				</button>
+			{/snippet}
+		</Tip>
 	{:else if advised}
 		<AdviceBadge advice={advised} spoken />
 	{:else}
@@ -352,16 +357,18 @@
 
 	{#if selection.length > 0 && !phone.current}{@render bar()}{/if}
 
+	<!-- A page that did not load leaves the identifiers of the one before, under its problem. -->
 	<PanelState
-		problem={list.error && !list.loaded ? describeError(list.error) : null}
+		problem={list.error ? describeError(list.error) : null}
 		loading={!list.loaded}
 		empty={!list.empty
 			? null
-			: openTotal(counts) === 0 && !query.trim()
+			: openTotal(counts) === 0 && !words
 				? m.open_none()
 				: m.open_none_found()}
-		onretry={() => list.reload()}
-	>
+		onretry={() => list.retry()}
+	/>
+	{#if list.items.length > 0}
 		{#if phone.current}
 			<Card.Root size="flush" class="overflow-hidden">
 				<div
@@ -512,7 +519,7 @@
 			size={list.size}
 			onchange={(page) => list.go(page)}
 		/>
-	</PanelState>
+	{/if}
 
 	{#if selection.length > 0 && phone.current}{@render bar()}{/if}
 </div>
@@ -530,7 +537,9 @@
 
 <ConfirmDialog
 	bind:open={asking}
-	title={m.open_confirm_recommended_title({ count: formatNumber(toConfirm) })}
+	title={toConfirm === 1
+		? m.open_confirm_recommended_title_one()
+		: m.open_confirm_recommended_title({ count: formatNumber(toConfirm) })}
 	description={m.open_confirm_recommended_hint()}
 	confirmLabel={m.open_confirm_recommended_do({ count: formatNumber(toConfirm) })}
 	destructive={false}

@@ -30,8 +30,10 @@ page. The result names what was uploaded, the duplicates, and what was skipped (
 
 Behind HTTPS, the web UI installs as an app (**Install the app**,
 [Reverse proxy](../start/reverse-proxy.md#the-web-ui-as-an-app)). Installed on a phone, it stands
-in the share menu: share a PDF or a photo from any app with Lekto. On iPhone, iPad and Mac the
-shortcut does the same from the share menu and from Finder: [Shortcut](shortcut.md).
+in the share menu: share a PDF or a photo from any app with Lekto, then choose **Upload** or
+**Discard**. Until then the files stay on the phone, for an hour at most, and the inbox says that
+they wait; signing out removes them. On iPhone, iPad and Mac the shortcut does the same from the
+share menu and from Finder: [Shortcut](shortcut.md).
 
 ## Separator sheets
 
@@ -62,12 +64,12 @@ or add reaches any server Lekto's network reaches: give the role only to people 
   afterwards (**Mail afterwards**: mark as read, set a flag or a keyword, move it to a folder or
   to the trash). A mail no rule takes goes by the mailbox's fallback: nothing, or everything for
   one person. If that person is deactivated or deleted, the fallback becomes nothing and the
-  mailbox says why.
-- A mail no rule took waits for one: a rule switched on later takes it at the next fetch. This
-  holds for the latest 500 mails of a mailbox. While no rule is on and the fallback is nothing,
-  Lekto therefore stops reading at 500 mails, says so at the mailbox, and reads on once a rule
-  is on. So a new mailbox loses nothing while you write its first rule. One exception: a mailbox
-  that takes the unread mails leaves out what you read elsewhere while it is stopped.
+  mailbox says why. A rule stays with its mailbox: for another one, add a new rule.
+- A mail no rule took waits for one: a rule activated later takes it at the next fetch. This
+  holds for the latest 500 mails of a mailbox. While no rule is active and the fallback is
+  nothing, Lekto therefore stops reading at 500 mails, says so at the mailbox, and reads on once
+  a rule is active. So a new mailbox loses nothing while you write its first rule. One exception:
+  a mailbox that takes the unread mails leaves out what you read elsewhere while it is stopped.
 - A rule's conditions look at the **Sender**, the **Recipient (To/Cc)**, the **Subject**, the
   **Folder**, the **Attachments**, the **Keywords**, the **Flag** and the **Importance**. Before
   you switch a rule on, Lekto shows what it would do with the mails it fetched last.
@@ -76,6 +78,8 @@ or add reaches any server Lekto's network reaches: give the role only to people 
   documents of one mail are related to each other, and each names where it came from: the
   mailbox, the rule, the sender and the subject.
 - An attachment Lekto has already is related to the mail instead of uploaded twice.
+- Deleting a mailbox in Lekto deletes its rules and its log with it; the mails on the server and
+  the documents made of them stay.
 
 The mail server's certificate, a server of your own and the time limits:
 [Network](../run/network.md#mailboxes).
@@ -169,7 +173,8 @@ or a folder another program fills, brings its files in so.
   still waiting.
 - A file no rule takes goes by the folder's fallback: nothing (it stays and is taken once a rule
   matches), or everything for one person. If that person is deactivated or deleted, the
-  fallback becomes nothing and the folder says why.
+  fallback becomes nothing and the folder says why. A rule stays with its folder: for another
+  one, add a new rule.
 - **Once taken**, Lekto deletes the file, or moves it to the **Target**, by default `done/`. A
   file Lekto cannot take goes to `failed/` and shows at the folder, with a notification. A
   relative target lies in the folder and is not read; an absolute one lies elsewhere in the
@@ -179,6 +184,8 @@ or a folder another program fills, brings its files in so.
 - The folder's page shows, for each file, what Lekto took in, by which rule, and where the file
   went. The documents name where they came from: the folder, the rule, the subfolder and the
   file name.
+- Deleting a folder in Lekto deletes its rules and its log with it; the files in it and the
+  documents made of them stay.
 
 ## Through the API
 

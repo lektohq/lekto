@@ -20,7 +20,7 @@
 	const conditions = $derived(channel.treeOf(rule));
 </script>
 
-<dl class="grid gap-x-6 gap-y-4 sm:grid-cols-[10rem_1fr]">
+<dl class="grid grid-cols-1 gap-x-6 gap-y-4 break-words sm:grid-cols-[10rem_minmax(0,1fr)]">
 	<dt class="text-sm font-medium text-muted-foreground">{channel.texts.place()}</dt>
 	<dd>{place}</dd>
 	<dt class="text-sm font-medium text-muted-foreground">{m.rule_conditions()}</dt>

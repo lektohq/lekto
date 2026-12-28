@@ -1,7 +1,7 @@
 // What the dialog of a mailbox and the dialog of an intake folder do the same way: the footer, the
 // test of the connection or the check of the paths, and what happens when the dialog is shown
 // another object.
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,7 +9,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import {
 	fakeApi,
-	json,
+	inTurn,
 	noContent,
 	problem,
 	recording,
@@ -17,10 +17,12 @@ import {
 	type Sent,
 	held
 } from '#lib/testing/api.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import { optionsOf } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { folderOf, mailboxOf } from '#lib/testing/system.ts';
 import { settled } from '#lib/testing/time.ts';
+import { left } from '#lib/testing/layers.ts';
 import FolderDialog from './FolderDialog.svelte';
 import MailboxDialog from './MailboxDialog.svelte';
 
@@ -52,7 +54,8 @@ interface Channel {
 	queuedText: () => string;
 	/** The routes the dialog loads its choices from, besides the people. */
 	choices: Routes;
-	/** The id and the name of the stored object the dialogs show. */
+	/** The stored object the dialogs show, with its id and its name. */
+	object: { id: string; name: string };
 	id: string;
 	stored: string;
 	/** Shows the dialog of the stored object. */
@@ -95,6 +98,7 @@ const CHANNELS: Channel[] = [
 		runButton: () => m.mailbox_fetch(),
 		queuedText: () => m.mailbox_fetch_queued(),
 		choices: { 'GET /api/v1/document-types': () => [] },
+		object: MAILBOX,
 		id: MAILBOX.id,
 		stored: MAILBOX.name,
 		show: (handlers) => {
@@ -141,6 +145,7 @@ const CHANNELS: Channel[] = [
 		runButton: () => m.folder_scan(),
 		queuedText: () => m.folder_scan_queued(),
 		choices: {},
+		object: FOLDER,
 		id: FOLDER.id,
 		stored: FOLDER.name,
 		show: (handlers) => {
@@ -182,10 +187,10 @@ function serve(channel: Channel, instead: Routes = {}) {
 						peopleFail ? problem(500, { detail: 'an unexpected error occurred' }) : PEOPLE,
 					...channel.choices,
 					[`POST ${channel.testPath}`]: () => channel.found,
-					[`POST ${channel.api}`]: () => json({}, 201),
-					[`PATCH ${channel.api}/${id}`]: () => ({}),
+					[`POST ${channel.api}`]: () => channel.object,
+					[`PATCH ${channel.api}/${id}`]: () => channel.object,
 					[`DELETE ${channel.api}/${id}`]: () => noContent(),
-					[`POST ${channel.api}/${id}/${channel.run}`]: () => noContent(),
+					[`POST ${channel.api}/${id}/${channel.run}`]: () => null,
 					...instead
 				},
 				sent
@@ -202,7 +207,6 @@ beforeEach(() => {
 
 afterEach(() => {
 	session.clear();
-	vi.restoreAllMocks();
 });
 
 describe.each(CHANNELS)('the dialog of a $name', (channel) => {
@@ -217,7 +221,7 @@ describe.each(CHANNELS)('the dialog of a $name', (channel) => {
 		const handlers = noHandlers();
 		channel.show(handlers);
 		await user.click(await screen.findByRole('button', { name: m.save() }));
-		await vi.waitFor(() => expect(handlers.onsaved).toHaveBeenCalledOnce());
+		await waitFor(() => expect(handlers.onsaved).toHaveBeenCalledOnce());
 		expect(handlers.ondeleted).not.toHaveBeenCalled();
 		const calls = sent.map((call) => `${call.method} ${call.path}`);
 		expect(calls).toContain(`PATCH ${channel.api}/${channel.id}`);
@@ -229,22 +233,64 @@ describe.each(CHANNELS)('the dialog of a $name', (channel) => {
 		const said = vi.spyOn(toast, 'success');
 		channel.show(noHandlers());
 		await user.click(await screen.findByRole('button', { name: channel.runButton() }));
-		await vi.waitFor(() => expect(said).toHaveBeenCalledWith(channel.queuedText()));
+		await waitFor(() => expect(said).toHaveBeenCalledWith(channel.queuedText()));
 		expect(sent.map((call) => `${call.method} ${call.path}`)).toContain(
 			`POST ${channel.api}/${channel.id}/${channel.run}`
 		);
 	});
 
-	it('frees the run button once the run is asked for', async () => {
+	it('holds the run button while it asks for the run, and frees it once it has', async () => {
 		const user = userEvent.setup();
 		const said = vi.spyOn(toast, 'success');
+		const asking = held();
+		serve(channel, { [`POST ${channel.api}/${channel.id}/${channel.run}`]: asking.route });
 		channel.show(noHandlers());
-		const button = (await screen.findByRole('button', {
-			name: channel.runButton()
-		})) as HTMLButtonElement;
+		const button = await screen.findByRole('button', { name: channel.runButton() });
 		await user.click(button);
-		await vi.waitFor(() => expect(said).toHaveBeenCalledWith(channel.queuedText()));
-		await vi.waitFor(() => expect(button.disabled).toBe(false));
+		expect(isOff(button)).toBe(true);
+		expect(document.activeElement).toBe(button);
+		await user.click(button);
+		expect(asking.asked).toBe(1);
+		asking.answer(null);
+		await waitFor(() => expect(said).toHaveBeenCalledWith(channel.queuedText()));
+		await waitFor(() => expect(isOff(button)).toBe(false));
+	});
+
+	it('says why the next run could not be asked for, and can be asked again', async () => {
+		const user = userEvent.setup();
+		const refused = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		const said = vi.spyOn(toast, 'success').mockImplementation(() => '');
+		serve(channel, {
+			[`POST ${channel.api}/${channel.id}/${channel.run}`]: inTurn(
+				() => problem(500, { detail: 'boom' }),
+				() => null
+			)
+		});
+		channel.show(noHandlers());
+		const button = await screen.findByRole('button', { name: channel.runButton() });
+		await user.click(button);
+		await waitFor(() => expect(refused).toHaveBeenCalledExactlyOnceWith('boom'));
+		expect(said).not.toHaveBeenCalled();
+		await user.click(button);
+		await waitFor(() => expect(said).toHaveBeenCalledExactlyOnceWith(channel.queuedText()));
+	});
+
+	it('says why its test failed, and shows what the next one finds instead', async () => {
+		const user = userEvent.setup();
+		serve(channel, {
+			[`POST ${channel.testPath}`]: inTurn(
+				() => problem(500, { detail: 'boom' }),
+				() => channel.found
+			)
+		});
+		channel.show(noHandlers());
+		await screen.findByLabelText(channel.askingField());
+		await user.click(testButton());
+		expect(await screen.findByText('boom')).toBeTruthy();
+		expect(screen.queryByText(channel.foundText())).toBeNull();
+		await user.click(testButton());
+		expect(await screen.findByText(channel.foundText())).toBeTruthy();
+		expect(screen.queryByText('boom')).toBeNull();
 	});
 
 	it('closes when deleted from its footer', async () => {
@@ -253,7 +299,7 @@ describe.each(CHANNELS)('the dialog of a $name', (channel) => {
 		await user.click(await screen.findByRole('button', { name: channel.deleteTitle() }));
 		const ask = await screen.findByRole('alertdialog');
 		await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
-		await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect(screen.queryByRole('alertdialog')).toBeNull();
 	});
 
@@ -264,7 +310,7 @@ describe.each(CHANNELS)('the dialog of a $name', (channel) => {
 		await user.click(await screen.findByRole('button', { name: channel.deleteTitle() }));
 		const ask = await screen.findByRole('alertdialog');
 		await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
-		await vi.waitFor(() => expect(handlers.ondeleted).toHaveBeenCalledExactlyOnceWith(channel.id));
+		await waitFor(() => expect(handlers.ondeleted).toHaveBeenCalledExactlyOnceWith(channel.id));
 		expect(handlers.onsaved).not.toHaveBeenCalled();
 		expect(sent.map((call) => `${call.method} ${call.path}`)).toContain(
 			`DELETE ${channel.api}/${channel.id}`
@@ -280,12 +326,13 @@ describe.each(CHANNELS)('the dialog of a $name', (channel) => {
 		channel.show(noHandlers());
 		const asking = await screen.findByLabelText(channel.askingField());
 		await user.click(testButton());
+		expect(isOff(testButton())).toBe(true);
 		await user.type(asking, 'x'); // what it asks with changes while the test runs
 		test.answer(channel.found);
 		await settled();
 		expect(screen.queryByText(channel.foundText())).toBeNull();
 		expect(screen.queryByText(channel.busyText())).toBeNull();
-		expect(testButton().disabled).toBe(false);
+		expect(isOff(testButton())).toBe(false);
 	});
 
 	it('keeps what is typed when the page reads the same object anew', async () => {
@@ -315,7 +362,7 @@ describe.each(CHANNELS)('the dialog of a $name', (channel) => {
 		);
 		await user.type(field(channel.own.label()), 'x');
 		await shown.another('Zweites');
-		await vi.waitFor(() => expect(field(m.field_name()).value).toBe('Zweites'));
+		await waitFor(() => expect(field(m.field_name()).value).toBe('Zweites'));
 		expect(field(channel.own.label()).value).toBe(channel.own.initial);
 	});
 
@@ -344,7 +391,7 @@ describe.each(CHANNELS)('the dialog of a $name', (channel) => {
 		expect(failure.parentElement!.textContent).toContain(channel.peoplePartText());
 		peopleFail = false;
 		await user.click(screen.getByRole('button', { name: m.retry() }));
-		await vi.waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+		await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
 		expect(sent.filter((call) => call.path === '/api/v1/users')).toHaveLength(2);
 	});
 

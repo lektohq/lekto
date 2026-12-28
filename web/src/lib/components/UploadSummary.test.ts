@@ -4,10 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { signIn } from '#lib/testing/session.ts';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, inTurn, json, noAnswer, problem } from '#lib/testing/api.ts';
+import { fakeApi, held, inTurn, noAnswer, problem } from '#lib/testing/api.ts';
+import { acceptedOf } from '#lib/testing/documents.ts';
 import { uploads } from '#lib/upload.svelte.ts';
 import UploadSummary from './UploadSummary.svelte';
-import { elapse, fakeTime } from '#lib/testing/time.ts';
+import { elapse, elapseUntil, fakeTime } from '#lib/testing/time.ts';
 
 const pdf = (name: string) => ({
 	file: new File(['%PDF-1.7'], name, { type: 'application/pdf' }),
@@ -31,8 +32,8 @@ describe('UploadSummary', () => {
 			'fetch',
 			fakeApi({
 				'POST /api/v1/documents': inTurn(
-					() => json({ id: 'doc-1' }, 202),
-					() => json({ id: 'doc-2' }, 202),
+					() => acceptedOf('doc-1'),
+					() => acceptedOf('doc-2'),
 					() => problem(409, { existing_document_id: 'doc-old' })
 				)
 			})
@@ -45,7 +46,7 @@ describe('UploadSummary', () => {
 				{ name: 'Scans/.DS_Store', reason: 'hidden' }
 			]
 		});
-		const summary = await vi.waitFor(() =>
+		const summary = await elapseUntil(() =>
 			screen.getByRole('region', { name: m.upload_summary_label() })
 		);
 		const line = [
@@ -54,7 +55,7 @@ describe('UploadSummary', () => {
 			m.upload_summary_skipped({ count: 2 })
 		].join(', ');
 		// Shown, and said once all files are through.
-		await vi.waitFor(() => expect(within(summary).getAllByText(line)).toHaveLength(2));
+		await elapseUntil(() => expect(within(summary).getAllByText(line)).toHaveLength(2));
 		expect(summary.querySelector('[aria-live="polite"]')?.textContent).toBe(line);
 		const twin = within(summary).getByText('twin.pdf').closest('li')!;
 		expect(within(twin).getByText(m.upload_duplicate())).toBeTruthy();
@@ -81,7 +82,7 @@ describe('UploadSummary', () => {
 	it('leads a failed shared file back to its share, to try again', async () => {
 		vi.stubGlobal(
 			'fetch',
-			fakeApi({ 'POST /api/v1/documents': () => problem(503, { detail: 'later' }) })
+			fakeApi({ 'POST /api/v1/documents': () => problem(500, { detail: 'later' }) })
 		);
 		render(UploadSummary);
 		uploads.add({ files: [pdf('shared.pdf')], skipped: [] }, { again: '/ui/share?id=12345' });
@@ -89,12 +90,27 @@ describe('UploadSummary', () => {
 		const summary = await screen.findByRole('region', { name: m.upload_summary_label() });
 		await waitFor(() => expect(uploads.active).toBe(false));
 		const shared = within(summary).getByText('shared.pdf').closest('li')!;
+		expect(within(shared).getByText('later')).toBeTruthy();
 		expect(within(shared).getByRole('link', { name: m.retry() }).getAttribute('href')).toBe(
 			'/ui/share?id=12345'
 		);
 		// A file dropped into the inbox is not kept anywhere: no way to send it again.
 		const dropped = within(summary).getByText('dropped.pdf').closest('li')!;
 		expect(within(dropped).queryByRole('link', { name: m.retry() })).toBeNull();
+	});
+
+	it('leads back to a share only once all of it is through: nothing is sent twice', async () => {
+		const uploading = held();
+		vi.stubGlobal('fetch', fakeApi({ 'POST /api/v1/documents': uploading.route }));
+		render(UploadSummary);
+		const files = [pdf('broken.pdf'), pdf('slow.pdf')];
+		uploads.add({ files, skipped: [] }, { again: '/ui/share?id=12345' });
+		await waitFor(() => expect(uploading.asked).toBe(2));
+		uploading.answer(problem(500, { detail: 'later' }), 0);
+		await screen.findByText('broken.pdf');
+		expect(screen.queryByRole('link', { name: m.retry() })).toBeNull();
+		uploading.answer(problem(500, { detail: 'later' }), 1);
+		await waitFor(() => expect(screen.getAllByRole('link', { name: m.retry() })).toHaveLength(2));
 	});
 
 	it('shows the progress while files are on their way', async () => {

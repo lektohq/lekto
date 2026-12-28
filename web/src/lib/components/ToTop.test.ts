@@ -10,7 +10,6 @@ async function scrollTo(y: number) {
 
 afterEach(async () => {
 	await scrollTo(0);
-	vi.restoreAllMocks();
 });
 
 describe('ToTop', () => {

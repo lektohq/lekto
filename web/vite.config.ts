@@ -7,6 +7,7 @@ import { svelteTesting } from '@testing-library/svelte/vite';
 import { defineConfig } from 'vitest/config';
 import { BASE } from './src/lib/base.ts';
 import { codeSplitting } from './vite-chunks.js';
+import { fontLicences } from './vite-fonts.js';
 import { pdfjsAssets } from './vite-pdfjs.js';
 import { swaggerAssets } from './vite-swagger.js';
 
@@ -15,6 +16,7 @@ export default defineConfig({
 		tailwindcss(),
 		pdfjsAssets(),
 		swaggerAssets(),
+		fontLicences(),
 		paraglideVitePlugin({
 			project: './project.inlang',
 			outdir: './src/lib/paraglide',
@@ -70,11 +72,15 @@ export default defineConfig({
 		// and gets this one back.
 		env: { TZ: 'Europe/Berlin' },
 		unstubEnvs: true,
-		// What a test puts in the place of a global (`fetch`, `EventSource`) is gone before the next.
+		// What a test puts in the place of a global (`fetch`, `EventSource`) is gone before the next,
+		// and so is each spy.
 		unstubGlobals: true,
+		restoreMocks: true,
 		// The colour tests read the palette's tokens from it (`?raw`).
 		css: { include: [/app\.css/] },
-		// Room for several waits of `asyncUtilTimeout` (tests/setup.ts) in one test.
-		testTimeout: 30_000
+		// Room for several waits of `asyncUtilTimeout` (tests/setup.ts) in one test, and in a hook,
+		// which may load a page with all it needs.
+		testTimeout: 30_000,
+		hookTimeout: 30_000
 	}
 });

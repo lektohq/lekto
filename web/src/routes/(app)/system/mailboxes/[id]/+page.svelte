@@ -111,11 +111,10 @@
 	{#if mailbox.failure}
 		<LoadProblem
 			problem={mailbox.failure.text}
-			onretry={mailbox.failure.final ? undefined : () => mailbox.open(id)}
+			onretry={mailbox.failure.final ? undefined : () => mailbox.retry()}
 		/>
-	{:else if !mailbox.channel}
-		<Loading />
 	{/if}
+	{#if !mailbox.channel && !mailbox.failure}<Loading />{/if}
 
 	<ChannelLogBar
 		{waiting}
@@ -236,7 +235,7 @@
 	bind:open={mailbox.editing}
 	mailbox={mailbox.channel}
 	onsaved={(changed) => void mailbox.saved(changed)}
-	ondeleted={() => void mailbox.deleted()}
+	ondeleted={(gone) => void mailbox.deleted(gone)}
 />
 <ConfirmDialog
 	bind:open={mailbox.removing}

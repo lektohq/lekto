@@ -8,12 +8,8 @@
 import ListTree from '@lucide/svelte/icons/list-tree';
 import type { Component } from 'svelte';
 import { factFilterLabel } from '#lib/facts.ts';
-import {
-	conditionsOfRef,
-	sealConditions,
-	type FilterConditions
-} from '#lib/filter-conditions.svelte.ts';
-import { conditionParts } from '#lib/filter-tree.ts';
+import { changeConditions, conditionsOfRef } from '#lib/filter-conditions.svelte.ts';
+import { conditionParts, withoutCondition, type ConditionItem } from '#lib/filter-tree.ts';
 import {
 	cleared,
 	FILTER_KINDS,
@@ -48,8 +44,8 @@ export interface FilterChip {
 	state: 'on' | 'not' | 'none';
 	/** The filters without it. */
 	without: Partial<Filters>;
-	/** A part of the conditions: the conditions without it, sealed as it goes (`dropChip`). */
-	rest?: FilterConditions | null;
+	/** One item of the conditions: the rest of them is sealed as it goes (`dropChip`). */
+	condition?: ConditionItem;
 	/** A tag, topic or group: drawn as its chip. */
 	tag?: Tag;
 	/** A contact: its logo or initials before the name. */
@@ -262,14 +258,19 @@ function conditionChips(ref: string, lookup: Lookup, lenses: readonly LensName[]
 		outlined: true,
 		state: 'on',
 		without: { conditions: null },
-		rest: part.rest,
+		condition: part.item,
 		symbol: part.icon
 	}));
 }
 
-/** The filters without `chip`: a part of the conditions takes the rest of them, sealed into
- * their reference (the API may refuse: it throws). */
-export async function dropChip(filters: Filters, chip: FilterChip): Promise<Filters> {
-	if (chip.rest === undefined) return { ...filters, ...chip.without };
-	return { ...filters, conditions: await sealConditions(chip.rest) };
+/** Lets `chip` go: `take` brings the filters without it to the page (done once they hold them).
+ * One of several conditions goes once the rest of them is sealed, in its turn
+ * (`changeConditions`); throws where the API refuses the rest. */
+export async function dropChip(
+	{ condition, without }: FilterChip,
+	filters: () => Filters,
+	take: (filters: Filters) => unknown
+): Promise<void> {
+	if (condition === undefined) await take({ ...filters(), ...without });
+	else await changeConditions(filters, (held) => withoutCondition(held, condition), take);
 }

@@ -5,17 +5,22 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import { parseDate, parseDateTime, type DateValue } from '@internationalized/date';
 	import { DatePicker } from 'bits-ui';
+	import * as Field from '#lib/components/ui/field/index.ts';
 	import { FIELD, FIELD_HEIGHT } from '#lib/components/ui/field-look.ts';
 	import { readIsoDay } from '#lib/dates.ts';
+	import { disabledWhen } from '#lib/disabled-when.ts';
 	import { getLocale, regionalLocale } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
+	import { onChange } from '#lib/watch.svelte.ts';
 
 	// A date in the language of the UI (web/DESIGN.md, "Fields"), not of the browser as the
 	// native date input has it: day, month and year to type, and a calendar beside them. The
 	// value is a day as the API writes it (`2026-10-26`), or '' for none. With `granularity`
 	// `minute` hour and minute follow, and the value is the local date and time
 	// (`2026-10-26T14:30`, as `min` and `max`).
+	// A date typed in part is no date yet: the value is '' then, as if there were none, and
+	// `onunreadable` tells the caller so as long as it is; left like that, the field says it.
 	let {
 		value = $bindable(''),
 		id,
@@ -27,7 +32,8 @@
 		invalid = false,
 		describedby,
 		class: className,
-		onchange
+		onchange,
+		onunreadable
 	}: {
 		value?: string;
 		id?: string;
@@ -42,7 +48,10 @@
 		describedby?: string;
 		class?: string;
 		onchange?: (value: string) => void;
+		onunreadable?: (unreadable: boolean) => void;
 	} = $props();
+
+	const partialId = $props.id();
 
 	function toDate(text: string | undefined): DateValue | undefined {
 		if (!text) return undefined;
@@ -76,9 +85,39 @@
 	/** The library's word for a part nobody has typed yet. */
 	const EMPTY = 'Empty';
 
-	// Once the calendar has closed, the value is read again, which clears a segment's mark of
-	// being typed; not while a date is half typed.
+	// The library keeps the text of a part somebody was in, shows it with the next value too and
+	// only then forgets it. A value chosen in the calendar or given from outside is read twice
+	// therefore, one typed here (`own`) is not.
 	let fresh = $state(0);
+	let own: string | null = null;
+	onChange(
+		() => value,
+		() => {
+			if (value !== own) fresh++;
+		}
+	);
+
+	// Some parts are typed, others not; once the field was left like that it says so (`told`), until
+	// the date is whole or none.
+	let partial = $state(false);
+	let calendar = $state(false);
+	let within = $state(false);
+	let told = $state(false);
+	$effect(() => {
+		if (!partial) told = false;
+		else if (!within && !calendar) told = true;
+	});
+
+	function readParts(segments: readonly { part: string; value: string }[]) {
+		// A part nobody has typed holds letters ("TT"), one that is typed its number.
+		const typed = segments.filter(({ part }) => part in PARTS).map(({ value }) => /\d/.test(value));
+		partial = typed.includes(true) && typed.includes(false);
+	}
+
+	$effect(() => {
+		onunreadable?.(partial);
+		return () => onunreadable?.(false);
+	});
 </script>
 
 {#snippet calendarHead()}
@@ -115,12 +154,11 @@
 		},
 		(next) => {
 			value = next ? written(next) : '';
+			own = calendar ? null : value;
 			onchange?.(value);
 		}
 	}
-	onOpenChangeComplete={(open) => {
-		if (!open && value) fresh++;
-	}}
+	bind:open={calendar}
 	{granularity}
 	{locale}
 	minValue={toDate(min)}
@@ -133,8 +171,14 @@
 	<DatePicker.Input
 		{id}
 		aria-label={label}
-		aria-invalid={invalid || undefined}
-		aria-describedby={describedby}
+		aria-invalid={invalid || told || undefined}
+		aria-describedby={[describedby, told && partialId].filter(Boolean).join(' ') || undefined}
+		onfocusin={() => (within = true)}
+		onfocusout={({ currentTarget, relatedTarget, target }) => {
+			// A window that loses the focus leaves it with the part: the person is not done here.
+			if (document.activeElement === target) return;
+			within = relatedTarget instanceof Node && currentTarget.contains(relatedTarget);
+		}}
 		class={cn(
 			FIELD,
 			FIELD_HEIGHT,
@@ -143,41 +187,46 @@
 			className
 		)}
 	>
-		{#snippet children({ segments })}
-			{#each segments as { part, value: text }, index (index)}
-				<DatePicker.Segment {part}>
-					{#snippet child({ props })}
-						{@const empty = props['aria-valuetext'] === EMPTY}
-						<span
-							{...props}
-							aria-label={PARTS[part]?.() ?? (props['aria-label'] as string | undefined)}
-							aria-valuetext={empty
-								? m.date_part_empty()
-								: (props['aria-valuetext'] as string | undefined)}
-							class={cn(
-								'rounded-xs px-0.5 tabular-nums outline-none focus:bg-primary/15 focus:text-foreground',
-								empty && 'text-muted-foreground',
-								part === 'literal' && 'px-0 text-muted-foreground'
-							)}
-						>
-							{text}
-						</span>
-					{/snippet}
-				</DatePicker.Segment>
-			{/each}
-			<DatePicker.Trigger
-				class="relative ml-auto grid size-8 place-items-center rounded-lg text-muted-foreground after:absolute after:-inset-1.5 hover:bg-secondary hover:text-foreground"
-				aria-label={m.date_pick()}
-			>
-				<CalendarIcon class="size-4" aria-hidden="true" />
-			</DatePicker.Trigger>
+		{#snippet child({ props: field, segments })}
+			<div {...field} {@attach () => readParts(segments)}>
+				{#each segments as { part, value: text }, index (index)}
+					<DatePicker.Segment {part}>
+						{#snippet child({ props })}
+							{@const empty = props['aria-valuetext'] === EMPTY}
+							<span
+								{...props}
+								aria-label={PARTS[part]?.() ?? (props['aria-label'] as string | undefined)}
+								aria-valuetext={empty
+									? m.date_part_empty()
+									: (props['aria-valuetext'] as string | undefined)}
+								class={cn(
+									'rounded-xs px-0.5 tabular-nums outline-none focus:bg-primary/15 focus:text-foreground',
+									empty && 'text-muted-foreground',
+									part === 'literal' && 'px-0 text-muted-foreground'
+								)}
+							>
+								{text}
+							</span>
+						{/snippet}
+					</DatePicker.Segment>
+				{/each}
+				<DatePicker.Trigger
+					{@attach disabledWhen(disabled)}
+					class="relative ml-auto grid size-8 place-items-center rounded-lg text-muted-foreground after:absolute after:-inset-1.5 enabled:hover:bg-secondary enabled:hover:text-foreground"
+					aria-label={m.date_pick()}
+				>
+					<CalendarIcon class="size-4" aria-hidden="true" />
+				</DatePicker.Trigger>
+			</div>
 		{/snippet}
 	</DatePicker.Input>
+	{#if told}<Field.Error id={partialId}>{m.date_partial()}</Field.Error>{/if}
 	<DatePicker.Portal>
 		<DatePicker.Content
+			aria-label={m.date_pick()}
 			sideOffset={6}
 			collisionPadding={8}
-			class="z-50 rounded-lg bg-popover p-3 text-popover-foreground shadow-md ring-1 ring-foreground/10"
+			class="z-50 max-h-(--bits-floating-available-height) overflow-y-auto rounded-lg bg-popover p-3 text-popover-foreground shadow-md ring-1 ring-foreground/10"
 		>
 			<DatePicker.Calendar>
 				{#snippet children({ months, weekdays })}

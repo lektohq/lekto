@@ -1,4 +1,6 @@
 <script lang="ts" module>
+	import type { Filters } from '#lib/filters.ts';
+
 	/** How many of the chosen documents have a document type (null: none). */
 	export interface TypeCount {
 		type: string | null;
@@ -17,13 +19,17 @@
 	}
 
 	/** The types of every hit, from the facets of the hits' filter: they count each type
-	 * without the filter's own choice of types, so a type outside a choice has no hits. */
+	 * without what the filter chooses of the types, so one it does not take has no hits. */
 	export function hitTypes(
 		facets: readonly { id: string | null; count: number }[],
-		chosen: readonly string[]
+		{ types, notTypes, without }: Pick<Filters, 'types' | 'notTypes' | 'without'>
 	): TypeCount[] {
+		const none = without.includes('document_type');
+		const any = types.length === 0 && !none;
+		const taken = (id: string | null) =>
+			id === null ? any || none : (any || types.includes(id)) && !notTypes.includes(id);
 		return facets
-			.filter((facet) => chosen.length === 0 || (facet.id !== null && chosen.includes(facet.id)))
+			.filter((facet) => taken(facet.id))
 			.map((facet) => ({ type: facet.id, count: facet.count }));
 	}
 </script>
@@ -66,6 +72,9 @@
 
 	let fieldId = $state('');
 	let value = $state<InputValue>('');
+	/** What the value's input shows cannot be read (`FieldValueInput`): sent, it would remove the
+	 * value of all of them. */
+	let unreadable = $state(false);
 
 	const field = $derived(fields.find((entry) => entry.id === fieldId) ?? null);
 	const total = $derived(types?.reduce((sum, entry) => sum + entry.count, 0) ?? 0);
@@ -132,7 +141,7 @@
 	title={m.bulk_field_title()}
 	description={m.bulk_hint({ documents })}
 	{submitLabel}
-	disabled={field === null}
+	disabled={field === null || unreadable}
 	action={() => start({ kind: 'set_field', field_id: fieldId, value: apiValue })}
 >
 	<Field.Field>
@@ -172,7 +181,15 @@
 		{/if}
 		<Field.Field>
 			<Field.Label for="bulk-field-value">{m.bulk_field_value()}</Field.Label>
-			<FieldValueInput {field} bind:value id="bulk-field-value" />
+			<!-- Anew for each field: a date typed in part is nothing of the next. -->
+			{#key field.id}
+				<FieldValueInput
+					{field}
+					bind:value
+					id="bulk-field-value"
+					onunreadable={(is) => (unreadable = is)}
+				/>
+			{/key}
 			<Field.Description>{m.bulk_field_empty()}</Field.Description>
 		</Field.Field>
 	{/if}

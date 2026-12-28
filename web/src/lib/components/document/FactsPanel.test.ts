@@ -1,9 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { session } from '#lib/session.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
-import { calls, fakeApi, sentTo } from '#lib/testing/api.ts';
+import { calls, fakeApi, problem, sentTo } from '#lib/testing/api.ts';
+import { factsOf, foundOf, numberOf } from '#lib/testing/facts.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import { contactOf, lookupOf, tagOf } from '#lib/testing/master-data.ts';
 import type { Facts } from '#lib/facts.ts';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
@@ -129,7 +132,7 @@ beforeEach(() => {
 	fetchMock = fakeApi({
 		[`POST /api/v1/contacts/${UTILITY}/identifiers`]: () => contactOf({ id: UTILITY }),
 		[`POST /api/v1/contacts/${BANK}/identifiers`]: () => contactOf({ id: BANK }),
-		'POST /api/v1/documents/doc-1/facts/decisions': () => FACTS
+		'POST /api/v1/documents/doc-1/facts/decisions': () => factsOf()
 	});
 	vi.stubGlobal('fetch', fetchMock);
 });
@@ -194,6 +197,35 @@ describe('FactsPanel', () => {
 		await fireEvent.click(customer);
 		expect(onmark).toHaveBeenLastCalledWith(spans, true, kind);
 		expect(customer.getAttribute('aria-pressed')).toBe('true');
+	});
+
+	it('marks the row under the pointer before the one kept, which a second click lets go', async () => {
+		const onmark = vi.fn();
+		const kept = numberOf('invoice_number', '4711', {
+			spans: [{ start: 30, end: 34, locations: [] }]
+		});
+		const decided = numberOf('contract_number', 'V-12345', {
+			origins: ['person'],
+			state: 'added',
+			spans: [{ start: 50, end: 57, locations: [] }]
+		});
+		const facts = factsOf({ numbers: [kept], decided: [decided] });
+		render(FactsPanel, props({ onmark, facts }));
+		const row = (kind: () => string) =>
+			screen.getByRole('button', { name: new RegExp(`^${kind()}`) });
+		const marked = () => onmark.mock.lastCall;
+		const number = [kept.spans, m.identifier_kind_invoice_number()];
+		await fireEvent.click(row(m.identifier_kind_invoice_number));
+		expect(marked()).toEqual([number[0], true, number[1]]);
+
+		const other = row(m.identifier_kind_contract_number).closest('[role="presentation"]')!;
+		await fireEvent.mouseEnter(other);
+		expect(marked()).toEqual([decided.spans, false, m.identifier_kind_contract_number()]);
+		await fireEvent.mouseLeave(other);
+		expect(marked()).toEqual([number[0], false, number[1]]);
+
+		await fireEvent.click(row(m.identifier_kind_invoice_number));
+		expect(marked()).toEqual([[], false, '']);
 	});
 
 	it('lists the document’s numbers and marks them', async () => {
@@ -310,6 +342,34 @@ describe('FactsPanel', () => {
 		});
 	});
 
+	it('shows one form at a time, to attach an identifier or to decide about a fact', async () => {
+		const number = {
+			kind: 'invoice_number' as const,
+			value: '4711',
+			written: '4711',
+			origins: ['pattern' as const],
+			state: 'found' as const,
+			spans: []
+		};
+		render(FactsPanel, props({ facts: { ...FACTS, editable: true, numbers: [number] } }));
+		const user = userEvent.setup();
+		const decide = screen.getByRole('button', {
+			name: m.facts_decide_value_label({ value: '4711' })
+		});
+		const value = () => screen.queryByRole('textbox', { name: m.facts_decide_value() });
+		const targets = () =>
+			screen.queryByRole('radiogroup', {
+				name: m.facts_attach_title({ kind: m.identifier_kind_customer_number() })
+			});
+
+		await user.click(decide);
+		expect([value() !== null, targets() !== null]).toEqual([true, false]);
+		await user.click(screen.getAllByRole('button', { name: pinAny })[0]);
+		expect([value() !== null, targets() !== null]).toEqual([false, true]);
+		await user.click(decide);
+		expect([value() !== null, targets() !== null]).toEqual([true, false]);
+	});
+
 	it('attaches an identifier to another contact, found by searching', async () => {
 		render(FactsPanel, props());
 		const user = userEvent.setup();
@@ -355,6 +415,55 @@ describe('FactsPanel', () => {
 			topic_id: 'p2',
 			from_document_id: 'doc-1'
 		});
+	});
+
+	it('waits for the other contact, and points to the document’s topic where that one has it', async () => {
+		const topic = (id: string, name: string) => tagOf({ id, name, scope: 'topic' });
+		const withTopics = lookupOf({
+			...lookup,
+			contacts: [
+				{ ...lookup.contacts[0], topic_ids: ['p2'] },
+				{ ...lookup.contacts[1], topic_ids: ['p1', 'p3'] }
+			],
+			tags: [topic('p1', 'Arbeit'), topic('p2', 'Kranken'), topic('p3', 'Recht')]
+		});
+		render(FactsPanel, props({ lookup: withTopics, topicId: 'p1' }));
+		const user = userEvent.setup();
+		await user.click(screen.getAllByRole('button', { name: pinAny })[0]);
+		const taken = (name: string) =>
+			screen.queryByRole('button', { name: m.picker_change({ name }) }) !== null;
+		const attach = () => screen.getByRole('button', { name: m.facts_attach() });
+		// The document's contact does not have the document's topic.
+		expect(taken('Arbeit')).toBe(false);
+		expect(isOff(attach())).toBe(false);
+
+		await user.click(screen.getByRole('radio', { name: m.facts_attach_other() }));
+		expect(isOff(attach())).toBe(true);
+		await choose(user, screen.getByLabelText(m.facts_attach_other(), { selector: 'button' }), BANK);
+		expect(isOff(attach())).toBe(false);
+		expect(taken('Arbeit')).toBe(true);
+		await user.click(attach());
+		expect(await sentTo(fetchMock, `POST /api/v1/contacts/${BANK}/identifiers`)).toEqual({
+			kind: 'customer_number',
+			value: '12345678',
+			topic_id: 'p1',
+			from_document_id: 'doc-1'
+		});
+	});
+
+	it('takes a fact as it was found for no decision to undo', async () => {
+		const found = numberOf('invoice_number', '4711');
+		const corrected = numberOf('contract_number', 'V-12345', { state: 'corrected' });
+		const facts = factsOf({ editable: true, numbers: [found, corrected] });
+		render(FactsPanel, props({ facts }));
+		const undoAt = async (value: string) => {
+			await userEvent.click(
+				screen.getByRole('button', { name: m.facts_decide_value_label({ value }) })
+			);
+			return screen.queryAllByRole('button', { name: m.facts_decide_undo() }).length;
+		};
+		expect(await undoAt('4711')).toBe(0);
+		expect(await undoAt('V-12345')).toBe(1);
 	});
 
 	it('lets an editor correct, reject and add a fact (#145)', async () => {
@@ -415,6 +524,94 @@ describe('FactsPanel', () => {
 		});
 	});
 
+	it('keeps what was typed and chosen, with the reason, when a decision or attaching fails', async () => {
+		const failure = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		const refused = () => problem(409, { detail: 'Decided meanwhile.' });
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				[`POST /api/v1/contacts/${UTILITY}/identifiers`]: refused,
+				'POST /api/v1/documents/doc-1/facts/decisions': refused
+			})
+		);
+		const onchanged = vi.fn();
+		const facts = { ...FACTS, editable: true };
+		render(FactsPanel, props({ facts, onchanged }));
+		const user = userEvent.setup();
+		await user.click(
+			screen.getByRole('button', { name: m.facts_decide_value_label({ value: '12345678' }) })
+		);
+		const value = screen.getByRole('textbox', { name: m.facts_decide_value() });
+		await user.type(value, '9');
+		await user.click(screen.getByRole('button', { name: m.facts_decide_save() }));
+		await waitFor(() => expect(failure).toHaveBeenCalledExactlyOnceWith('Decided meanwhile.'));
+		expect(value).toHaveProperty('value', '123456789');
+
+		await user.click(screen.getAllByRole('button', { name: pinAny })[0]);
+		await user.click(screen.getByRole('button', { name: m.facts_attach() }));
+		await waitFor(() => expect(failure).toHaveBeenCalledTimes(2));
+		expect(failure).toHaveBeenLastCalledWith('Decided meanwhile.');
+		expect(screen.getByRole('radiogroup')).toBeTruthy();
+		expect(onchanged).not.toHaveBeenCalled();
+	});
+
+	it('closes the form to attach where a decision is opened', async () => {
+		render(FactsPanel, props({ facts: { ...FACTS, editable: true } }));
+		await userEvent.click(screen.getAllByRole('button', { name: pinAny })[0]);
+		expect(screen.getByRole('radiogroup')).toBeTruthy();
+		await userEvent.click(
+			screen.getByRole('button', { name: m.facts_decide_value_label({ value: '12345678' }) })
+		);
+		expect(screen.queryByRole('radiogroup')).toBeNull();
+	});
+
+	it('offers to correct a value at the contact too only to who maintains the contacts', async () => {
+		const offered = async (...roles: ('manage:contacts' | 'manage:contacts_create')[]) => {
+			signIn('user', { roles });
+			const view = render(FactsPanel, props({ admin: false, facts: { ...FACTS, editable: true } }));
+			await userEvent.click(
+				screen.getByRole('button', { name: m.facts_decide_value_label({ value: '12345678' }) })
+			);
+			await userEvent.type(screen.getByRole('textbox', { name: m.facts_decide_value() }), '9');
+			const choices = screen.queryAllByRole('checkbox', {
+				name: m.facts_decide_at_contact({ contact: 'Stadtwerke Musterstadt GmbH' })
+			});
+			view.unmount();
+			return choices.length;
+		};
+		expect(await offered('manage:contacts')).toBe(1);
+		expect(await offered('manage:contacts_create')).toBe(0);
+	});
+
+	it('offers no decision about an identifier Lekto did not keep, and no pin for a rejected one', () => {
+		const kept = foundOf('customer_number', '1111');
+		const unkept = foundOf('customer_number', '2222', { kept: false });
+		const rejected = foundOf('customer_number', '3333', { state: 'rejected' });
+		const facts = factsOf({ editable: true, identifiers: [kept, unkept, rejected] });
+		render(FactsPanel, props({ facts }));
+		const named = (name: (value: string) => string) =>
+			facts.identifiers
+				.map(({ value }) => value)
+				.filter((value) => screen.queryByRole('button', { name: name(value) }));
+		expect(named((value) => m.facts_decide_value_label({ value }))).toEqual(['1111', '3333']);
+		expect(named((value) => m.facts_attach_value({ value }))).toEqual(['1111', '2222']);
+	});
+
+	it('lets nobody correct or add a fact who may not edit the document', () => {
+		const asked = (editable: boolean) => {
+			const facts = { ...FACTS, numbers: [numberOf('invoice_number', '4711')], editable };
+			const view = render(FactsPanel, props({ facts }));
+			const decides = screen.queryAllByRole('button', {
+				name: new RegExp(m.facts_decide_value_label({ value: '.*' }))
+			});
+			const adds = screen.queryAllByRole('button', { name: m.facts_add() });
+			view.unmount();
+			return [decides.length, adds.length];
+		};
+		expect(asked(true)).toEqual([4, 1]); // the number and the three identifiers
+		expect(asked(false)).toEqual([0, 0]);
+	});
+
 	it("opens the contact's dialog from its name, for admins", async () => {
 		const open = vi.spyOn(masterDataDialogs, 'open').mockImplementation(() => {});
 		render(FactsPanel, props());
@@ -441,6 +638,14 @@ describe('FactsPanel', () => {
 		const giro = screen.getByText(m.code_giro()).closest('div')!.parentElement!;
 		expect(within(giro).getByRole('button', { name: 'Stadtwerke Musterstadt GmbH' })).toBeTruthy();
 		open.mockRestore();
+	});
+
+	it('knows the contact of a code’s IBAN however the code writes it', () => {
+		const [code] = FACTS.codes!;
+		const giro = { ...code.giro!, iban: 'de89 3704 0044 0532 0130 00' };
+		render(FactsPanel, props({ facts: { ...FACTS, codes: [{ ...code, giro }] } }));
+		const read = screen.getByText(m.code_giro()).closest('div')!.parentElement!;
+		expect(within(read).getByRole('button', { name: 'Stadtwerke Musterstadt GmbH' })).toBeTruthy();
 	});
 
 	it('offers attaching to who maintains the contacts by a role', () => {

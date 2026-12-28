@@ -1,7 +1,5 @@
 <script lang="ts">
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import { api } from '#lib/api/client.ts';
-	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
@@ -12,7 +10,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { canRestore } from '#lib/permissions.ts';
 	import { session } from '#lib/session.svelte.ts';
-	import { restoreDocument, trashReason, type Trash } from '#lib/trash.ts';
+	import { stillHere } from '#lib/still-here.ts';
+	import { purgeDocument, restoreDocument, trashReason, type Trash } from '#lib/trash.ts';
 	import { toast } from 'svelte-sonner';
 
 	type Document = components['schemas']['DocumentDetails'];
@@ -71,12 +70,13 @@
 		}
 	}
 
+	const here = stillHere(() => document.id);
+
 	async function purge() {
-		await unwrap(
-			api.DELETE('/api/v1/documents/trash/{id}', { params: { path: { id: document.id } } })
-		);
+		const still = here();
+		await purgeDocument(document.id);
 		toast.success(m.trash_purged_one({ title: quoted(document.title) }));
-		onpurged();
+		if (still()) onpurged();
 	}
 </script>
 

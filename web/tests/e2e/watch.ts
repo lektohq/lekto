@@ -1,7 +1,7 @@
 // What a page shows in the console while a spec drives it: an error is a finding, unless it is
 // an answer the test instance gives on purpose, known by its address.
 //
-// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-e2e.md`.
 import type { Page } from '@playwright/test';
 
 /** A request that fails on purpose: its address, and why. */

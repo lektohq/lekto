@@ -432,6 +432,49 @@ async def test_a_scope_sent_unchanged_computes_nothing_anew(setup: Setup) -> Non
     assert await setup.value(document, double) == Decimal(2)
 
 
+async def test_a_type_that_takes_a_template_field_has_it_computed_on_its_documents(
+    setup: Setup,
+) -> None:
+    data = setup.world.master_data
+    invoice, reminder = [await setup.rules.document_type(name) for name in (INVOICE, REMINDER)]
+    gross = await setup.field("Brutto")
+    double = await setup.field("Doppelt", "{{ field.brutto | times: 2 }}", types=[invoice.id])
+    document = await setup.document(kind=reminder.id, fields={gross.id: Decimal(4)})
+    await setup.settle()
+    assert await setup.value(document, double) is None
+    await data.assign_fields(setup.admin, reminder.id, {double.id: False})
+    await setup.settle()
+    assert await setup.value(document, double) == Decimal(8)
+    # Only required from now on: nothing is computed anew.
+    async with setup.world.uow() as uow:
+        stored = await uow.documents.get(document.id)
+        stored.fields.pop(double.id)
+        await uow.documents.update(stored)
+        await uow.commit()
+    await data.change_document_type(setup.admin, reminder.id, fields={double.id: True})
+    await setup.settle()
+    assert await setup.value(document, double) is None
+
+
+async def test_a_type_takes_no_template_field_that_closes_a_cycle(setup: Setup) -> None:
+    data = setup.world.master_data
+    invoice, reminder = [await setup.rules.document_type(name) for name in (INVOICE, REMINDER)]
+    total = await setup.field("Summe", types=[invoice.id])
+    due = await setup.field("Offen", "{{ related.rechnung.field.summe }}", types=[reminder.id])
+    # As long as no reminder has it, it reads none of its own values.
+    await data.change_field(
+        setup.admin,
+        total.id,
+        assignment=Assignment.TEMPLATE,
+        template="{{ related.mahnung.field.summe }}",
+    )
+    with pytest.raises(ValidationError) as refused:
+        await data.assign_fields(setup.admin, reminder.id, {due.id: False, total.id: False})
+    assert refused.value.reason.code is ReasonCode.TEMPLATE_FIELDS_CYCLE
+    async with setup.world.uow() as uow:
+        assert (await uow.fields.get(total.id)).document_type_ids == frozenset({invoice.id})
+
+
 async def test_switching_a_field_the_model_reads_counts_the_values_of_people(setup: Setup) -> None:
     """Also those they entered before the model looked again and left the field open."""
     created = await setup.world.master_data.create_field(
@@ -494,8 +537,8 @@ async def test_who_maintains_the_fields_counts_only_documents_within_their_reach
     gross = await setup.field("Brutto")
     note = await setup.field("Notiz")
     double = await setup.field("Doppelt", "{{ field.brutto | times: 2 }}")
-    await setup.document(fields={gross.id: Decimal(1), note.id: Decimal(1)})
-    await setup.document(owner=clerk, fields={gross.id: Decimal(2), note.id: Decimal(4)})
+    foreign = await setup.document(fields={gross.id: Decimal(1), note.id: Decimal(1)})
+    own = await setup.document(owner=clerk, fields={gross.id: Decimal(2), note.id: Decimal(4)})
     template = "{{ field.brutto | times: 2 }}"
     service = setup.world.template_fields
 
@@ -505,6 +548,22 @@ async def test_who_maintains_the_fields_counts_only_documents_within_their_reach
     assert (every.documents, every.checked, every.changed) == (2, 2, 1)
     assert await service.recompute(Actor(clerk.id), double.id) == 1
     assert await service.recompute(setup.admin, double.id) == 2
+    # The same in the trash, whose values are computed once the document comes back.
+    for owner, document in ((setup.owner, foreign), (clerk, own)):
+        await setup.world.documents.delete(Actor(owner.id), document.id)
+    mine = await service.preview_switch(Actor(clerk.id), note.id, template)
+    assert (mine.documents, mine.checked, mine.changed, mine.emptied) == (1, 1, 0, 0)
+
+
+async def test_the_preview_computes_the_values_in_the_trash_too(setup: Setup) -> None:
+    """A document that comes back from there has the template's value then."""
+    note = await setup.field("Notiz")
+    document = await setup.document()
+    await setup.change(document, notiz=Decimal(7))
+    await setup.world.documents.delete(Actor(setup.owner.id), document.id)
+    preview = await setup.world.template_fields.preview_switch(setup.admin, note.id, "{{ 1 }}")
+    assert (preview.documents, preview.checked) == (1, 1)
+    assert (preview.changed, preview.by_person) == (1, 1)
 
 
 async def test_a_field_a_rule_sets_is_not_switched_to_a_template(setup: Setup) -> None:

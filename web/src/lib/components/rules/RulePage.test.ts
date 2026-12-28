@@ -1,16 +1,19 @@
-// The editor of a mail rule and of a folder rule as a page: it loads, checks and saves the way of
-// every rule.
+// The pages of a mail rule and of a folder rule: the editor loads, checks and saves the way of
+// every rule; the rule's page and its dry run switch it on and off.
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
 import { fakeApi, notFound, problem, sentTo } from '#lib/testing/api.ts';
+import { follow, HERE, leave } from '#lib/testing/leaving.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { selectedValue } from '#lib/testing/select.ts';
 import { folderOf, mailboxOf } from '#lib/testing/system.ts';
 import { FOLDER_RULES } from '#lib/folder-rule-channel.ts';
 import { MAIL_RULES } from '#lib/mail-rule-channel.ts';
+import ChannelRuleApply from './ChannelRuleApply.svelte';
+import ChannelRuleDetail from './ChannelRuleDetail.svelte';
 import ChannelRulePage from './ChannelRulePage.svelte';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
@@ -58,15 +61,16 @@ const CHANNELS: Channel[] = [
 			id: 'r1',
 			mailbox_id: 'm1',
 			name: 'Strom',
-			conditions: { all: [{ field: 'sender', op: 'ends_with', value: '@stadtwerke.example' }] },
+			conditions: {
+				all: [{ field: 'sender', op: 'ends_with', value: '@stadtwerke.example' }],
+				not: false
+			},
 			parts: 'all',
 			text_type_id: null,
 			after: []
 		},
 		serves: {
-			'GET /api/v1/mailboxes': () => [
-				{ id: 'm1', name: 'Household', folders: ['INBOX'], status: { keywords: [] } }
-			],
+			'GET /api/v1/mailboxes': () => [mailboxOf({ id: 'm1', name: 'Household' })],
 			'GET /api/v1/document-types': () => []
 		},
 		loaded: () => screen.findByDisplayValue('@stadtwerke.example'),
@@ -91,7 +95,7 @@ const CHANNELS: Channel[] = [
 			id: 'r1',
 			folder_id: 'f1',
 			name: 'Post',
-			conditions: { all: [{ field: 'subfolder', op: 'matches', value: '**/post' }] }
+			conditions: { all: [{ field: 'subfolder', op: 'matches', value: '**/post' }], not: false }
 		},
 		serves: { 'GET /api/v1/intake-folders': () => [folderOf()] },
 		loaded: () => screen.findByDisplayValue('**/post'),
@@ -115,7 +119,7 @@ function serve(channel: Channel, patch: () => unknown, routes: Record<string, ()
 		'GET /api/v1/users': () => [
 			{ id: 'u1', username: 'erika', display_name: 'Erika Mustermann', active: true }
 		],
-		'GET /api/v1/spaces': () => [],
+		'GET /api/v1/intake-spaces': () => [],
 		[`PATCH /api/v1/${channel.api}/r1`]: patch,
 		...routes
 	});
@@ -149,10 +153,12 @@ describe.each(CHANNELS)('the editor of a $name rule, as a page', (channel) => {
 		const api = serve(channel, () => channel.rule);
 		render(ChannelRulePage, { channel: channel.rules as never, id: 'r1' });
 		await channel.loaded();
+		await userEvent.type(screen.getByDisplayValue(channel.rule.name as string), '!');
 		await userEvent.click(screen.getByRole('button', { name: m.rule_save() }));
-		await waitFor(() =>
-			expect(goto).toHaveBeenCalledWith(`/ui/rules/${channel.path}/r1/apply?saved=1`)
-		);
+		const dryRun = `/ui/rules/${channel.path}/r1/apply?saved=1`;
+		await waitFor(() => expect(goto).toHaveBeenCalledWith(dryRun));
+		// Saved: nobody is asked about changes on the way there.
+		expect(leave(new URL(dryRun, HERE), { type: 'goto' })).toBe(false);
 		expect((await sentTo(api, `PATCH /api/v1/${channel.api}/r1`)).enabled).toBe(false);
 	});
 
@@ -174,6 +180,17 @@ describe.each(CHANNELS)('the editor of a $name rule, as a page', (channel) => {
 		}
 	});
 
+	it('is cancelled without a question, though other ways out of the changes ask', async () => {
+		goTo(`/ui/rules/${channel.path}/r1/edit`, { id: 'r1' });
+		serve(channel, () => channel.rule);
+		render(ChannelRulePage, { channel: channel.rules as never, id: 'r1' });
+		await channel.loaded();
+		await userEvent.type(screen.getByDisplayValue(channel.rule.name as string), '!');
+
+		expect(follow(screen.getByRole('link', { name: m.cancel() }))).toBe(false);
+		expect(follow(screen.getByRole('link', { name: channel.rule.name as string }))).toBe(true);
+	});
+
 	it('goes back to the list, not to the rule, when the rule is not there', async () => {
 		goTo(`/ui/rules/${channel.path}/r1/edit`, { id: 'r1' });
 		serve(channel, () => channel.rule, {
@@ -183,5 +200,22 @@ describe.each(CHANNELS)('the editor of a $name rule, as a page', (channel) => {
 		await screen.findByText(channel.missing());
 		const back = screen.getByRole('link', { name: m.nav_rules() });
 		expect(back.getAttribute('href')).toBe(`/ui/rules?kind=${channel.path}`);
+	});
+});
+
+describe.each(CHANNELS)('the switch of a $name rule', (channel) => {
+	it.each([
+		['page', ChannelRuleDetail],
+		['dry run', ChannelRuleApply]
+	])('shows the rule as it was switched: on its %s', async (_, Page) => {
+		goTo(`/ui/rules/${channel.path}/r1`, { id: 'r1' });
+		const api = serve(channel, () => ({ ...channel.rule, enabled: false }), {
+			[`POST /api/v1/${channel.api}/dry-run`]: () => []
+		});
+		render(Page, { channel: channel.rules as never, id: 'r1' });
+		const name = channel.rule.name as string;
+		await userEvent.click(await screen.findByRole('switch', { name: m.rule_switch_off({ name }) }));
+		expect(await screen.findByRole('switch', { name: m.rule_switch_on({ name }) })).toBeTruthy();
+		expect(await sentTo(api, `PATCH /api/v1/${channel.api}/r1`)).toEqual({ enabled: false });
 	});
 });

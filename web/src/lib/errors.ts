@@ -2,9 +2,10 @@
 import { toast } from 'svelte-sonner';
 import { fieldKey } from '#lib/check-fields.ts';
 import { formatNumber } from '#lib/i18n.ts';
-import { ApiError } from '#lib/api/problem.ts';
+import { ApiError, ForeignAnswer } from '#lib/api/problem.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { type Reason, reasonsText } from '#lib/reasons.ts';
+import { type Reason, reasonsText, reasonText } from '#lib/reasons.ts';
+import { reloadApp } from '#lib/unsaved.svelte.ts';
 
 /** A refusal the API reported within an answer of 200 (one decision of several): its reason. */
 export class ReasonError extends Error {
@@ -21,17 +22,36 @@ export class FormIncomplete extends Error {
 	}
 }
 
+/** A file of the app that is gone: Lekto was updated since this tab loaded it
+ * (`lib/app-part.ts`). Only loading the app anew helps. */
+export class PartGone extends Error {
+	constructor() {
+		super('part of an older version');
+	}
+}
+
+/** A text the browser did not put on the clipboard: it does so only over HTTPS, and may refuse
+ * (`lib/clipboard.ts`). The dialog that shows the text stays open and says so. */
+export class NotCopied extends Error {
+	constructor() {
+		super('not copied');
+	}
+}
+
 /** A text for the user about a failed call: the problem's reason in the user's language where
  * the API gave one with a code this UI knows, else the detail as the API wrote it. */
 export function describeError(error: unknown): string {
 	if (error instanceof ApiError) {
 		if (error.status === 429) {
-			return error.retryAfter !== null
-				? m.error_too_many({ seconds: formatNumber(error.retryAfter) })
-				: m.error_too_many_later();
+			if (error.retryAfter === null) return m.error_too_many_later();
+			return error.retryAfter === 1
+				? m.error_too_many_one()
+				: m.error_too_many({ count: formatNumber(error.retryAfter) });
 		}
 		if (isGatewayError(error)) return m.error_network();
 		const problem = error.problem;
+		// Without a problem the limit is that of a proxy in front of Lekto.
+		if (error.status === 413 && problem === null) return m.error_too_large();
 		// A refused input (422) carries its reasons by field, none of its own: the reasons in the
 		// user's language, each once, in place of the validation's English sentence.
 		const parts =
@@ -52,13 +72,14 @@ export function describeError(error: unknown): string {
 		return detail ?? error.problem?.title ?? m.error_unexpected({ status: error.status });
 	}
 	if (error instanceof FormIncomplete) return m.form_invalid();
-	if (error instanceof ReasonError) {
-		return reasonsText([error.reason], null) ?? m.error_unexpected({ status: 200 });
-	}
+	if (error instanceof PartGone) return m.part_gone();
+	if (error instanceof ForeignAnswer) return m.answer_not_lekto();
+	if (error instanceof NotCopied) return m.copy_failed();
+	if (error instanceof ReasonError) return reasonText(error.reason);
 	// fetch rejects with a TypeError when the server cannot be reached; any other TypeError is
 	// a fault in the code and no sign of the network.
 	if (isNetworkError(error)) return m.error_network();
-	return m.error_unexpected({ status: 0 });
+	return m.error_fault();
 }
 
 /** What a page says when it could not load what its address names, and whether trying again
@@ -109,6 +130,13 @@ export function saysUnreachable(problem: string): boolean {
 	return problem === m.error_network();
 }
 
+/** Whether `problem` (the text of `describeError`) is one only loading the app anew helps with (this
+ * tab runs an older version, or a proxy answers in place of Lekto): what shows it offers that, not
+ * to ask again (`LoadProblem`). */
+export function saysReload(problem: string): boolean {
+	return problem === m.part_gone() || problem === m.answer_not_lekto();
+}
+
 /** Whether a failed call may succeed when asked again: no answer at all, or a failure of the
  * server itself (5xx: it restarts, a proxy answers for it); not what the API refuses (403, 404,
  * 422). Who follows something that runs asks on after the first, and stops at the second. */
@@ -116,10 +144,20 @@ export function isPassing(error: unknown): boolean {
 	return isNetworkError(error) || (error instanceof ApiError && error.status >= 500);
 }
 
-/** Show a failed call as a toast. */
+/** Show a failed call as a toast, with the way out where only loading the app anew helps. */
 export function reportError(error: unknown): void {
-	toast.error(describeError(error));
+	const text = describeError(error);
+	if (!saysReload(text)) toast.error(text);
+	else {
+		const onClick = () => void reloadApp();
+		toast.error(text, { action: { label: m.app_update_reload(), onClick } });
+	}
 }
+
+/** The name of a field in a form from the one the API gives it: `fields.<id>` is `field:<id>`,
+ * and what is confirmed with a document stands in `changes`. */
+const nameOf = (field: string) =>
+	field.replace(/^changes\./, '').replace(/^fields\./, fieldKey(''));
 
 /**
  * The messages of a 422 by field (`fields.<id>` of the API as `field:<id>`): each part's reason
@@ -132,16 +170,34 @@ export function fieldErrors(error: unknown): Record<string, string> {
 	const parts = error.problem?.errors;
 	if (parts?.length) {
 		for (const part of parts) {
-			const name = part.field.replace(/^fields\./, fieldKey(''));
-			found[name] = reasonsText([part.reason], part.message) ?? part.message;
+			found[nameOf(part.field)] = reasonsText([part.reason], part.message) ?? part.message;
 		}
 		return found;
 	}
 	for (const part of (error.problem?.detail ?? '').split('; ')) {
 		const match = /^([\w-]+(?:\.[\w-]+)*): (.+)$/.exec(part);
-		if (!match) continue;
-		const name = match[1].replace(/^fields\./, fieldKey(''));
-		found[name] = match[2];
+		if (match) found[nameOf(match[1])] = match[2];
 	}
 	return found;
+}
+
+/**
+ * What a form shows of a failed call: at the fields that show their own error (`shows`, by the
+ * names of `fieldErrors`) what they say, and in a line of its own whatever no field shows, a
+ * field there by its `label`. Null for no such line.
+ */
+export function formErrors(
+	error: unknown,
+	shows: (field: string) => boolean,
+	label: (field: string) => string = (field) => field
+): { fields: Record<string, string>; line: string | null } {
+	const all = Object.entries(fieldErrors(error));
+	const others = all.filter(([field]) => !shows(field));
+	const line = others.map(([field, text]) =>
+		m.error_at_field({ field: label(field), error: text })
+	);
+	return {
+		fields: Object.fromEntries(all.filter(([field]) => shows(field))),
+		line: all.length === 0 ? describeError(error) : line.join(' ') || null
+	};
 }

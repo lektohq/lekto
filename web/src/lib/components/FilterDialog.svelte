@@ -5,9 +5,11 @@
 	import PhoneSheet from '#lib/components/PhoneSheet.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { LAYER_BODY } from '#lib/components/ui/layer-look.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
+	import { cn } from '#lib/utils.ts';
 
 	// Every value of one kind of the filters (web/DESIGN.md, "Filter bar"): the dialog the "›" of
 	// a row opens, `lg` for the room of two columns; on a phone a sheet from the bottom, as every
@@ -69,7 +71,7 @@
 				<Dialog.Title>{title}</Dialog.Title>
 				{@render counted()}
 			</Dialog.Header>
-			<div class="-mx-6 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 pb-1">
+			<div class={cn(LAYER_BODY, '-mx-5 flex flex-1 flex-col gap-5 px-5 pb-1')}>
 				{@render children()}
 			</div>
 			<Dialog.Footer class="sm:justify-between">

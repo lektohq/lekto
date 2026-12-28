@@ -8,6 +8,7 @@ import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';
 import { reportError } from '#lib/errors.ts';
 import { WEBHOOK_EVENT_TYPES, type WebhookEventType } from '#lib/events.svelte.ts';
+import { MODEL_CALL_LABELS } from '#lib/model-calls.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { reasonText } from '#lib/reasons.ts';
 import type { components } from '#lib/api/schema.ts';
@@ -23,6 +24,13 @@ export const WEBHOOK_LIMITS = {
 	headerValue: 4096,
 	openTasks: { min: 1, max: 64, default: 4 }
 } as const;
+
+/** What a webhook sends as its body. */
+export const BODY_LABELS: Record<components['schemas']['BodyFormat'], () => string> = {
+	thin: m.webhook_body_thin,
+	full: m.webhook_body_full,
+	template: m.webhook_body_template
+};
 
 /** Send a test event through the webhook; the outcome is a toast. */
 export async function sendTest(id: string): Promise<void> {
@@ -73,8 +81,8 @@ const LOGGED_LABELS: Record<string, () => string> = {
 	'webhook.test': m.event_test,
 	'rule.send': m.event_rule_send,
 	'rule.ask': m.event_rule_ask,
-	'external.propose': m.webhook_model_call_propose,
-	'external.extract': m.webhook_model_call_extract
+	'external.propose': MODEL_CALL_LABELS.propose,
+	'external.extract': MODEL_CALL_LABELS.extract
 };
 
 /** The name of an event in the log of a webhook; an unknown one as it is. */
@@ -156,4 +164,11 @@ export function switchedOffFailing(
 	webhook: Pick<components['schemas']['WebhookOut'], 'disabled_reason'>
 ): boolean {
 	return webhook.disabled_reason?.code === 'webhook_failing';
+}
+
+/** How many deliveries in a row failed until Lekto switched the webhook off. */
+export function failingText(streak: number): string {
+	return streak === 1
+		? m.webhook_failing_one()
+		: m.webhook_failing({ count: formatNumber(streak) });
 }

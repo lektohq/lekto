@@ -36,7 +36,7 @@ all but the migration at first) and a **Period** (**30 days**, **12 months**, **
 | --- | --- |
 | **After the first run** | the documents by the lane their first run stopped in: green, filed without asking; yellow, a person had to review; red, a step failed |
 | **What became of them** | from that lane to today's: what people made of the yellow and red ones, and whether green ones turned yellow later |
-| **By month** | the documents of each month by the lane of their first run: whether more gets through without a review over time |
+| **By month** | the documents of each month by the lane of their first run: whether more gets through without a review over time; **As a table** below the chart has the numbers |
 | **Throughput time** | from receiving a document to the first stop of its first run, the wait for a worker included; beside it the working time, the steps alone |
 | **Time per step** | how long each step of the first run took per document: where the time goes |
 | **Hit rate in operation** | per field, what a person's first decision did with the value of the first run: **taken over**, **suggestion accepted**, **corrected** or **added by hand** where Lekto read nothing |
@@ -56,7 +56,8 @@ at a contact, against what the confirmed documents of that contact show.
   suggest.
 - **Next training**: how many confirmations are still needed until Lekto trains by itself.
   **Train now** (**System**) does not wait.
-- **Accuracy over the models**: for contact and document type, tested at every training.
+- **Accuracy over the models**: for contact and document type, tested at every training;
+  **As a table** below the chart has the numbers.
 - **Hit rate per signal**: for each field, how often each signal suggested what a person then
   decided.
 

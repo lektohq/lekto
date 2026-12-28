@@ -33,7 +33,10 @@ describe('layouts', () => {
 		expect(layoutAt(two, ROOM, A4)).toBe('two');
 		expect(layoutAt(two * 1.02, ROOM, A4)).toBe('two');
 		expect(layoutAt(two * 1.1, ROOM, A4)).toBeNull();
-		expect(layoutAt(fitZoom('overview', ROOM, A4), ROOM, A4)).toBe('overview');
+		// Of the layout's own zoom, however small it is.
+		const overview = fitZoom('overview', ROOM, A4);
+		expect(layoutAt(overview * 1.02, ROOM, A4)).toBe('overview');
+		expect(layoutAt(overview * 1.05, ROOM, A4)).toBeNull();
 	});
 
 	it('zooms out to the overview at most, in to 400 %', () => {

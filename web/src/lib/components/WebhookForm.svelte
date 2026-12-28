@@ -6,7 +6,7 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { formatNumber } from '#lib/i18n.ts';
+	import { formatNumber, quoted } from '#lib/i18n.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
@@ -23,11 +23,14 @@
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { WEBHOOK_EVENT_TYPES } from '#lib/events.svelte.ts';
-	import { FormIncomplete } from '#lib/errors.ts';
+	import { FormIncomplete, reportError } from '#lib/errors.ts';
+	import { MODEL_CALL_LABELS, type ModelCall } from '#lib/model-calls.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { session } from '#lib/session.svelte.ts';
+	import { stillHere } from '#lib/still-here.ts';
 	import { TIMEOUT_MINUTES } from '#lib/tasks.ts';
 	import {
+		BODY_LABELS,
 		EVENT_LABELS,
 		selectionVolume,
 		volumeLevel,
@@ -40,7 +43,6 @@
 
 	type Webhook = components['schemas']['WebhookOut'];
 	type Body = components['schemas']['BodyFormat'];
-	type ModelCall = components['schemas']['ModelCallKind'];
 	// A header of the webhook's own. `kept`: the name it is stored under, its value hidden; left
 	// empty, the value stays as it is, while the name is that one (HTTP spells it in any case).
 	// Renamed, it is another header, which needs a value.
@@ -94,8 +96,7 @@
 
 	const modelCalls = $derived([
 		{ value: '', label: m.webhook_model_call_none() },
-		{ value: 'propose', label: m.webhook_model_call_propose() },
-		{ value: 'extract', label: m.webhook_model_call_extract() }
+		...Object.entries(MODEL_CALL_LABELS).map(([value, label]) => ({ value, label: label() }))
 	]);
 	const showsModelCall = $derived(
 		session.isAdmin &&
@@ -117,9 +118,9 @@
 	const volume = $derived(selectionVolume(types, all));
 
 	const bodies = $derived([
-		{ value: 'thin', label: m.webhook_body_thin(), hint: m.webhook_body_thin_hint() },
-		{ value: 'full', label: m.webhook_body_full(), hint: m.webhook_body_full_hint() },
-		{ value: 'template', label: m.webhook_body_template(), hint: m.webhook_body_template_hint() }
+		{ value: 'thin', label: BODY_LABELS.thin(), hint: m.webhook_body_thin_hint() },
+		{ value: 'full', label: BODY_LABELS.full(), hint: m.webhook_body_full_hint() },
+		{ value: 'template', label: BODY_LABELS.template(), hint: m.webhook_body_template_hint() }
 	]);
 	const bodyHint = $derived(bodies.find((option) => option.value === body)?.hint ?? '');
 
@@ -170,7 +171,7 @@
 
 	// Whether the form differs from how it opened, to ask before that is lost. Held against
 	// what it holds, not against events; what is typed back is no change. Not asked once saved
-	// or cancelled (`leaving`).
+	// (`leaving`).
 	const held = () =>
 		JSON.stringify([
 			name,
@@ -190,22 +191,44 @@
 	const changed = $derived(held() !== opened);
 	let leaving = $state(false);
 
+	type Saved = { id: string; secret: string | null };
+
 	/** Saved: on to the webhook's page, once a new secret was seen. */
-	function done(id: string, newSecret: string | null) {
+	function done(saved: Saved) {
 		leaving = true;
-		if (newSecret) {
-			savedId = id;
-			secret = { webhook: name.trim(), value: newSecret };
+		if (saved.secret) {
+			savedId = saved.id;
+			secret = { webhook: name.trim(), value: saved.secret };
 		} else {
-			ondone(id);
+			ondone(saved.id);
 		}
 	}
 
+	const here = stillHere();
 	async function save() {
 		if (incomplete) {
 			tried = true;
 			throw new FormIncomplete();
 		}
+		const still = here();
+		try {
+			const saved = await send();
+			// Its new secret stands in this form alone.
+			const unseen = saved.secret !== null && !still();
+			if (unseen)
+				toast.warning(m.webhook_saved(), {
+					description: m.webhook_secret_unseen({ names: quoted(name.trim()) })
+				});
+			else toast.success(m.webhook_saved());
+			if (still()) done(saved);
+		} catch (error) {
+			if (still()) throw error;
+			reportError(error);
+		}
+	}
+
+	/** The webhook as the form has it, created or changed, and its new secret if it got one. */
+	async function send(): Promise<Saved> {
 		const event_types = trigger === 'rules' ? [] : all ? ['*'] : types;
 		const content = {
 			body,
@@ -231,26 +254,22 @@
 			if (signed && !webhook.signed)
 				newSecret = (await unwrap(api.POST('/api/v1/webhooks/{id}/secret', path))).secret;
 			if (!signed && webhook.signed) await unwrap(api.DELETE('/api/v1/webhooks/{id}/secret', path));
-			toast.success(m.webhook_saved());
-			done(webhook.id, newSecret);
-		} else {
-			const created = await unwrap(
-				api.POST('/api/v1/webhooks', {
-					body: {
-						name: name.trim(),
-						url: url.trim(),
-						event_types,
-						// A new webhook starts on; its switch pauses it.
-						active: true,
-						signed,
-						...content,
-						headers: headers.map((header) => ({ name: header.name.trim(), value: header.value }))
-					}
-				})
-			);
-			toast.success(m.webhook_saved());
-			done(created.id, created.secret);
+			return { id: webhook.id, secret: newSecret };
 		}
+		return unwrap(
+			api.POST('/api/v1/webhooks', {
+				body: {
+					name: name.trim(),
+					url: url.trim(),
+					event_types,
+					// A new webhook starts on; its switch pauses it.
+					active: true,
+					signed,
+					...content,
+					headers: headers.map((header) => ({ name: header.name.trim(), value: header.value }))
+				}
+			})
+		);
 	}
 </script>
 
@@ -486,9 +505,7 @@
 		<div class="flex flex-col gap-3 border-t pt-4">
 			{#if error}<Field.Error>{error}</Field.Error>{/if}
 			<div class="flex flex-wrap justify-end gap-2">
-				<Button href={cancelHref} variant="ghost" onclick={() => (leaving = true)}>
-					{m.cancel()}
-				</Button>
+				<Button href={cancelHref} variant="ghost" data-discards>{m.cancel()}</Button>
 				<ShortcutTip shortcut={SHORTCUTS.dialogSubmit} label={webhook ? m.save() : m.create()}>
 					{#snippet children(props)}
 						<Button {...props} type="submit" {busy}>
@@ -505,8 +522,6 @@
 	secret={secret?.value ?? null}
 	title={m.webhook_secret_title({ name: secret?.webhook ?? '' })}
 	description={m.webhook_secret_hint()}
-	onclose={() => {
-		secret = null;
-		if (savedId) ondone(savedId);
-	}}
+	onclose={() => (secret = null)}
+	ondone={() => savedId && ondone(savedId)}
 />

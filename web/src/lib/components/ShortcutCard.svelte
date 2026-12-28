@@ -1,5 +1,7 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
+	import { onMount } from 'svelte';
+	import { toast } from 'svelte-sonner';
 	import { cardVariants } from '#lib/components/ui/card/index.ts';
 	import { cn } from '#lib/utils.ts';
 	import Check from '@lucide/svelte/icons/check';
@@ -11,9 +13,11 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { reportError } from '#lib/errors.ts';
+	import { quoted } from '#lib/i18n.ts';
 	import type { AppleDevice } from '#lib/install.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { lektoAddress, SHORTCUT_NAME } from '#lib/apple-shortcut.ts';
+	import { stillHere } from '#lib/still-here.ts';
 	import { tokens, tokensChanged } from '#lib/tokens.svelte.ts';
 
 	// The shortcut "An Lekto senden" (web/DESIGN.md, "App"), on iPhone, iPad and Mac only: setting
@@ -42,18 +46,26 @@
 		}
 	];
 
+	// Anew as the card opens, and whenever a token is created or revoked here or in the list below.
+	onMount(() => void tokens.load(true));
 	$effect(() => void tokens.load());
 
+	const here = stillHere();
 	async function setUp() {
 		if (busy) return;
 		busy = true;
+		const still = here();
 		try {
 			const created = await unwrap(
 				api.POST('/api/v1/auth/tokens', {
 					body: { name: m.apple_shortcut_token_name({ device }), scope: 'upload', expires_at: null }
 				})
 			);
-			token = created.token;
+			if (still()) token = created.token;
+			else
+				toast.warning(m.token_created(), {
+					description: m.token_unseen({ name: quoted(created.name) })
+				});
 			tokensChanged();
 		} catch (error) {
 			reportError(error);

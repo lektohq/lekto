@@ -14,8 +14,8 @@
 
 	// Where the document stands in its series (one contact and type at a steady interval): a
 	// `Stepper` to the document before and after it, each opening in the Beam, and for the
-	// newest when the next is due. Nothing for a document in no series, nor when it cannot be
-	// read.
+	// newest when the next is due, that it is overdue or that the series ended, as the overview
+	// says it. Nothing for a document in no series, nor when it cannot be read.
 	let { documentId, documentTitle }: { documentId: string; documentTitle: string } = $props();
 
 	let place = $state<Place | null>(null);
@@ -48,9 +48,12 @@
 
 	const step = (item: Neighbour | null | undefined) =>
 		item ? () => openBeam([item.id], item.id, documentTitle) : null;
-	const text = $derived(
-		place?.next_date ? m.series_expected({ date: formatDate(place.next_date) }) : m.series_title()
-	);
+	const text = $derived.by(() => {
+		if (place?.state === 'ended') return m.series_ended();
+		if (!place?.next_date) return m.series_title();
+		const date = formatDate(place.next_date);
+		return place.state === 'overdue' ? m.series_overdue({ date }) : m.series_expected({ date });
+	});
 </script>
 
 {#if place}

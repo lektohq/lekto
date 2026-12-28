@@ -17,8 +17,10 @@ Every line of a page as it is set, its words in columns on the page's grid (like
   (`glyphs`); the processing log counts them (`glyphs_repaired`, `glyphs_unrepaired`).
 
 Pages are separated by a form feed on a line of its own (`PAGE_BREAK`). The structure is Lekto's
-own JSON: the pages with their size in points, their lines with text, box and words, each word
-with its box; a box is `[x1, y1, x2, y2]` in fractions of the page as shown, from its top left.
+own JSON: the pages with their size in points, how far each is turned to read upright (`turn`,
+clockwise in degrees), their lines with text, box and words, each word with its box. The size and
+the boxes are those of the page as shown, whichever way its text runs; a box is
+`[x1, y1, x2, y2]` in fractions of the page from its top left.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`.
 """
@@ -52,7 +54,7 @@ from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.ports.parser import DocumentParser, ParseResult
 
-VERSION = 3
+VERSION = 4
 """The version of the rules above, in the processing log."""
 
 SPACE = 2.0
@@ -68,6 +70,7 @@ class Page:
     number: int
     width: float
     height: float
+    turn: int  # how far it is turned to read upright, clockwise in degrees
     text: str
     lines: list[dict[str, Any]]
     repaired: int = 0  # letters read into gaps (`glyphs.Filled`)
@@ -142,7 +145,7 @@ def parse(
         "parser": "layout",
         "version": VERSION,
         "pages": [
-            {"number": page.number, "width": page.width, "height": page.height}
+            {"number": page.number, "width": page.width, "height": page.height, "turn": page.turn}
             | {"lines": page.lines}
             for page in pages
         ],
@@ -182,20 +185,24 @@ def read_pages(path: Path, reader: Reader | None = None) -> list[Page]:
                     geometry = Geometry.of(page)
                     textpage = page.get_textpage()
                     try:
-                        geometry = geometry.turned(reading_turn(textpage, geometry))
+                        turn = reading_turn(textpage, geometry)
+                        geometry = geometry.turned(turn)
                         upright, angled = page_chars(textpage, geometry)
                     finally:
                         textpage.close()
                     read = filled(upright, page, geometry, reader)
                 finally:
                     page.close()
-            width, height = geometry.size
-            text, lines = _page(read.chars, angled, width, height)
+            # From the page as it is read back to the page as shown.
+            shown = Geometry(0, 0, *geometry.size, -turn % 360)
+            text, lines = _page(read.chars, angled, shown)
+            width, height = shown.size
             pages.append(
                 Page(
                     number,
                     round(width, 2),
                     round(height, 2),
+                    turn,
                     text,
                     lines,
                     read.repaired,
@@ -206,12 +213,14 @@ def read_pages(path: Path, reader: Reader | None = None) -> list[Page]:
 
 
 def _page(
-    chars: list[Char], angled: list[Angled], width: float, height: float
+    chars: list[Char], angled: list[Angled], shown: Geometry
 ) -> tuple[str, list[dict[str, Any]]]:
+    """The text of a page and its lines; `shown` takes a box of the page as it is read to the
+    page as shown."""
     text: list[str] = []
     structure: list[dict[str, Any]] = []
     # A page without area keeps its text, but has no lines.
-    measured = width > 0 and height > 0
+    measured = all(side > 0 for side in shown.size)
     if chars:
         lines = page_lines(chars)
         blocks = blocks_of(lines)
@@ -223,7 +232,7 @@ def _page(
         for index, line in enumerate(lines):
             words = _words(line.chars, lambda char: (char.left, char.right), _height)
             if measured:
-                structure.append(_line(words, width, height))
+                structure.append(_line(words, shown))
             block = _block(line.chars, blocks)
             if block is not None and block in written:
                 continue
@@ -239,7 +248,7 @@ def _page(
             text.append("")
         text.append(" ".join(_spelt(word) for word in words))
         if measured:
-            structure.append(_line(words, width, height))
+            structure.append(_line(words, shown))
     return "\n".join(text).strip("\n"), structure
 
 
@@ -337,17 +346,18 @@ def _width(char: Char) -> float:
     return char.right - char.left
 
 
-def _line(words: Words, width: float, height: float) -> dict[str, Any]:
+def _line(words: Words, shown: Geometry) -> dict[str, Any]:
     return {
         "text": " ".join(_spelt(word) for word in words),
-        "box": _box([char for word in words for char in word], width, height),
-        "words": [{"text": _spelt(word), "box": _box(word, width, height)} for word in words],
+        "box": _box([char for word in words for char in word], shown),
+        "words": [{"text": _spelt(word), "box": _box(word, shown)} for word in words],
     }
 
 
-def _box(chars: Sequence[Char], width: float, height: float) -> list[float]:
+def _box(chars: Sequence[Char], shown: Geometry) -> list[float]:
     left = min(char.left for char in chars)
     right = max(char.right for char in chars)
     bottom = min(char.bottom for char in chars)
     top = max(char.top for char in chars)
-    return [round(value, 4) for value in page_fractions(left, bottom, right, top, (width, height))]
+    corners = page_fractions(*shown.turn(left, bottom, right, top), shown.size)
+    return [round(value, 4) for value in corners]

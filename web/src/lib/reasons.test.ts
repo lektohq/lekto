@@ -16,6 +16,7 @@ import {
 	reasonsText,
 	type Reason
 } from './reasons.ts';
+import { fieldTypeLabel } from '#lib/fields.ts';
 
 const catalog = (openapi as unknown as { 'x-reasons': Record<string, Record<string, string>> })[
 	'x-reasons'
@@ -27,18 +28,34 @@ function placeholders(text: string): string[] {
 	return [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]);
 }
 
+/** The text called `key`. */
+const textOf = (key: string) => m[key as keyof typeof m];
+
 describe('the actions of the API', () => {
-	it('each have a text, and no text is left without its action', () => {
+	it('each have their own text, and no text is left without its action', () => {
 		const actions = (openapi as unknown as { 'x-actions': string[] })['x-actions'];
-		expect(Object.keys(ACTIONS).sort()).toEqual([...actions].sort());
+		expect(ACTIONS).toStrictEqual(
+			Object.fromEntries(actions.map((action) => [action, textOf(`action_${action}`)]))
+		);
 	});
 });
 
 describe('the things of the API', () => {
-	it('each have a word, and no word is left without its thing', () => {
-		// The nouns a reason names come from the core; each has a word here.
+	it('each have their own word, and no word is left without its thing', () => {
+		// The nouns a reason names come from the core; each has a word here, called by its name, the
+		// kinds of tags the one they have elsewhere.
 		const things = (openapi as unknown as { 'x-things': string[] })['x-things'];
-		expect(Object.keys(THINGS).sort()).toEqual([...things].sort());
+		const words = things.map((thing) => {
+			const name = thing.toLowerCase().replace(/\W/g, '_');
+			return [thing, textOf(name.startsWith('mail_step_') ? name : `thing_${name}`)];
+		});
+		expect(THINGS).toStrictEqual({
+			...Object.fromEntries(words),
+			'document tag': m.tag_kind_document,
+			'contact group': m.tag_kind_contact,
+			'document type group': m.tag_kind_type,
+			topic: m.tag_kind_topic
+		});
 	});
 });
 
@@ -59,9 +76,7 @@ describe('the reasons of the API', () => {
 			);
 			expect(REASONS[code as keyof typeof REASONS].kinds, code).toEqual(kinds);
 			// Its own message, not the one of another code.
-			expect(REASONS[code as keyof typeof REASONS].message, code).toBe(
-				m[`reason_${code}` as keyof typeof m]
-			);
+			expect(REASONS[code as keyof typeof REASONS].message, code).toBe(textOf(key));
 		}
 		expect(Object.keys(REASONS).sort()).toEqual(
 			Object.keys(catalog)
@@ -139,37 +154,35 @@ describe('a reason in the user language', () => {
 		const read = (code: string, params: Record<string, unknown>) =>
 			reasonText({ code, params: { ...model, ...params } } as unknown as Reason);
 		expect(read('vision_read_primary', { pages: '1' })).toBe(
-			"the vision language model vlm (chat.example) read in Tesseract's place, as set for every scan (page 1)"
+			"the VLM vlm (chat.example) read in Tesseract's place, as set for every scan (page 1)"
 		);
 		expect(read('vision_read_poor', { pages: '1, 2', poor: '2' })).toBe(
-			'Tesseract read poorly (page 2): the vision language model vlm (chat.example) read again (page 1, 2)'
+			'Tesseract read poorly (page 2): the VLM vlm (chat.example) read again (page 1, 2)'
 		);
 		setLocale('de', { reload: false });
 		expect(read('vision_read_primary', { pages: '1' })).toBe(
-			'das Vision-Sprachmodell vlm (chat.example) hat an Tesseracts Stelle gelesen, wie für jeden Scan eingestellt (Seite 1)'
+			'das VLM vlm (chat.example) hat an Tesseracts Stelle gelesen, wie für jeden Scan eingestellt (Seite 1)'
 		);
 		expect(read('vision_read_no_text', { pages: '1, 2' })).toBe(
-			'Tesseract hat keinen Text erkannt: das Vision-Sprachmodell vlm (chat.example) hat neu gelesen (Seite 1, 2)'
+			'Tesseract hat keinen Text erkannt: das VLM vlm (chat.example) hat neu gelesen (Seite 1, 2)'
 		);
 		expect(read('vision_read_poor', { pages: '1, 2', poor: '2' })).toBe(
-			'Tesseract hat schlecht gelesen (Seite 2): das Vision-Sprachmodell vlm (chat.example) hat neu gelesen (Seite 1, 2)'
+			'Tesseract hat schlecht gelesen (Seite 2): das VLM vlm (chat.example) hat neu gelesen (Seite 1, 2)'
 		);
 		// Words, of an IBAN whose check sum fails too: not only numbers.
 		expect(reasonText({ code: 'vision_disputed', params: { numbers: 6 } } as Reason)).toBe(
-			'Wörter des Vision-Sprachmodells gelten als unsicher, wo Tesseract eine Zahl anders gelesen hat oder die Prüfsumme einer IBAN nicht stimmt: 6'
+			'Wörter des VLM gelten als unsicher, wo Tesseract eine Zahl anders gelesen hat oder die Prüfsumme einer IBAN nicht stimmt: 6'
 		);
 		expect(
 			reasonText({ code: 'vision_omitted', params: { numbers: 2, pages: '1, 3' } } as Reason)
-		).toBe(
-			'im Text des Vision-Sprachmodells fehlen Zahlen, die Tesseract gelesen hat (Seite 1, 3): 2'
-		);
+		).toBe('im Text des VLM fehlen Zahlen, die Tesseract gelesen hat (Seite 1, 3): 2');
 	});
 
 	it('writes a reason within a reason, the field a node names and a log output', () => {
 		setLocale('de', { reload: false });
 		const why = { code: 'no_language_model', params: {} };
 		expect(reasonText({ code: 'date_none_from_model', params: { why } } as unknown as Reason)).toBe(
-			'kein Datum erkannt: das Sprachmodell hat keins genannt (kein Sprachmodell eingerichtet)'
+			'kein Datum erkannt: kein Sprachmodell eingerichtet'
 		);
 		const field = { code: 'contact_none', params: {}, field: 'contact' } as Reason;
 		expect(reasonText(field, { field: () => 'Kontakt' })).toBe('Kontakt: kein Kontakt erkannt');
@@ -223,6 +236,37 @@ describe('a reason in the user language', () => {
 		);
 	});
 
+	it('writes rights, model calls, sizes, media types and periods in the words of the UI', () => {
+		setLocale('de', { reload: false });
+		const text = (code: string, params: Record<string, unknown>) =>
+			reasonText({ code, params } as unknown as Reason);
+		expect(text('token_lacks_right', { right: 'documents:write' })).toBe(
+			'Diesem API-Token fehlt das Recht „Dokumente: Ändern“.'
+		);
+		expect(text('right_missing', { right: 'manage:contacts' })).toBe(
+			'Das braucht das Recht „Kontakte pflegen“, das eine Rolle gibt.'
+		);
+		expect(text('model_call_taken', { webhook: 'Eigenes Modell', kind: 'propose' })).toBe(
+			'Webhook „Eigenes Modell“ beantwortet schon „Modellaufruf: Vorschlag“.'
+		);
+		expect(text('upload_too_large', { max: 104_857_600 })).toBe(
+			'Die Datei ist größer als 104,9 MB.'
+		);
+		const types = ['application/pdf', 'image/jpeg', 'image/png', 'image/tiff', 'message/rfc822'];
+		expect(text('file_type_unsupported', { types })).toBe(
+			'Dieser Dateityp wird nicht unterstützt; möglich sind: PDF, JPEG, PNG, TIFF und Mail.'
+		);
+		expect(text('period_implausible', { period: '1826-01-01/1826-03-31' })).toBe(
+			'1826-Q1 ist nicht plausibel'
+		);
+		expect(text('fact_not_asked', { kind: 'tax_id' })).not.toContain('tax_id');
+		// What an open older tab does not know stands as the API sends it.
+		expect(text('right_missing', { right: 'manage:gizmos' })).toContain('„manage:gizmos“');
+		expect(text('model_call_taken', { webhook: 'A', kind: 'gizmo' })).toContain('„gizmo“');
+		expect(text('file_type_unsupported', { types: ['image/gizmo'] })).toContain('image/gizmo');
+		expect(text('period_implausible', { period: 'gizmo' })).toBe('gizmo ist nicht plausibel');
+	});
+
 	it('falls back to the English text without codes or for a code it does not know', () => {
 		setLocale('de', { reload: false });
 		const known = { code: 'contact_none', params: {} } as Reason;
@@ -233,5 +277,30 @@ describe('a reason in the user language', () => {
 		expect(reasonsText([known, unknown], 'English')).toBe('English');
 		expect(reasonsText([], 'English')).toBe('English');
 		expect(reasonsText(undefined, null)).toBeNull();
+		// Within a reason it knows, too.
+		const within = { code: 'date_none_from_model', params: { why: unknown } } as unknown as Reason;
+		expect(reasonsText([within], 'English')).toBe('English');
+	});
+
+	it('names the code where no English text stands beside it, alone and within a reason', () => {
+		setLocale('de', { reload: false });
+		const unknown = { code: 'from_the_future', params: {}, rule: 'Prüfen' } as unknown as Reason;
+		const why = { code: 'from_the_future', params: {} };
+		expect(reasonText(unknown)).toBe(
+			'Regel „Prüfen“: Grund „from_the_future“ (im Klartext nach dem Neuladen)'
+		);
+		expect(reasonsText([unknown], null)).toBe(reasonText(unknown));
+		expect(reasonText({ code: 'date_none_from_model', params: { why } } as unknown as Reason)).toBe(
+			'kein Datum erkannt: Grund „from_the_future“ (im Klartext nach dem Neuladen)'
+		);
+	});
+});
+
+describe('what a reason was given', () => {
+	it('is said as it came for an error, a field type by its name', () => {
+		expect(reasonText({ code: 'error', params: { detail: 'disk full' } })).toBe('disk full');
+		expect(
+			reasonText({ code: 'template_unreadable', params: { type: 'date', value: 'x' } })
+		).toContain(fieldTypeLabel('date'));
 	});
 });

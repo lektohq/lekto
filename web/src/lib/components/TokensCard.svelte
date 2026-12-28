@@ -3,13 +3,14 @@
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Minus from '@lucide/svelte/icons/minus';
+	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
 	import { TOKEN_NAME_MAX, tokens as store, tokensChanged } from '#lib/tokens.svelte.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
-	import EmptyNote from '#lib/components/EmptyNote.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import InfoHint from '#lib/components/InfoHint.svelte';
 	import EditorShell from '#lib/components/EditorShell.svelte';
 	import FormDialog from '#lib/components/FormDialog.svelte';
@@ -23,23 +24,21 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { describeError, FormIncomplete } from '#lib/errors.ts';
 	import { isoDayLocal } from '#lib/dates.ts';
-	import { formatDate, formatNumber, formatMoment } from '#lib/i18n.ts';
+	import { formatDate, formatNumber, formatMoment, quoted } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import Loading from '#lib/components/Loading.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import DateInput from '#lib/components/DateInput.svelte';
 	import { Choice } from '#lib/components/ui/choice/index.ts';
+	import { AREA_LABELS, VERB_LABELS, rightLabel } from '#lib/right-labels.ts';
 	import { operationText } from '#lib/roles.ts';
 	import { session } from '#lib/session.svelte.ts';
+	import { stillHere } from '#lib/still-here.ts';
 	import {
 		ADMIN_RIGHTS,
 		AREAS,
+		OPERATIONS,
 		ROLE_RIGHTS,
-		type AdminRight,
-		type Area,
 		type Right,
-		type RoleRight,
-		type Verb
+		type RoleRight
 	} from '#lib/token-rights.ts';
 
 	type Token = components['schemas']['TokenOut'];
@@ -57,11 +56,15 @@
 	let scope = $state<Scope | 'own'>('read');
 	let rights = $state<Right[]>([]);
 	let expires = $state('');
+	/** The day it ends is typed in part: without it the token would never end. */
+	let partialExpires = $state(false);
 	let created = $state<string | null>(null);
 	// The token whose dialog is open (web/DESIGN.md, "Settings").
 	let shown = $state<Token | null>(null);
 
-	// Again whenever a token is created or revoked here or on the shortcut's card.
+	// Anew as the card opens, and whenever a token is created or revoked here or on the shortcut's
+	// card.
+	onMount(() => void store.load(true));
 	$effect(() => void store.load());
 
 	function openCreate() {
@@ -78,11 +81,13 @@
 	const nameMissing = $derived(name.trim() === '');
 	const rightsMissing = $derived(scope === 'own' && rights.length === 0);
 
+	const here = stillHere();
 	async function create() {
-		if (nameMissing || rightsMissing) {
+		if (nameMissing || rightsMissing || partialExpires) {
 			tried = true;
 			throw new FormIncomplete();
 		}
+		const still = here();
 		const token = await unwrap(
 			api.POST('/api/v1/auth/tokens', {
 				body: {
@@ -93,7 +98,11 @@
 				}
 			})
 		);
-		created = token.token;
+		if (still()) created = token.token;
+		else
+			toast.warning(m.token_created(), {
+				description: m.token_unseen({ name: quoted(token.name) })
+			});
 		tokensChanged();
 	}
 
@@ -120,40 +129,11 @@
 		})),
 		{ value: 'own', label: m.token_scope_own() }
 	];
-	const AREA_LABELS: Record<Area, () => string> = {
-		documents: m.token_area_documents,
-		master_data: m.token_area_master_data,
-		rules: m.token_area_rules,
-		spaces: m.token_area_spaces,
-		webhooks: m.token_area_webhooks,
-		lenses: m.token_area_lenses,
-		push: m.token_area_push,
-		system: m.token_area_system
-	};
-	const VERB_LABELS: Record<Verb, () => string> = {
-		count: m.token_verb_count,
-		read: m.token_verb_read,
-		write: m.token_verb_write,
-		upload: m.token_verb_upload
-	};
-	const ADMIN_LABELS: Record<AdminRight, () => string> = {
-		'admin:count_all': m.token_right_admin_count_all,
-		'admin:documents_all': m.token_right_admin_documents_all,
-		'admin:manage': m.token_right_admin_manage
-	};
-	const ROLE_LABELS: Record<RoleRight, () => string> = {
-		'manage:contacts_create': m.token_right_manage_contacts_create,
-		'manage:contacts': m.token_right_manage_contacts,
-		'manage:document_types_create': m.token_right_manage_document_types_create,
-		'manage:document_types': m.token_right_manage_document_types,
-		'manage:tags_create': m.token_right_manage_tags_create,
-		'manage:tags': m.token_right_manage_tags,
-		'manage:fields_create': m.token_right_manage_fields_create,
-		'manage:fields': m.token_right_manage_fields,
-		'manage:intake': () => operationText('manage:intake'),
-		'manage:system': () => operationText('manage:system'),
-		'manage:private_webhooks': () => operationText('manage:private_webhooks')
-	};
+	// A right of roles beside its box; an operation with the line on what it lets do.
+	function roleRightText(right: RoleRight): string {
+		const operation = OPERATIONS.find((item) => item === right);
+		return operation ? operationText(operation) : rightLabel(right);
+	}
 	// The rights of roles a token can carry: those the user holds now (an admin all).
 	const roleRights = $derived(ROLE_RIGHTS.filter((right) => session.may(right)));
 
@@ -180,13 +160,14 @@
 		</Card.Action>
 	</Card.Header>
 	<Card.Content>
-		{#if problem}
-			<LoadProblem {problem} onretry={() => void store.load(true)} />
-		{:else if tokens === null}
-			<Loading />
-		{:else if tokens.length === 0}
-			<EmptyNote size="line">{m.token_none()}</EmptyNote>
-		{:else}
+		<PanelState
+			{problem}
+			loading={tokens === null}
+			empty={tokens?.length === 0 ? m.token_none() : null}
+			size="line"
+			onretry={() => void store.load(true)}
+		/>
+		{#if tokens && tokens.length > 0}
 			<ul class="divide-y">
 				{#each tokens as token (token.id)}
 					<!-- The name opens the token's dialog, with its rights and "Widerrufen". -->
@@ -265,7 +246,7 @@
 			<fieldset class="flex flex-col gap-2">
 				<legend class="mb-2 text-sm font-medium">{m.token_admin_rights()}</legend>
 				{#each ADMIN_RIGHTS as right (right)}
-					<Choice value={right} bind:group={rights}>{ADMIN_LABELS[right]()}</Choice>
+					<Choice value={right} bind:group={rights}>{rightLabel(right)}</Choice>
 				{/each}
 				<p class="text-sm text-muted-foreground">{m.token_admin_rights_hint()}</p>
 			</fieldset>
@@ -274,7 +255,7 @@
 			<fieldset class="flex flex-col gap-2">
 				<legend class="mb-2 text-sm font-medium">{m.token_role_rights()}</legend>
 				{#each roleRights as right (right)}
-					<Choice value={right} bind:group={rights}>{ROLE_LABELS[right]()}</Choice>
+					<Choice value={right} bind:group={rights}>{roleRightText(right)}</Choice>
 				{/each}
 				<p class="text-sm text-muted-foreground">{m.token_role_rights_hint()}</p>
 			</fieldset>
@@ -282,7 +263,13 @@
 	{/if}
 	<Field.Field>
 		<Field.Label for="token-expires">{m.token_expires_on()}</Field.Label>
-		<DateInput id="token-expires" label={m.token_expires_on()} min={today} bind:value={expires} />
+		<DateInput
+			id="token-expires"
+			label={m.token_expires_on()}
+			min={today}
+			bind:value={expires}
+			onunreadable={(is) => (partialExpires = is)}
+		/>
 		<Field.Description>{m.token_expires_hint()}</Field.Description>
 	</Field.Field>
 </FormDialog>
@@ -342,7 +329,7 @@
 				<h3 id="token-admin-rights" class="text-sm font-medium">{m.token_admin_rights()}</h3>
 				<Card.Root as="ul" size="sm" class="flex flex-col gap-1.5 text-sm">
 					{#each ADMIN_RIGHTS as right (right)}
-						<li>{@render mark(held.has(right), ADMIN_LABELS[right]())}</li>
+						<li>{@render mark(held.has(right), rightLabel(right))}</li>
 					{/each}
 				</Card.Root>
 				<p class="text-sm text-muted-foreground">{m.token_admin_rights_hint()}</p>
@@ -353,7 +340,7 @@
 				<h3 id="token-role-rights" class="text-sm font-medium">{m.token_role_rights()}</h3>
 				<Card.Root as="ul" size="sm" class="flex flex-col gap-1.5 text-sm">
 					{#each roleRights as right (right)}
-						<li>{@render mark(held.has(right), ROLE_LABELS[right]())}</li>
+						<li>{@render mark(held.has(right), roleRightText(right))}</li>
 					{/each}
 				</Card.Root>
 				<p class="text-sm text-muted-foreground">{m.token_role_rights_hint()}</p>

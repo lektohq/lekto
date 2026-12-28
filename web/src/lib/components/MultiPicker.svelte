@@ -87,7 +87,7 @@
 						disabled={reached && !selected.includes(option.value)}
 						onchange={(event) => toggle(option.value, event.currentTarget.checked)}
 					/>
-					{option.label}
+					<span class="min-w-0 break-words">{option.label}</span>
 				</label>
 			</li>
 		{/each}

@@ -158,7 +158,9 @@ describe.each([
 		await open(each);
 		await user.type(screen.getByLabelText(m.field_name()), 'Beispiel');
 		if (each.keeps) {
-			await user.click(within(keeping()!).getByRole('button', { name: m.retention_mode_never() }));
+			await user.click(
+				within(keeping()!).getByRole('button', { name: m.retention_for_good_label() })
+			);
 		}
 		await user.click(screen.getByRole('button', { name: m.create() }));
 		await waitFor(() => expect(masterDataDialogs.request).toBeNull());

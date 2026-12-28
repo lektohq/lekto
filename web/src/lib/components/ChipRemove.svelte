@@ -1,5 +1,6 @@
 <script lang="ts">
 	import X from '@lucide/svelte/icons/x';
+	import { disabledWhen } from '#lib/disabled-when.ts';
 	import { cn } from '#lib/utils.ts';
 
 	// The ✕ of a removable chip, the one for `Chip` and `TagChip` (web/DESIGN.md, "Chips"): round
@@ -10,11 +11,14 @@
 	let {
 		size = 'md',
 		overName = true,
+		busy = false,
 		label,
 		onclick
 	}: {
 		size?: 'sm' | 'md';
 		overName?: boolean;
+		/** Its action runs: it waits in its place, with the focus it has. */
+		busy?: boolean;
 		label: string;
 		onclick: () => void;
 	} = $props();
@@ -30,6 +34,7 @@
 	)}
 	aria-label={label}
 	{onclick}
+	{@attach disabledWhen(false, busy)}
 >
 	<X class={size === 'sm' ? 'size-3' : 'size-3.5'} aria-hidden="true" />
 </button>

@@ -2,9 +2,8 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { goto } from '$app/navigation';
-	import PresetImportDialog, {
-		type PresetWay
-	} from '#lib/components/presets/PresetImportDialog.svelte';
+	import type { PresetWay } from '#lib/components/presets/PresetImportDialog.svelte';
+	import PresetImportDialog from '#lib/components/presets/PresetImportOnDemand.svelte';
 	import { buttonVariants } from '#lib/components/ui/button/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { m } from '#lib/paraglide/messages.js';

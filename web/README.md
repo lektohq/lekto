@@ -40,25 +40,30 @@ value as the positive one beside it, a number through `formatNumber` (a number w
 `tests/design-system.test.ts` fails on it).
 
 The specs (`tests/e2e`) run against the API serving the built UI; the admin at the API and in the
-UI, and documents out of processing, come from `fixtures.ts`, and what a spec makes it deletes
-again. `smoke.spec.ts` creates a
-user through the admin of the environment, signs in with password and TOTP, navigates, reloads and
-signs out. `areas.spec.ts` signs in as that admin (without a second factor), opens every area
+UI, and documents out of processing, come from `fixtures.ts`. What a spec makes it deletes again,
+and what it deletes in the UI has to be gone at the API too (`expectDeleted`). `smoke.spec.ts`
+creates a user through the admin of the environment, signs in with password and TOTP, navigates,
+reloads and signs out. `build.spec.ts` looks at what the build holds: the policies the page and its
+workers run under, the files loaded by their names, one file of icons, the licences of what it
+carries. `areas.spec.ts` signs in as that admin (without a second factor), opens every area
 without a console error (a CSP violation is one) and creates and removes a contact, a space, a
 webhook and an API token; `webhooks.spec.ts` creates a webhook on its page, tests, changes and
 deletes it; `rules.spec.ts` does the same with a rule; `keyboard.spec.ts` drives the keyboard shortcuts
 (the dialog, G and a letter, J, K, Shift+Enter and Esc through two documents of its own,
-Ctrl+Enter in a dialog, the switch); `leaving.spec.ts` goes back and reloads with typed text in a
-dialog; `layout.spec.ts` measures every area and
-every frame at four widths against the layout rules of `DESIGN.md` ("Enforcement"), with data
-of its own; a worker beside the API takes its document out of processing; `texts.spec.ts` reads
-what the libraries say on a German page (a date field with its calendar, a toast) and fails on
-their English defaults; `visual.spec.ts` compares the building blocks with their reference
-images ("Visual spec" below). `smoke.spec.ts` leaves a deleted user in the instance per run,
-`layout.spec.ts` at most one per instance (it creates none where one is deleted already). CI runs
-them all, in Chromium and in Firefox (there without the service worker, `playwright.config.ts`),
-for every pull request that touches `web/` or the backend's code (`backend/src/`; job `e2e`, one
-per browser); locally (`--project chromium` or `firefox` for one of them):
+Ctrl+Enter in a dialog, the switch); `focus.spec.ts` presses what lets go of the focus in a
+browser (a tab, a page of a list, what is disabled or goes by it, what closes); `leaving.spec.ts`
+goes back and reloads with typed text in a dialog, and goes back from a document the Beam opened;
+`layout.spec.ts` measures every area and
+every frame from the narrowest phone to a desktop, and the frames on a phone held sideways, against
+the layout rules of `DESIGN.md` ("Enforcement"), with data of its own; a worker beside the API takes
+its document out of processing; `texts.spec.ts` reads what the libraries say on a German page (a
+date field with its calendar, a toast) and fails on their English defaults; `visual.spec.ts` compares
+the building blocks with their reference images ("Visual spec" below). `smoke.spec.ts` leaves a deleted user in
+the instance per run, `layout.spec.ts` at most one per instance (it creates none where one is
+deleted already). CI runs them all, in Chromium and in Firefox (there without the service worker,
+`playwright.config.ts`), for every pull request that touches `web/` or the backend's code
+(`backend/src/`; job `e2e`, one per browser); locally (`--project chromium` or `firefox` for one of
+them):
 
 ```sh
 pnpm build
@@ -104,7 +109,12 @@ The API's documentation (`/api/v1/docs`) is Swagger UI from `swagger-ui-dist`: t
 `vite-swagger.js` emits its script and style under `/ui/swagger/`; the page loads nothing from a
 CDN, and the API serves it with a Content-Security-Policy of its own. The Content-Security-Policy
 of the app (`vite.config.ts`) allows `worker-src 'self'` and `style-src-attr 'unsafe-inline'`;
-scripts, style elements and images stay `'self'` only.
+scripts, style elements and images stay `'self'` only. A worker runs under the policy of its own
+file, which the API sends with it (`UI_FILE_HEADERS` in the REST adapter): this site only, and
+WebAssembly for the decoders of PDF.js. `build.spec.ts` holds both.
+
+What the build takes from a package brings the text of its licence: `pdfjs/`, `swagger/` and, for
+the fonts in the app's own files, `fonts/` (`vite-fonts.js`).
 
 ## Template editor
 
@@ -121,8 +131,9 @@ one, and one contract (texts set and edited, cuts at the limit, cursor, invalid,
 ## Overview
 
 `/` is the overview, reached by the logo (it has no menu entry): tiles with what waits for
-someone, each with the way there (`lib/components/overview`): the inbox by its lanes, for admins
-the open identifiers, and the jobs; below them the documents expected next (`ExpectedSection`).
+someone, each with the way there (`lib/components/overview`), below them the documents expected
+next (`ExpectedSection`). Which tiles there are, for whom and how they look says `DESIGN.md`,
+"Overview tiles".
 
 ## Inbox
 
@@ -188,23 +199,18 @@ one under the tab (`inbox_tab`).
 
 ## Header
 
-The app's header holds the logo (the favicon's icon before the wordmark, `Logo`), the menu, the
-search, language, theme and the account menu (`AppShell`). The logo leads to the overview. The
-menu has two groups with a line between them, for everyone: the work (inbox, documents, spaces,
-rules, webhooks) and administering and running Lekto (for admins master data and users, then
-system); `sections.ts` holds the groups and who sees an area. Below `xl` the menu
-is a sheet from the right, opened by the button at the outer right; on a phone (below `sm`) the
-header keeps only the magnifier and that button, and the sheet holds the account as well: name
-and role, for admins the switch to include all users, the navigation, then language and theme as
-pills, settings, the API documentation and sign out. The sign-in page keeps the language and
-theme menus at every width.
+The app's header (`AppShell`) holds the logo (`Logo`), the menu, the search and the account's
+menu; on narrow screens a sheet holds what the header has no room for. What stands where, by
+width, says `DESIGN.md`, "Navigation". `lib/sections.ts` holds the menu's groups and who sees an
+area, `lib/header-search.ts` where the search has a field and where only a magnifier. The sign-in
+page has no header: it brings menus of its own for the language and the theme.
 
 ## Master data
 
-`/ui/admin/master-data` (admins) has five tabs in `?tab=`: contacts, document types, tags,
-fields, identifiers; an unknown one is the first. Each has a search in this browser
-(`lib/master-search.ts`: contacts also by aliases and identifiers) and, but the identifiers, its
-button to add. The Tags tab holds every kind
+`/ui/admin/master-data`, for who may create a kind of master data, has its tabs in `?tab=`
+(`lib/master-tabs.ts`); an unknown one is the first. What each shows and in which order says
+`DESIGN.md`, "Master data tabs". Their search runs in this browser
+(`lib/master-search.ts`: contacts also by aliases and identifiers). The Tags tab holds every kind
 of tag (`TagsPanel`, `lib/tag-kinds.ts`): a filter by kind in `?kind=`, one section per kind
 with its tree, the collapsed sections remembered in this browser, and per tag its usage as a
 link (documents; a contact group's contacts and a type group's types, which the contact and type
@@ -296,9 +302,12 @@ keeps it. The log names the spaces of the signals, the spaces a document went th
 ## Document view
 
 `/ui/documents/{id}` serves the inbox and the document list (`/ui/inbox/{id}` leads there with
-`?from=inbox`, which keeps the place among the inbox's documents) with the tabs details,
-content, metadata and log (`?tab=`). From the desktop width on (`lg`) the view fills the window
-and only its cards scroll; on narrow screens the page scrolls.
+`?from=inbox`, which keeps the place among the inbox's documents) with the tabs document,
+properties and processing (`?tab=`, `lib/document-view.ts`, which also takes the names of before).
+The document tab has two panes, each with its switch: on the left the pages or the text, on the
+right the form or the facts (`?left=`, `?right=`); a phone shows one of the four at a time. From the
+desktop width on (`lg`) the view fills the window and only its panes scroll; on narrow screens the
+page scrolls.
 
 Opening the view reports the document seen (`PUT /documents/{id}/seen`), from wherever it was
 opened, and again when the open document turns green (seen while it is processed does not
@@ -308,7 +317,7 @@ document shown, and a document that leaves it while open keeps its place there
 for a decision, yellow or red, the first before it if none follows, never a new one or one in
 processing (`nextDecision`); without one, back to the inbox.
 
-- **Details:** the archive PDF with PDF.js; until the archive exists (the text is still being
+- **Pages:** the archive PDF with PDF.js; until the archive exists (the text is still being
   recognised), the page images from the API stand in, and before they exist the original of a
   PDF (an image shows nothing yet; `viewerSources`: nothing is asked for that cannot be there).
   Both are shown by `PageViewer`: the pages side by side, wrapping into rows, their width
@@ -320,7 +329,7 @@ processing (`nextDecision`); without one, back to the inbox.
   (`lib/viewer/gestures.ts`); a double click enlarges a page and goes back; the keys + − 0.
   Pages are scaled while the zoom moves and drawn anew once it rests. A field with a quote
   marks it on the page while hovered or focused (the places come from `/review`, the space's
-  editors and admins), a click on its page jumps there; so does a code from the content tab.
+  editors and admins), a click on its page jumps there; so does a code from the facts.
 - **Filing** (`FilingBox`, `lib/filing.ts`): where the document lies and who sees it. While
   the judge's space check waits for a person, a yellow box at the top of the form, above the
   basics: where it lies, a lead sentence ("Lekto schlägt vor, das Dokument an Jane Doe zu
@@ -335,11 +344,11 @@ processing (`nextDecision`); without one, back to the inbox.
   staying says nothing. With nothing to decide, a calm box below the fields: space, members
   with their roles (readers once the document is green), who uploaded it, when a person decided
   the space (`space_confirmed_at`), and "Move" (the head's move dialog).
-- **Content:** the text as it is set, page by page, and beside it the facts and codes
-  (`FactsPanel`, from `/facts`). Text and facts are asked for once the document has its text
+- **Text and facts:** the text as it is set, page by page, and the facts and codes
+  (`FactsPanel`, from `/facts`). Both are asked for once the document has its text
   (`hasText`: `parse` done in the first run; a later run keeps the text of the one before), not
   while it is processed for the first time or failed before its text was read (409).
-- **Metadata:** the files from `/files`: size, SHA-256, a PDF's information and XMP, an
+- **Properties:** the files from `/files`: size, SHA-256, a PDF's information and XMP, an
   image's EXIF.
 
 ## Intake channels and mail rules
@@ -381,12 +390,22 @@ cd web && pnpm gen:api   # writes src/lib/api/schema.ts
 
 A test stands beside its module or component; `tests/` holds those over many files and the
 Playwright specs (`tests/e2e`). The tests over files read the sources through `tests/sources.ts`,
-which says once what counts as a component, a module or a test. `tests/test-hygiene.test.ts` and
+which says once what counts as a component, a module or a test, and which classes an element
+carries, each apart from its variants (`sm:`, `hover:`). `tests/test-hygiene.test.ts` and
 `tests/own-fetch.test.ts` hold how a test is written:
 
-- It waits for a signal or on fake time (`lib/testing/time.ts`), never a fixed while.
+- It waits for a signal or on fake time (`lib/testing/time.ts`), never a fixed while: with `waitFor`
+  of Testing Library, on the fake clock with `elapseUntil`, both as long as `tests/setup.ts` says;
+  for a dialog or a menu to close with `left()` (`lib/testing/layers.ts`), which takes along what
+  closes with it.
 - It answers the API through `fakeApi` (`lib/testing/api.ts`), route by route: a request without a
-  route fails the test. A problem is built with `problem()`, as the API builds it.
+  route fails the test, and so does an answer the API would not give. `fakeApi` holds its status and
+  body against `openapi.json` (`lib/testing/answers.ts`), so an answer is whole: a builder's
+  (`documentOf`, `ruleOf`), a refusal `problem()`'s, a value of a later API `newer()`'s. A file and
+  the page of a proxy are a `Response` made by hand, which stays unchecked.
+- No warning of Svelte comes up in it: of a component bound to a plain object, of one that changes a
+  prop it was not given with `bind:`, of a page that goes on once it has gone. `tests/setup.ts` fails
+  the test, and for a request or an answer that comes after its end the file, by the test's name.
 - It takes what every test needs from `lib/testing` (below), never from a copy.
 - It writes a number it looks for through `formatNumber`, so that the language does not matter.
 
@@ -402,7 +421,7 @@ which says once what counts as a component, a module or a test. `tests/test-hygi
 | `src/lib/templates`            | Liquid colours and completions, the CodeMirror editor, the values templates see                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `src/lib/i18n.ts`              | Language switch, date, number and money formats                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `src/lib/reasons.ts`           | The API's reasons with codes in the user's language (`reason_<code>` messages)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `src/lib/periods.ts`           | Periods in ISO 8601 (`2026-Q2`, `2026-W17`), read also in German forms                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `src/lib/periods.ts`           | Periods in ISO 8601 (`2026-Q2`, `2026-W17`), read also as documents write them                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `src/lib/listing.ts`           | Sort and grid or list of the document view, remembered in this browser                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `src/lib/bulk.svelte.ts`       | An action on many documents, followed by the page until it ends                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `src/lib/scope.svelte.ts`      | An admin's choice to include all users, remembered in this browser                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -414,9 +433,9 @@ which says once what counts as a component, a module or a test. `tests/test-hygi
 | `src/lib/mail-rule-lookup.ts`  | What the pages of a mail rule load (mailboxes, users, every space, types), the names a rule shows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `src/lib/mail-traits.ts`       | A mail's fields with their comparisons and names, importance, keywords and flag colours, for both kinds of rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `src/lib/rules/tree.ts`        | The tree of conditions every rule has: groups of all or any, turned around or not                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `src/routes`                   | `login`, the app pages in `(app)`; `(app)/dev/components` in development only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `messages/{en,de}.json`        | All texts; a test fails on raw text in markup and on missing keys                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `src/routes`                   | `login`, the app pages in `(app)`; `(app)/dev/components`, the style guide, in development and with `VITE_LEKTO_STYLEGUIDE=1`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `messages/{en,de}.json`        | All texts; a test fails on raw text in markup, on missing keys and on a name that chooses the text of another. So the key of a text chosen by a name bears that name (`event_hidden` for `document.hidden`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `tests/`                       | Tests over many files and the way they read the sources (`sources.ts`); `e2e/` the Playwright specs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `src/lib/testing`              | What every test needs, once: `signIn` (`session.ts`), the fake API (`api.ts`: routes by method and path, problems as the API builds them, the master data), documents and their files (`documents.ts`), master data typed as the API sends it (`master-data.ts`: `lookupOf` and a builder per kind), the processing (`pipeline.ts`: graph, node state, log entry), the browser without storage or as a device (`browser.ts`), mailboxes, webhooks and the jobs (`system.ts`), lenses (`documents.ts`), the event stream (`events.ts`), what references name (`refs.ts`), stand-ins for `$app/navigation` and `$app/state` (`navigation.ts`, `app-navigation.ts`, `app-state.ts`, `page-state.svelte.ts`). `tests/setup.ts` gives the pointer back after each test and fails one that sent a request the fake has no route for; `vite.config.ts` restores replaced globals and the zone `Europe/Berlin` |
+| `src/lib/testing`              | What every test needs, once: `signIn` (`session.ts`), the fake API (`api.ts`: routes by method and path, problems as the API builds them, the master data), held against `openapi.json` (`answers.ts`), the builders of what the API sends, each whole and named in `builders.test.ts` (`documents.ts`, `facts.ts`, `master-data.ts`, `pipeline.ts`, `rules.ts`, `system.ts`, `users.ts`, …), the browser without storage or as a device (`browser.ts`), the event stream (`events.ts`), what references name (`refs.ts`), stand-ins for `$app/navigation` and `$app/state` (`navigation.ts`, `app-navigation.ts`, `app-state.ts`, `page-state.svelte.ts`) and PDF.js (`pdfjs.ts`). `tests/setup.ts` takes back what one test leaves (the pointer, the clock and what it stored) and fails one for what "Tests" above says; `vite.config.ts` restores globals and spies, sets the zone `Europe/Berlin` |
 
 Imports use `#lib/…` (package `imports`) with the file extension.

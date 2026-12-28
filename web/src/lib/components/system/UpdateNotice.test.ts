@@ -1,6 +1,6 @@
 // The note of a newer Lekto above the tabs of the page System: for admins only, while the release
 // is newer than the running one (.knowledge/closed/update-notifier-fas.md).
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { signIn } from '#lib/testing/session.ts';
@@ -43,7 +43,7 @@ describe('the note of a newer Lekto', () => {
 		const fetchMock = fakeApi({ 'GET /api/v1/version': () => json(version(false)) });
 		vi.stubGlobal('fetch', fetchMock);
 		render(UpdateNotice);
-		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+		await waitFor(() => expect(fetchMock).toHaveBeenCalled());
 		// Once the answer is read and drawn: asking alone shows nothing yet either way.
 		await fetchMock.mock.results[0].value;
 		await settled();

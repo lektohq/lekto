@@ -8,8 +8,10 @@ import { formatDate } from '#lib/i18n.ts';
 import { inbox } from '#lib/inbox.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi } from '#lib/testing/api.ts';
+import { calls, fakeApi, inTurn, problem } from '#lib/testing/api.ts';
 import Page from './+page.svelte';
+import { summaryOf } from '#lib/testing/documents.ts';
+import { followsReach } from '#lib/testing/reach.ts';
 import { jobsSummaryOf } from '#lib/testing/system.ts';
 import { proposalOf } from '#lib/testing/master-data.ts';
 import type { Proposal } from '#lib/proposals.ts';
@@ -48,7 +50,8 @@ function routes(expected: Expected[] = [], suggested = 2, proposals: Proposal[] 
 		'GET /api/v1/expected': () => expected,
 		'GET /api/v1/jobs/summary': () => JOBS,
 		'GET /api/v1/identifiers/open/summary': () => ({ learned: 31, suggested }),
-		'GET /api/v1/proposals': () => proposals
+		'GET /api/v1/proposals': () => proposals,
+		'GET /api/v1/inbox/summary': () => summaryOf({ review: 7 })
 	});
 }
 
@@ -58,6 +61,14 @@ afterEach(() => {
 });
 
 describe('Übersicht', () => {
+	it('asks what is due for all users while an admin includes them, and only then', async () => {
+		signIn('admin');
+		const api = routes();
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		await followsReach(api);
+	});
+
 	it('shows the inbox, the identifiers and the jobs to an admin', async () => {
 		signIn('admin');
 		vi.stubGlobal('fetch', routes());
@@ -143,6 +154,28 @@ describe('Übersicht', () => {
 		expect(container.querySelector('.lg\\:grid-cols-3')).toBeNull();
 	});
 
+	it('says that the identifiers could not be counted, and counts them on request', async () => {
+		signIn('admin');
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/expected': () => [],
+				'GET /api/v1/jobs/summary': () => JOBS,
+				'GET /api/v1/identifiers/open/summary': inTurn(
+					() => problem(500, { detail: 'boom' }),
+					() => ({ learned: 31, suggested: 2 })
+				),
+				'GET /api/v1/proposals': () => []
+			})
+		);
+		render(Page);
+		const tile = within(screen.getByRole('region', { name: m.master_identifiers() }));
+		expect((await tile.findByRole('alert')).textContent).toContain('boom');
+		await userEvent.click(tile.getByRole('button', { name: m.retry() }));
+		expect(await tile.findByText('2')).toBeTruthy();
+		expect(tile.queryByRole('alert')).toBeNull();
+	});
+
 	it('shows the open proposals by kind to who may create a kind of them', async () => {
 		signIn('user', { roles: ['manage:contacts_create'] });
 		vi.stubGlobal(
@@ -190,25 +223,15 @@ describe('Übersicht', () => {
 
 	it('says that the inbox could not be read, and reads it again on request', async () => {
 		signIn('user');
-		const api = routes();
-		vi.stubGlobal('fetch', api);
+		vi.stubGlobal('fetch', routes());
 		// The header's counter failed and nothing was read before.
 		inbox.failure = new TypeError('Failed to fetch');
 		render(Page);
 		const tile = screen.getByRole('region', { name: m.nav_inbox() });
 		expect(within(tile).getByRole('alert').textContent).toContain(m.error_network());
-		inbox.summary = {
-			open: 0,
-			new: 0,
-			review: 0,
-			intervene: 0,
-			processing: 0,
-			done: 0,
-			worst_lane: null,
-			groups: {}
-		} as never;
-		inbox.failure = null;
-		await waitFor(() => expect(within(tile).queryByRole('alert')).toBeNull());
+		await userEvent.click(within(tile).getByRole('button', { name: m.retry() }));
+		await waitFor(() => expect(tile.textContent).toContain(m.overview_lane_yellow({ count: '7' })));
+		expect(within(tile).queryByRole('alert')).toBeNull();
 	});
 
 	it('leaves the identifiers to admins', async () => {

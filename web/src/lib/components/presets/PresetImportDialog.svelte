@@ -20,12 +20,12 @@
 	import PresetPreview from '#lib/components/presets/PresetPreview.svelte';
 	import SecretDialog from '#lib/components/SecretDialog.svelte';
 	import { describeError } from '#lib/errors.ts';
-	import { formatList, formatNumber } from '#lib/i18n.ts';
+	import { formatList, formatNumber, quoted } from '#lib/i18n.ts';
 	import { latest } from '#lib/latest.ts';
 	import { KINDS, kindOfScope, type SimpleKind } from '#lib/masterdata-api.ts';
 	import { loadRuleLookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { phone } from '#lib/phone.svelte.ts';
+	import { phoneFrame } from '#lib/phone.svelte.ts';
 	import {
 		catalog,
 		counts,
@@ -34,6 +34,7 @@
 		Decisions,
 		importPreset,
 		keyOf,
+		namedThing,
 		type PresetDecision,
 		type PresetEntry,
 		type PresetImport,
@@ -43,8 +44,10 @@
 		type PresetSource,
 		type PresetThing,
 		preview,
-		TAG_SCOPES
+		TAG_SCOPES,
+		targetMissing
 	} from '#lib/presets.ts';
+	import { stillHere } from '#lib/still-here.ts';
 	import {
 		DRAFT_KINDS,
 		DraftNames,
@@ -95,23 +98,29 @@
 	// The thing whose editor is open.
 	let editing = $state<PresetThing | null>(null);
 	let lookup = $state<PresetLookup | null>(null);
+	// The preview does not know the last choice yet: it is asked about, or that failed. Taken is
+	// only what the preview shows.
 	let refreshing = $state(false);
 	let problem = $state<string | null>(null);
 	let secrets = $state<{ name: string; secret: string }[]>([]);
 
-	// Each opening starts anew, where it was opened.
+	// Each opening starts anew, where it was opened: the catalog and what to assign to as well,
+	// which the last import may have changed. Closed, it asks for no preview any more.
 	$effect(() => {
 		if (!open) return;
 		untrack(() => {
 			step = 'choose';
 			tab = way;
+			entries = null;
+			catalogProblem = null;
+			lookup = null;
 			chosen = [];
 			yaml = '';
 			source = null;
 			current = null;
 			decisions = new Decisions();
-			problem = null;
 		});
+		return () => again.cancel();
 	});
 
 	$effect(() => {
@@ -119,11 +128,15 @@
 			untrack(() => void loadCatalog());
 	});
 
+	const nextCatalog = latest();
 	async function loadCatalog() {
+		const mine = nextCatalog();
 		catalogProblem = null;
 		try {
-			entries = await catalog();
+			const found = await catalog();
+			if (mine()) entries = found;
 		} catch (error) {
+			if (!mine()) return;
 			// Switched off on this server: trying again changes nothing.
 			const off = error instanceof ApiError && error.problem?.reason?.code === 'preset_source_off';
 			catalogProblem = { text: describeError(error), retry: !off };
@@ -145,6 +158,7 @@
 		if (step === 'choose') {
 			const next: PresetSource = tab === 'catalog' ? { paths: [...chosen] } : { yaml };
 			const [found, loaded] = await Promise.all([preview(next, []), lookupOnce()]);
+			forget();
 			source = next;
 			decisions = new Decisions();
 			current = found;
@@ -154,18 +168,33 @@
 			return;
 		}
 		if (!source) return;
+		const still = here();
 		const result = await importPreset(source, decisions.list);
 		const made = result.things.filter((thing) => thing.action === 'created').length;
 		const changed = result.things.filter((thing) => thing.action === 'changed').length;
-		toast.success(
+		const imported =
 			made + changed === 0
 				? m.preset_imported_nothing()
 				: m.preset_imported({
 						parts: formatList(countsText({ created: made, changed, mapped: 0, refused: 0 }))
-					})
-		);
+					});
+		// The secrets stand in this dialog alone.
+		if (result.secrets.length > 0 && !still())
+			toast.warning(imported, { description: unseen(result.secrets) });
+		else toast.success(imported);
 		secrets = result.secrets;
 		onimported?.(result);
+	}
+
+	const here = stillHere();
+	const unseen = (of: { name: string }[]) =>
+		m.webhook_secret_unseen({ names: formatList(of.map(({ name }) => quoted(name))) });
+
+	/** The secret in view is put away: on to the next. Who leaves the page sees no other. */
+	function secretClosed(leaving = false) {
+		const next = secrets.slice(1);
+		secrets = leaving ? [] : next;
+		if (leaving && next.length > 0) toast.warning(unseen(next));
 	}
 
 	// A choice in the preview: asked again a moment after the last one (a URL typed letter by
@@ -178,9 +207,19 @@
 		again();
 	}
 
+	/** Another preview takes the place of the one the choices were made in: what they asked for,
+	 * or are about to, changes nothing any more. */
+	function forget() {
+		again.cancel();
+		begin();
+		refreshing = false;
+		problem = null;
+	}
+
 	async function refresh() {
 		if (!source) return;
 		const mine = begin();
+		refreshing = true;
 		try {
 			const found = await preview(source, decisions.list);
 			if (!mine()) return;
@@ -211,12 +250,24 @@
 		decide(decided(decisions, thing, { target: 'create', settings }));
 	}
 
+	// What is to be assigned and misses its target, in the order of the preview.
+	const missing = $derived(
+		current
+			? [...current.references, ...current.things].filter(({ kind, name }) =>
+					targetMissing(decisions.of(kind, name))
+				)
+			: []
+	);
 	const summary = $derived(current ? countsText(counts(current)) : []);
 	const footNote = $derived(
 		step === 'preview'
-			? summary.length > 0
-				? m.preset_takes({ parts: formatList(summary) })
-				: m.preset_takes_nothing()
+			? problem
+				? m.preset_stale()
+				: missing.length > 0
+					? m.preset_targets_missing({ names: formatList(missing.map(namedThing)) })
+					: summary.length > 0
+						? m.preset_takes({ parts: formatList(summary) })
+						: m.preset_takes_nothing()
 			: tab === 'catalog' && chosen.length > 0
 				? chosen.length === 1
 					? m.preset_chosen_one()
@@ -243,7 +294,7 @@
 	back={step === 'preview' ? () => (step = 'choose') : undefined}
 	submitLabel={step === 'choose' ? m.preset_to_preview() : m.preset_apply()}
 	shortSubmitLabel={step === 'choose' ? m.preset_next() : m.preset_apply()}
-	disabled={step === 'choose' ? !ready : refreshing}
+	disabled={step === 'choose' ? !ready : refreshing || problem !== null || missing.length > 0}
 	{footNote}
 	action={submit}
 >
@@ -255,18 +306,17 @@
 					onretry={catalogProblem.retry ? loadCatalog : undefined}
 				/>
 				<p class="text-sm text-muted-foreground">{m.preset_paste_instead()}</p>
-			{:else if entries === null}
-				<Loading />
-			{:else}
+			{/if}
+			{#if entries}
 				<PresetCatalog {entries} {kinds} bind:chosen />
+			{:else if !catalogProblem}
+				<Loading />
 			{/if}
 		{:else}
 			<PresetPaste bind:yaml />
 		{/if}
 	{:else if current && lookup}
-		{#if problem}
-			<p class="text-sm text-destructive" role="alert">{problem}</p>
-		{/if}
+		{#if problem}<LoadProblem {problem} onretry={refresh} />{/if}
 		<PresetPreview
 			preview={current}
 			{origins}
@@ -277,7 +327,7 @@
 			onedit={(thing) => (editing = thing)}
 		/>
 	{/if}
-	{#if phone.current && footNote}
+	{#if phoneFrame.current && footNote}
 		<!-- The phone has no footer: what is chosen or taken ends the body. -->
 		<p class="text-meta text-muted-foreground">{footNote}</p>
 	{/if}
@@ -314,5 +364,5 @@
 	secret={secrets[0]?.secret ?? null}
 	title={m.webhook_secret_title({ name: secrets[0]?.name ?? '' })}
 	description={m.webhook_secret_hint()}
-	onclose={() => (secrets = secrets.slice(1))}
+	onclose={secretClosed}
 />

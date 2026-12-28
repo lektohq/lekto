@@ -1,16 +1,26 @@
-import { cleanup, render, screen, within } from '@testing-library/svelte';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usageLabel } from '#lib/components/UsageCount.svelte';
 import { refValue } from '#lib/fact-refs.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
+import type { OpenIdentifier } from '#lib/open-identifiers.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
+import { forgetPipeline } from '#lib/pipeline.ts';
+import { reasonText } from '#lib/reasons.ts';
 import { session } from '#lib/session.svelte.ts';
 import { fakeBack, goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import IdentifiersPanel from './IdentifiersPanel.svelte';
-import { type Routes, fakeApi, holdReads, problem, held } from '#lib/testing/api.ts';
-import { settled } from '#lib/testing/time.ts';
+import { type Routes, calls, fakeApi, holdReads, problem, held } from '#lib/testing/api.ts';
+import { contactOf } from '#lib/testing/master-data.ts';
+import { pipelineOf } from '#lib/testing/pipeline.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
+import { choose } from '#lib/testing/select.ts';
+import { elapseUntil, settled } from '#lib/testing/time.ts';
+import { left } from '#lib/testing/layers.ts';
+import { leave } from '#lib/testing/leaving.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/app-navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
@@ -19,32 +29,38 @@ const UTILITY = { id: '0199a6c4-0000-7000-8000-0000000000c1', name: 'Stadtwerke 
 const LOGO = `/api/v1/contacts/${UTILITY.id}/logo`;
 const BANK = { id: '0199a6c4-0000-7000-8000-0000000000c2', name: 'Bank' };
 
-const CUSTOMER = {
+/** An open identifier with everything the API says of it. */
+type Open = Required<OpenIdentifier>;
+
+const CUSTOMER: Open = {
 	kind: 'customer_number',
 	value: '12345678',
 	ref: 'MjAwNDc3MTg',
 	written: '1234 5678',
 	source: 'learned',
 	contacts: [UTILITY],
+	person: null,
 	documents: 4,
 	last: '2026-10-12',
 	recommendation: {
 		action: 'confirm',
-		reason: { code: 'recommend_confirm', params: { count: 4, name: 'Stadtwerke Musterstadt' } }
+		reason: reasonOf('recommend_confirm', { count: 4, name: 'Stadtwerke Musterstadt' })
 	}
 };
-const DOMAIN = {
+const DOMAIN: Open = {
 	kind: 'email_domain',
 	value: 'stadtwerke-nord.example',
 	ref: 'c3RhZHQ',
 	written: 'stadtwerke-nord.example',
 	source: 'suggested',
 	contacts: [UTILITY],
+	person: null,
 	documents: 3,
-	last: '2026-10-30'
+	last: '2026-10-30',
+	recommendation: null
 };
 
-const SUGGESTION = {
+const SUGGESTION: Open = {
 	kind: 'iban',
 	value: 'DE89370400440532013000',
 	ref: 'REU4OQ',
@@ -53,7 +69,8 @@ const SUGGESTION = {
 	contacts: [],
 	person: { id: '0199a6c4-0000-7000-8000-0000000000a1', name: 'John Doe' },
 	documents: 6,
-	last: '2026-10-31'
+	last: '2026-10-31',
+	recommendation: null
 };
 
 let fetchMock: ReturnType<typeof fakeApi>;
@@ -68,7 +85,7 @@ function openPage(_request: Request, url: URL) {
 		source === 'suggested'
 			? [SUGGESTION]
 			: [DOMAIN, CUSTOMER].filter(
-					(item) => (!source || item.source === source) && (!advised || 'recommendation' in item)
+					(item) => (!source || item.source === source) && (!advised || item.recommendation)
 				);
 	return {
 		items,
@@ -83,7 +100,7 @@ function openPage(_request: Request, url: URL) {
 /** The API of the panel: the open identifiers with their places, the contacts, deciding;
  * `more` before these. */
 function serve(more: Routes = {}) {
-	const detail = (item: typeof CUSTOMER | typeof DOMAIN | typeof SUGGESTION) => [
+	const detail = (item: Open) => [
 		`GET /api/v1/identifiers/open/${item.kind}/${item.ref}`,
 		() => ({ identifier: item, places: [] })
 	];
@@ -91,11 +108,11 @@ function serve(more: Routes = {}) {
 		'GET /api/v1/identifiers/open': openPage,
 		'POST /api/v1/identifiers/open/search': openPage,
 		'GET /api/v1/contacts': () => [
-			{
+			contactOf({
 				...UTILITY,
 				logo: { url: LOGO, source: 'uploaded', domain: null, stored_at: '2026-10-01T00:00:00Z' }
-			},
-			BANK
+			}),
+			contactOf(BANK)
 		],
 		...Object.fromEntries([DOMAIN, SUGGESTION].map(detail)),
 		[`GET /api/v1/identifiers/open/${CUSTOMER.kind}/${CUSTOMER.ref}`]: () => ({
@@ -105,7 +122,8 @@ function serve(more: Routes = {}) {
 					document_id: '0199a6c4-0000-7000-8000-0000000000d1',
 					title: 'Rechnung Oktober',
 					date: '2026-10-12',
-					excerpt: { before: 'Kundennummer ', match: '1234 5678', after: ' bitte angeben' }
+					excerpt: { before: 'Kundennummer ', match: '1234 5678', after: ' bitte angeben' },
+					occurrences: []
 				}
 			]
 		}),
@@ -129,6 +147,7 @@ function serve(more: Routes = {}) {
 }
 
 beforeEach(() => {
+	forgetPipeline();
 	goTo('/ui/admin/master-data?tab=identifiers');
 	vi.spyOn(history, 'back').mockImplementation(fakeBack);
 	signIn('admin', { id: 'admin', username: 'admin' });
@@ -140,7 +159,6 @@ beforeEach(() => {
 afterEach(() => {
 	phone.override(null);
 	session.clear();
-	vi.useRealTimers();
 });
 
 /** The rows of the table (wider than a phone), its head left out. */
@@ -176,7 +194,7 @@ describe('IdentifiersPanel', () => {
 		// The filter it opens names the value without asking.
 		expect(refValue('customer_number', CUSTOMER.ref)).toBe(CUSTOMER.value);
 		// The logo comes from the contacts, which the list does not carry.
-		await vi.waitFor(() => expect(found[1].querySelector('img')?.getAttribute('src')).toBe(LOGO));
+		await waitFor(() => expect(found[1].querySelector('img')?.getAttribute('src')).toBe(LOGO));
 		expect(found[0].querySelector('img')?.getAttribute('src')).toBe(LOGO);
 		// What the sources mean stands behind the info button beside them, not above the list.
 		expect(
@@ -226,11 +244,11 @@ describe('IdentifiersPanel', () => {
 		).toBe('BUTTON');
 		expect(within(domain).getByText(m.open_advise_none())).toBeTruthy();
 		await user.click(screen.getByRole('button', { name: new RegExp(`^${m.open_recommended()}`) }));
-		await vi.waitFor(() => {
+		await waitFor(() => {
 			const last = fetchMock.mock.calls.at(-1)?.[0];
 			expect(new URL(last!.url).searchParams.get('recommended')).toBe('true');
 		});
-		await vi.waitFor(async () => expect(await rows()).toHaveLength(1));
+		await waitFor(async () => expect(await rows()).toHaveLength(1));
 	});
 
 	it('confirms every recommended one at once, after asking with their number', async () => {
@@ -241,13 +259,13 @@ describe('IdentifiersPanel', () => {
 		});
 		await user.click(button);
 		const dialog = await screen.findByRole('alertdialog', {
-			name: m.open_confirm_recommended_title({ count: '1' })
+			name: m.open_confirm_recommended_title_one()
 		});
 		await user.click(
 			within(dialog).getByRole('button', { name: m.open_confirm_recommended_do({ count: '1' }) })
 		);
-		await vi.waitFor(() => expect(confirmedRecommended).toBe(1));
-		await vi.waitFor(() =>
+		await waitFor(() => expect(confirmedRecommended).toBe(1));
+		await waitFor(() =>
 			expect(
 				screen.queryByRole('button', { name: m.open_confirm_recommended({ count: '1' }) })
 			).toBeNull()
@@ -266,7 +284,7 @@ describe('IdentifiersPanel', () => {
 		await user.click(
 			within(ask).getByRole('button', { name: m.open_confirm_recommended_do({ count: '1' }) })
 		);
-		await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		await left('alertdialog');
 		expect(confirmedRecommended).toBe(1);
 	});
 
@@ -283,7 +301,7 @@ describe('IdentifiersPanel', () => {
 		expect(lists()).toHaveLength(1);
 		await rerender({ query: 'nord' });
 		await vi.advanceTimersByTimeAsync(250);
-		await vi.waitFor(() => expect(lists()).toHaveLength(2));
+		await elapseUntil(() => expect(lists()).toHaveLength(2));
 		// The words go in the body, never in the address.
 		const [request] = lists()[1];
 		expect(new URL(request.url).pathname).toBe('/api/v1/identifiers/open/search');
@@ -298,7 +316,7 @@ describe('IdentifiersPanel', () => {
 		await user.click(screen.getByRole('checkbox', { name: m.open_select_all() }));
 		const bar = screen.getByRole('region', { name: m.selection_selected({ count: '2' }) });
 		await user.click(within(bar).getByRole('button', { name: m.open_confirm() }));
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(decisions).toEqual([
 				{ kind: 'email_domain', value: 'stadtwerke-nord.example', action: 'confirm' },
 				{ kind: 'customer_number', value: '12345678', action: 'confirm' }
@@ -313,9 +331,99 @@ describe('IdentifiersPanel', () => {
 		await rows();
 		await user.click(screen.getByRole('checkbox', { name: m.open_select({ value: '12345678' }) }));
 		await user.click(screen.getByRole('button', { name: m.open_reject() }));
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(decisions).toEqual([{ kind: 'customer_number', value: '12345678', action: 'reject' }])
 		);
+	});
+
+	it('says of decisions what was done, and of the others why not', async () => {
+		const reason = reasonOf('text', { text: 'Not open' });
+		const outcome = (item: { kind: string; value: string }, done: boolean) => ({
+			kind: item.kind,
+			value: item.value,
+			done,
+			reason: done ? null : reason
+		});
+		let answer: () => unknown = () => [outcome(DOMAIN, true), outcome(CUSTOMER, false)];
+		serve({ 'POST /api/v1/identifiers/open/decisions': () => answer() });
+		const [done, failed] = [vi.spyOn(toast, 'success'), vi.spyOn(toast, 'error')];
+		const user = userEvent.setup();
+		render(IdentifiersPanel);
+		await rows();
+		const confirm = async () => {
+			await user.click(screen.getByRole('checkbox', { name: m.open_select_all() }));
+			await user.click(screen.getByRole('button', { name: m.open_confirm() }));
+		};
+		await confirm();
+		await waitFor(() => expect(done).toHaveBeenCalledWith(m.open_confirmed({ count: '1' })));
+		const why = m.open_failed({ count: '1', reason: reasonText(reason) });
+		expect(failed).toHaveBeenCalledExactlyOnceWith(why);
+		answer = () => problem(500, { detail: 'boom' });
+		await waitFor(() => expect(chosenBar('2')).toBeNull());
+		await confirm();
+		await waitFor(() => expect(failed).toHaveBeenLastCalledWith('boom'));
+		expect(done).toHaveBeenCalledOnce();
+	});
+
+	/** The selection bar while `count` are chosen, or null. */
+	const chosenBar = (count: string) =>
+		screen.queryByRole('region', { name: m.selection_selected({ count }) });
+
+	it('decides only what the list still shows once it is narrowed otherwise', async () => {
+		const user = userEvent.setup();
+		render(IdentifiersPanel);
+		await rows();
+		await user.click(screen.getByRole('checkbox', { name: m.open_select({ value: '12345678' }) }));
+		await user.click(screen.getByRole('button', { name: new RegExp(`^${m.open_suggestions()}`) }));
+		await user.click(
+			await screen.findByRole('checkbox', { name: m.open_select({ value: SUGGESTION.written }) })
+		);
+		await user.click(screen.getByRole('button', { name: m.open_reject() }));
+		await waitFor(() =>
+			expect(decisions).toEqual([{ kind: 'iban', value: SUGGESTION.value, action: 'reject' }])
+		);
+	});
+
+	it('lets go of the chosen ones for another source, another kind or other words', async () => {
+		const user = userEvent.setup();
+		const { rerender } = render(IdentifiersPanel, { query: 'nord' });
+		const chooseOne = async () => {
+			await rows();
+			await user.click(
+				screen.getByRole('checkbox', { name: m.open_select({ value: '12345678' }) })
+			);
+			expect(chosenBar('1')).toBeTruthy();
+		};
+		await chooseOne();
+		await user.click(screen.getByRole('button', { name: new RegExp(`^${m.open_learned()}`) }));
+		expect(chosenBar('1')).toBeNull();
+		await chooseOne();
+		await choose(user, screen.getByLabelText(m.open_kind()), 'customer_number');
+		expect(chosenBar('1')).toBeNull();
+		await chooseOne();
+		await rerender({ query: 'nord ' }); // the same words
+		expect(chosenBar('1')).toBeTruthy();
+		await rerender({ query: 'nord 5678' });
+		expect(chosenBar('1')).toBeNull();
+	});
+
+	it('keeps the chosen ones of a page while another is shown', async () => {
+		serve({
+			'GET /api/v1/identifiers/open': (request, url) => ({
+				...openPage(request, url),
+				items: url.searchParams.get('offset') === '0' ? [CUSTOMER] : [DOMAIN],
+				total: 51
+			})
+		});
+		const user = userEvent.setup();
+		render(IdentifiersPanel);
+		await rows();
+		await user.click(screen.getByRole('checkbox', { name: m.open_select({ value: '12345678' }) }));
+		await user.click(screen.getByRole('button', { name: m.pagination_page({ page: '2' }) }));
+		await user.click(
+			await screen.findByRole('checkbox', { name: m.open_select({ value: DOMAIN.value }) })
+		);
+		expect(chosenBar('2')).toBeTruthy();
 	});
 
 	it('opens one with where it stands and takes it over', async () => {
@@ -323,7 +431,7 @@ describe('IdentifiersPanel', () => {
 		expect(await within(dialog).findByText('1234 5678')).toBeTruthy();
 		expect(dialog.textContent).toContain('Rechnung Oktober');
 		await user.click(within(dialog).getByRole('button', { name: m.open_confirm() }));
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(decisions).toEqual([
 				{ kind: 'customer_number', value: '12345678', action: 'confirm', contact_id: null }
 			])
@@ -350,7 +458,17 @@ describe('IdentifiersPanel', () => {
 		expect(testPage.state.beam).toBeUndefined();
 		expect(testPage.state.identifier).toBeTruthy();
 		history.back();
-		await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
+	});
+
+	it('leaves the dialog in its entry as a jump leaves the page, for the way back; Escape closes it', async () => {
+		const { user } = await openCustomerNumber();
+		expect(leave(new URL('http://lekto/ui/documents/d1'), { type: 'goto' })).toBe(false);
+		expect(history.back).not.toHaveBeenCalled();
+		expect(testPage.state.identifier).toEqual({ kind: 'customer_number', ref: CUSTOMER.ref });
+		await user.keyboard('{Escape}');
+		expect(history.back).toHaveBeenCalledOnce();
+		await left('dialog');
 	});
 
 	it('opens the dialog a reload brings back, and closes it when it is decided meanwhile', async () => {
@@ -358,7 +476,8 @@ describe('IdentifiersPanel', () => {
 			'/ui/admin/master-data?tab=identifiers',
 			{},
 			{
-				identifier: { kind: 'customer_number', ref: CUSTOMER.ref }
+				identifier: { kind: 'customer_number', ref: CUSTOMER.ref },
+				by: 'admin'
 			}
 		);
 		render(IdentifiersPanel);
@@ -377,19 +496,102 @@ describe('IdentifiersPanel', () => {
 			'/ui/admin/master-data?tab=identifiers',
 			{},
 			{
-				identifier: { kind: 'customer_number', ref: 'gone' }
+				identifier: { kind: 'customer_number', ref: 'gone' },
+				by: 'admin'
 			}
 		);
 		render(IdentifiersPanel);
-		await vi.waitFor(() => expect(testPage.state.identifier).toBeUndefined());
+		await waitFor(() => expect(testPage.state.identifier).toBeUndefined());
 	});
+
+	it('says of one the list does not show that it did not load, and loads it on another try', async () => {
+		let down = true;
+		serve({
+			[`GET /api/v1/identifiers/open/${SUGGESTION.kind}/${SUGGESTION.ref}`]: () =>
+				down ? problem(500, { detail: 'boom' }) : { identifier: SUGGESTION, places: [] }
+		});
+		goTo(
+			'/ui/admin/master-data?tab=identifiers',
+			{},
+			{ identifier: { kind: 'iban', ref: SUGGESTION.ref }, by: 'admin' }
+		);
+		const user = userEvent.setup();
+		render(IdentifiersPanel);
+		const dialog = await screen.findByRole('dialog', { name: m.identifier_kind_iban() });
+		expect((await within(dialog).findByRole('alert')).textContent).toContain('boom');
+		const reject = within(dialog).getByRole('button', { name: m.open_reject() });
+		expect(reject).toHaveProperty('disabled', true);
+		down = false;
+		await user.click(within(dialog).getByRole('button', { name: m.retry() }));
+		expect(await within(dialog).findByText(m.open_places_none())).toBeTruthy();
+		expect(within(dialog).queryByRole('alert')).toBeNull();
+		await user.click(reject);
+		await waitFor(() =>
+			expect(decisions).toEqual([
+				{ kind: 'iban', value: SUGGESTION.value, action: 'reject', contact_id: null }
+			])
+		);
+	});
+
+	it.each([true, false])(
+		'promises the logo of a domain as Lekto fetches them: %s',
+		async (fetches) => {
+			const pipeline = held();
+			serve({ 'GET /api/v1/pipeline': pipeline.route });
+			const user = userEvent.setup();
+			render(IdentifiersPanel);
+			await user.click(
+				await screen.findByRole('button', { name: m.open_open({ value: DOMAIN.written }) })
+			);
+			const dialog = await screen.findByRole('dialog');
+			// Until it is known, and where Lekto fetches none, the text says nothing of a logo.
+			await within(dialog).findByText(m.open_dialog_hint_suggested_contact());
+			expect(dialog.textContent).not.toMatch(/logo/i);
+			await waitFor(() => expect(pipeline.asked).toBe(1));
+			pipeline.answer(pipelineOf({ logo_fetch: fetches }));
+			await settled();
+			const told = fetches
+				? m.open_dialog_hint_suggested_contact_logo()
+				: m.open_dialog_hint_suggested_contact();
+			expect(within(dialog).getByText(told)).toBeTruthy();
+			expect(/logo/i.test(dialog.textContent ?? '')).toBe(fetches);
+		}
+	);
 
 	it('narrows to the learned ones', async () => {
 		const user = userEvent.setup();
 		render(IdentifiersPanel);
 		await rows();
 		await user.click(screen.getByRole('button', { name: new RegExp(`^${m.open_learned()}`) }));
-		await vi.waitFor(async () => expect(await rows()).toHaveLength(1));
+		await waitFor(async () => expect(await rows()).toHaveLength(1));
+	});
+
+	it('says that another page did not load, and asks for that page again', async () => {
+		let down = false;
+		serve({
+			'GET /api/v1/identifiers/open': (request, url) =>
+				url.searchParams.get('offset') === '0'
+					? { ...openPage(request, url), total: 60 }
+					: down
+						? problem(500, { detail: 'boom' })
+						: { ...openPage(request, url), items: [SUGGESTION], total: 60 }
+		});
+		const user = userEvent.setup();
+		render(IdentifiersPanel);
+		await rows();
+		down = true;
+		await user.click(screen.getByRole('button', { name: m.pagination_page({ page: '2' }) }));
+		const alert = await screen.findByRole('alert');
+		expect(alert.textContent).toContain('boom');
+		expect(await rows()).toHaveLength(2);
+		down = false;
+		await user.click(within(alert).getByRole('button', { name: m.retry() }));
+		await waitFor(async () => expect(await rows()).toHaveLength(1));
+		expect(screen.getByRole('button', { name: m.pagination_page({ page: '2' }) })).toHaveProperty(
+			'ariaCurrent',
+			'page'
+		);
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
 	it('keeps the numbers of the newest request when an older answer comes late', async () => {
@@ -405,9 +607,9 @@ describe('IdentifiersPanel', () => {
 		await rows();
 		const learned = () => screen.getByRole('button', { name: new RegExp(`^${m.open_learned()}`) });
 		await user.click(learned());
-		await vi.waitFor(() => expect(late.asked).toBe(1));
+		await waitFor(() => expect(late.asked).toBe(1));
 		await user.click(screen.getByRole('button', { name: new RegExp(`^${m.open_suggested()}`) }));
-		await vi.waitFor(async () => expect(await rows()).toHaveLength(1));
+		await waitFor(async () => expect(await rows()).toHaveLength(1));
 		late.answer({
 			items: [CUSTOMER],
 			total: 1,
@@ -427,7 +629,7 @@ describe('IdentifiersPanel', () => {
 		render(IdentifiersPanel);
 		await rows();
 		await user.click(screen.getByRole('button', { name: new RegExp(`^${m.open_suggestions()}`) }));
-		await vi.waitFor(() => expect(screen.getByText(m.open_column_target())).toBeTruthy());
+		await waitFor(() => expect(screen.getByText(m.open_column_target())).toBeTruthy());
 		const [row] = await rows();
 		expect(row.textContent).toContain('John Doe');
 		expect(row.textContent).toContain(m.open_target_profile());
@@ -439,7 +641,7 @@ describe('IdentifiersPanel', () => {
 		await user.click(
 			within(dialog).getByRole('button', { name: m.open_confirm_profile({ person: 'John Doe' }) })
 		);
-		await vi.waitFor(() =>
+		await waitFor(() =>
 			expect(decisions).toEqual([
 				{ kind: 'iban', value: SUGGESTION.value, action: 'confirm', contact_id: null }
 			])
@@ -467,5 +669,71 @@ describe('IdentifiersPanel', () => {
 				name: m.open_confirm_profile({ person: 'John Doe' })
 			})
 		).toBeNull();
+	});
+
+	/** Both open identifiers chosen. */
+	async function chooseBoth() {
+		const user = userEvent.setup();
+		render(IdentifiersPanel);
+		await rows();
+		await user.click(screen.getByRole('checkbox', { name: m.open_select_all() }));
+		expect(chosenBar('2')).toBeTruthy();
+		return user;
+	}
+
+	/** How often the list was read. */
+	const reads = () =>
+		calls(fetchMock).filter((call) => call.startsWith('GET /api/v1/identifiers/open?')).length;
+
+	it('rejects from the dialog, keeps the other one chosen and reads the list anew', async () => {
+		const user = await chooseBoth();
+		await user.click(screen.getByRole('button', { name: m.open_open({ value: '12345678' }) }));
+		const dialog = await screen.findByRole('dialog');
+		const before = reads();
+		await user.click(within(dialog).getByRole('button', { name: m.open_reject() }));
+		await waitFor(() =>
+			expect(decisions).toEqual([
+				{ kind: 'customer_number', value: '12345678', action: 'reject', contact_id: null }
+			])
+		);
+		await waitFor(() => expect(chosenBar('1')).toBeTruthy());
+		await waitFor(() => expect(reads()).toBeGreaterThan(before));
+	});
+
+	it('reads the list anew after deciding on the chosen ones', async () => {
+		const user = await chooseBoth();
+		const before = reads();
+		await user.click(screen.getByRole('button', { name: m.open_reject() }));
+		await waitFor(() => expect(reads()).toBeGreaterThan(before));
+	});
+
+	it('lets go of every chosen one of the page with the same box', async () => {
+		const user = await chooseBoth();
+		await user.click(screen.getByRole('checkbox', { name: m.open_select_all() }));
+		expect(screen.queryByRole('region', { name: /ausgewählt|selected/ })).toBeNull();
+	});
+
+	it('lets go of the chosen ones once every recommended one is confirmed', async () => {
+		const user = await chooseBoth();
+		await user.click(
+			screen.getByRole('button', { name: m.open_confirm_recommended({ count: '1' }) })
+		);
+		const ask = await screen.findByRole('alertdialog');
+		await user.click(
+			within(ask).getByRole('button', { name: m.open_confirm_recommended_do({ count: '1' }) })
+		);
+		await waitFor(() =>
+			expect(screen.queryByRole('region', { name: /ausgewählt|selected/ })).toBeNull()
+		);
+	});
+
+	it('asks for one kind alone once it is chosen', async () => {
+		const user = userEvent.setup();
+		render(IdentifiersPanel);
+		await rows();
+		await choose(user, screen.getByLabelText(m.open_kind()), 'iban');
+		await waitFor(() =>
+			expect(calls(fetchMock).at(-1)).toContain('/api/v1/identifiers/open?kind=iban&')
+		);
 	});
 });

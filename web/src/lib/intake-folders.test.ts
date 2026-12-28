@@ -86,11 +86,16 @@ describe('an intake folder in words', () => {
 
 	it('words what its check found at each path', () => {
 		expect(checkText(check({}))).toBe(
-			`${m.folder_check_read_write()}, ${m.folder_check_contents({ files: '3', folders: '1' })}`
+			`${m.folder_check_read_write()}, ${m.folder_check_files({ count: '3' })}, ${m.folder_check_folders_one()}`
+		);
+		expect(checkText(check({ files: 1, folders: 0 }))).toBe(
+			`${m.folder_check_read_write()}, ${m.folder_check_files_one()}, ${m.folder_check_folders({ count: '0' })}`
 		);
 		expect(checkText(check({ exists: false }))).toBe(m.folder_check_missing());
 		expect(checkText(check({ role: 'move_to', exists: false }))).toBe(m.folder_check_made_later());
 		expect(checkText(check({ readable: false }))).toBe(m.folder_check_unreadable());
+		// What Lekto may only read, the intake folder too, is said so.
+		expect(checkText(check({ writable: false }))).toContain(m.folder_check_read_only());
 		expect(checkFine(check({ writable: false }))).toBe(false);
 		expect(checkFine(check({ role: 'failed_to', exists: false }))).toBe(true);
 		expect(checkFine(check({ exists: false }))).toBe(false);

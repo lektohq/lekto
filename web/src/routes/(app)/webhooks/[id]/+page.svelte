@@ -4,6 +4,7 @@
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Send from '@lucide/svelte/icons/send';
+	import { toast } from 'svelte-sonner';
 	import { page } from '$app/state';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
@@ -21,14 +22,14 @@
 	import BeamTitle from '#lib/components/BeamTitle.svelte';
 	import Segmented from '#lib/components/Segmented.svelte';
 	import Select from '#lib/components/Select.svelte';
-	import { formatDate, formatNumber, formatMoment } from '#lib/i18n.ts';
+	import { formatDate, formatNumber, formatMoment, quoted } from '#lib/i18n.ts';
 	import { rememberedPageSize } from '#lib/page-size.ts';
+	import { stillHere } from '#lib/still-here.ts';
+	import { onChange } from '#lib/watch.svelte.ts';
 	import LogCard from '#lib/components/LogCard.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { canManageWebhook } from '#lib/permissions.ts';
-	import { session } from '#lib/session.svelte.ts';
 	import { cn } from '#lib/utils.ts';
-	import { eventLabel, sendTest, switchedOffFailing } from '#lib/webhooks.ts';
+	import { eventLabel, failingText, sendTest, switchedOffFailing } from '#lib/webhooks.ts';
 	import { TONE_TEXT, type Tone } from '#lib/tones.ts';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
@@ -46,8 +47,18 @@
 	// with its document as far as the viewer may read it.
 	const id = $derived(page.params.id ?? '');
 	let renewing = $state(false);
-	// The new secret to show once, with the webhook it is for: the page may show another by then.
-	let secret = $state<{ webhook: string; value: string | null } | null>(null);
+	// The question goes with the webhook it was asked about.
+	onChange(
+		() => id,
+		() => (renewing = false)
+	);
+	// The new secret to show once, with the webhook it is for: the page may show another by then;
+	// `oldUntil`: until when the old one still signs beside it.
+	let secret = $state<{
+		webhook: string;
+		value: string | null;
+		oldUntil: string | null;
+	} | null>(null);
 	let busy = $state(false);
 	let switching = $state(false);
 
@@ -98,6 +109,18 @@
 		back: PAGES.webhooks
 	});
 	const webhook = $derived(hook.channel);
+	/** `moment` while it is still to come. */
+	const ahead = (moment: string | null | undefined, now: number) =>
+		moment && Date.parse(moment) > now ? moment : null;
+	// Until when the webhook's old secret signs beside the new one; null once that ended, also
+	// while the page stays open.
+	let now = $state(Date.now());
+	const oldSecretUntil = $derived(ahead(webhook?.previous_secret_valid_until, now));
+	$effect(() => {
+		if (!oldSecretUntil) return;
+		const end = setTimeout(() => (now = Date.now()), Date.parse(oldSecretUntil) - Date.now());
+		return () => clearTimeout(end);
+	});
 	const deliveries = hook.log.pager;
 	const summary = $derived(hook.summary);
 
@@ -116,7 +139,7 @@
 		if (!webhook) return;
 		switching = true;
 		const changed = await switchWebhook(webhook.id, active);
-		if (changed?.id === id) hook.channel = changed;
+		if (changed?.id === id) hook.take(changed);
 		switching = false;
 	}
 
@@ -130,13 +153,26 @@
 		}
 	}
 
+	const here = stillHere();
 	async function renew() {
 		if (!webhook) return;
 		const { id: asked, name } = webhook;
+		const still = here();
 		const renewed = await unwrap(
 			api.POST('/api/v1/webhooks/{id}/secret', { params: { path: { id: asked } } })
 		);
-		secret = { webhook: name, value: renewed.secret };
+		// The new secret stands on this page alone.
+		if (!still()) {
+			toast.warning(m.webhook_renewed(), {
+				description: m.webhook_secret_unseen({ names: quoted(name) })
+			});
+			return;
+		}
+		secret = {
+			webhook: name,
+			value: renewed.secret,
+			oldUntil: ahead(renewed.previous_secret_valid_until, Date.now())
+		};
 		await hook.load(asked);
 	}
 
@@ -155,7 +191,7 @@
 	};
 </script>
 
-<svelte:head><title>{webhook?.name ?? m.nav_webhooks()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{webhook?.name ?? m.webhook_generic()} · {m.app_name()}</title></svelte:head>
 
 <div class="flex flex-col gap-6">
 	<PageHeader
@@ -163,7 +199,8 @@
 		back={{ href: PAGES.webhooks, label: m.nav_webhooks() }}
 	>
 		{#snippet actions()}
-			{#if webhook && canManageWebhook(webhook, session.user)}
+			<!-- Whoever sees a webhook may do all of this: the API shows it to its owner and admins. -->
+			{#if webhook}
 				<Switch
 					bind:checked={() => webhook?.active ?? false, switchThis}
 					disabled={switching}
@@ -203,9 +240,14 @@
 					</span>
 				{/if}
 				<span class="font-mono text-sm break-all text-muted-foreground">{webhook.url}</span>
+				{#if oldSecretUntil}
+					<span class="text-sm text-muted-foreground">
+						{m.webhook_old_secret_until({ time: formatMoment(oldSecretUntil) })}
+					</span>
+				{/if}
 				{#if switchedOffFailing(webhook)}
 					<span class="text-sm text-destructive">
-						{m.webhook_failing({ count: formatNumber(webhook.failed_streak) })}
+						{failingText(webhook.failed_streak)}
 					</span>
 				{/if}
 			{/if}
@@ -215,11 +257,10 @@
 	{#if hook.failure}
 		<LoadProblem
 			problem={hook.failure.text}
-			onretry={hook.failure.final ? undefined : () => hook.open(id)}
+			onretry={hook.failure.final ? undefined : () => hook.retry()}
 		/>
-	{:else if !webhook}
-		<Loading />
 	{/if}
+	{#if !webhook && !hook.failure}<Loading />{/if}
 
 	{#if webhook && summary && summary.event_types.length > 0}
 		<div class="flex flex-wrap items-center justify-between gap-3">
@@ -346,4 +387,12 @@
 	title={m.webhook_secret_title({ name: secret?.webhook ?? '' })}
 	description={m.webhook_secret_hint()}
 	onclose={() => (secret = null)}
-/>
+>
+	{#snippet extra()}
+		{#if secret?.oldUntil}
+			<p class="text-sm text-muted-foreground">
+				{m.webhook_old_secret_until({ time: formatMoment(secret.oldUntil) })}
+			</p>
+		{/if}
+	{/snippet}
+</SecretDialog>

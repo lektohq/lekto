@@ -1,12 +1,28 @@
-import { cleanup, render, screen, within } from '@testing-library/svelte';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { monthPeriod, NO_FILTERS, type Filters } from '#lib/filters.ts';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
+import { fakeApi, held, problem } from '#lib/testing/api.ts';
+import { toast } from 'svelte-sonner';
 import { lookupOf } from '#lib/testing/master-data.ts';
-import { facets, lookup, panel, row } from '#lib/testing/filter-bar.ts';
+import {
+	BETRAG,
+	FAELLIG,
+	facets,
+	followed,
+	lookup,
+	panel,
+	row,
+	sealing,
+	withFields,
+	ZAEHLER,
+	type Change
+} from '#lib/testing/filter-bar.ts';
+import { knowConditions, sealedAs } from '#lib/testing/refs.ts';
+import { settled } from '#lib/testing/time.ts';
 import ActiveFilters from './ActiveFilters.svelte';
 
 describe('ActiveFilters', () => {
@@ -92,6 +108,91 @@ describe('ActiveFilters', () => {
 		expect(screen.getByText(m.selection_chip({ count: '2' }))).toBeTruthy();
 		expect(screen.queryByRole('button', { name: m.filter_remove({ name: 'Nord' }) })).toBeNull();
 		expect(screen.queryByRole('button', { name: m.filter_reset() })).toBeNull();
+	});
+
+	describe('while the rest of a condition let go is being sealed', () => {
+		/** The chips of three conditions and a contact, "Betrag" let go, the answer still held. */
+		async function lettingGo() {
+			const user = userEvent.setup();
+			const seal = held();
+			const sealed = sealing(seal.route);
+			await knowConditions('r0', { all: [BETRAG, FAELLIG, ZAEHLER], not: false });
+			const filters = { ...NO_FILTERS, contacts: ['nord'], conditions: 'r0' };
+			const onchange = vi.fn<Change>();
+			const { rerender } = render(ActiveFilters, { filters, lookup: withFields, onchange });
+			followed(onchange, rerender);
+			const letGo = (name: RegExp) => user.click(screen.getByRole('button', { name }));
+			await letGo(/Betrag/);
+			await waitFor(() => expect(seal.asked).toBe(1));
+			return { user, seal, sealed, filters, onchange, letGo };
+		}
+
+		it('keeps what else changed meanwhile', async () => {
+			const { seal, filters, onchange, letGo } = await lettingGo();
+			await letGo(/Nord/);
+			seal.answer();
+			await waitFor(() =>
+				expect(onchange).toHaveBeenLastCalledWith({ ...filters, contacts: [], conditions: 'r1' })
+			);
+		});
+
+		it('lets a second one go after it, from what it leaves', async () => {
+			const { seal, sealed, filters, onchange, letGo } = await lettingGo();
+			await letGo(/Fällig/);
+			seal.answer();
+			await waitFor(() => expect(seal.asked).toBe(2));
+			seal.answer(undefined, 1);
+			await waitFor(() =>
+				expect(onchange).toHaveBeenLastCalledWith({ ...filters, conditions: 'r2' })
+			);
+			expect(sealed).toEqual([
+				{ all: [FAELLIG, ZAEHLER], not: false },
+				sealedAs({ all: [ZAEHLER] })
+			]);
+		});
+
+		it('takes a second tap on the same chip as none', async () => {
+			const { seal, filters, onchange, letGo } = await lettingGo();
+			await letGo(/Betrag/);
+			seal.answer();
+			await waitFor(() => expect(onchange).toHaveBeenCalled());
+			await settled();
+			expect(onchange.mock.calls).toEqual([[{ ...filters, conditions: 'r1' }]]);
+			expect(seal.asked).toBe(1);
+		});
+
+		it('leaves the filters reset meanwhile as they are', async () => {
+			const { user, seal, onchange } = await lettingGo();
+			await user.click(screen.getByRole('button', { name: m.filter_reset() }));
+			seal.answer();
+			await settled();
+			expect(onchange.mock.calls).toEqual([[NO_FILTERS]]);
+		});
+	});
+
+	it('shows what a lens keeps as chips only: none to let go, and no reset', () => {
+		const filters = { ...NO_FILTERS, contacts: ['nord'] };
+		render(ActiveFilters, { filters, lookup, readonly: true });
+		expect(screen.getByText('Nord')).toBeTruthy();
+		expect(screen.queryByRole('button')).toBeNull();
+	});
+
+	it('keeps a condition and says why where the rest cannot be sealed', async () => {
+		const told = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		sealing();
+		await knowConditions('r0', { all: [BETRAG, FAELLIG], not: false });
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({ 'POST /api/v1/documents/conditions': () => problem(500, { detail: 'boom' }) })
+		);
+		const onchange = vi.fn<Change>();
+		const filters = { ...NO_FILTERS, conditions: 'r0' };
+		render(ActiveFilters, { filters, lookup: withFields, onchange });
+		await userEvent.click(screen.getByRole('button', { name: /Betrag/ }));
+		await waitFor(() => expect(told).toHaveBeenCalled());
+		expect(told.mock.calls[0]?.[0]).toContain('boom');
+		expect(onchange).not.toHaveBeenCalled();
+		expect(screen.getByRole('button', { name: /Betrag/ })).toBeTruthy();
 	});
 
 	it('shows nothing while nothing is chosen, and no lane', () => {

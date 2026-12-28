@@ -1,8 +1,9 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
+import { left } from '#lib/testing/layers.ts';
 import AssignmentList from './AssignmentList.svelte';
 
 const candidates = [
@@ -40,7 +41,7 @@ describe('AssignmentList', () => {
 			{ id: 'invoice', required: true },
 			{ id: 'letter', required: false }
 		]);
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 	});
 
 	it('shows the assigned ones with required and remove, and adds from a search', async () => {
@@ -93,6 +94,21 @@ describe('AssignmentList', () => {
 			screen.getByRole('button', { name: m.assignment_remove({ name: 'Rechnung' }) })
 		);
 		expect(onchange).toHaveBeenLastCalledWith([]);
+	});
+
+	it('searches from the start again after one was added', async () => {
+		render(AssignmentList, props());
+		const add = screen.getByRole('button', { name: 'Typ hinzufügen' });
+		const search = () => screen.getByRole<HTMLInputElement>('combobox', { hidden: true });
+		await userEvent.click(add);
+		await userEvent.type(search(), 'mah');
+		await userEvent.click(await option('Mahnung'));
+		await left('listbox');
+		await userEvent.click(add);
+		expect((await screen.findByRole<HTMLInputElement>('combobox', { hidden: true })).value).toBe(
+			''
+		);
+		expect(await option('Brief')).toBeTruthy();
 	});
 
 	it('says when none is assigned', () => {

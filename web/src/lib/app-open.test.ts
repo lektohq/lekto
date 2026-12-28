@@ -1,5 +1,5 @@
 // A tap on a notification moves the open app through its router.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { answerOpen, askToOpen, pathToOpen } from './app-open.ts';
 
 /** A service worker container that hands messages to its listeners, as the browser's does. */
@@ -17,8 +17,6 @@ function container() {
 	};
 	return { send, listeners: heard };
 }
-
-afterEach(() => vi.useRealTimers());
 
 describe('the address a window may be asked to open', () => {
 	it('is a path of the app on this origin, with its query and hash', () => {
@@ -52,7 +50,7 @@ describe('the app, asked by the worker', () => {
 		const go = vi.fn();
 		answerOpen('/ui', go);
 		const port = { postMessage: vi.fn() } as unknown as MessagePort;
-		send({ type: 'keep', urls: [] }, port);
+		send({ type: 'keep', url: `${location.origin}/ui/inbox` }, port);
 		send({ type: 'open', url: 'https://elsewhere.example/ui/inbox' }, port);
 		expect(go).not.toHaveBeenCalled();
 		expect(port.postMessage).not.toHaveBeenCalled();

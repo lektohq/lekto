@@ -9,16 +9,13 @@
 	let {
 		error,
 		held,
-		cancelHref,
-		oncancel
+		cancelHref
 	}: {
 		/** The problem that belongs to no block. */
 		error: string | null;
 		/** Saving is on its way, or the form cannot be saved as it stands. */
 		held: boolean;
 		cancelHref: string;
-		/** "Abbrechen" was chosen: the changes are dropped on purpose (no question on leaving). */
-		oncancel?: () => void;
 	} = $props();
 </script>
 
@@ -26,9 +23,7 @@
 	{#if error}<Field.Error>{error}</Field.Error>{/if}
 	<p class="text-sm text-muted-foreground">{m.rule_save_hint()}</p>
 	<div class="flex flex-wrap justify-end gap-2">
-		<Button href={cancelHref} variant="ghost" onclick={oncancel}>
-			{m.cancel()}
-		</Button>
+		<Button href={cancelHref} variant="ghost" data-discards>{m.cancel()}</Button>
 		<Button type="submit" disabled={held}>{m.rule_save()}</Button>
 	</div>
 </div>

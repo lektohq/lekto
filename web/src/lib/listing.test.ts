@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import openapi from '../../openapi.json';
 import { NO_FILTERS } from './filters.ts';
 import {
@@ -19,8 +19,6 @@ import {
 } from './listing.ts';
 import { withoutStorage } from '#lib/testing/browser.ts';
 
-afterEach(() => localStorage.clear());
-
 describe('the sort of the document view', () => {
 	it('defaults to relevance for a search and to the newest document date for a list', () => {
 		expect(sortOf(new URLSearchParams(), true)).toBe('relevance');
@@ -33,6 +31,12 @@ describe('the sort of the document view', () => {
 		expect(sortOf(new URLSearchParams(), false)).toBe('title');
 		expect(sortOf(new URLSearchParams(), true)).toBe('-created_at');
 		expect(sortOf(new URLSearchParams('sort=document_date'), false)).toBe('document_date');
+		// The one the history entry kept stands between them.
+		expect(sortOf(new URLSearchParams(), false, '-title')).toBe('-title');
+		expect(sortOf(new URLSearchParams('sort=document_date'), false, '-title')).toBe(
+			'document_date'
+		);
+		expect(sortOf(new URLSearchParams(), false, 'relevance')).toBe('title');
 		// Relevance only where something is searched; nonsense counts as missing.
 		expect(sortOf(new URLSearchParams('sort=relevance'), false)).toBe('title');
 		expect(sortOf(new URLSearchParams('sort=size'), true)).toBe('-created_at');
@@ -48,8 +52,9 @@ describe('the sort of the document view', () => {
 		expect(sortOf(byDue, true)).toBe('relevance');
 		expect(sortFieldOf(byDue, true)).toBeNull();
 		expect(sortFieldOf(new URLSearchParams('sort=title&sort_field=f1'), false)).toBeNull();
+		rememberSort('title', false);
 		rememberSort('field', false);
-		expect(sortOf(new URLSearchParams(), false)).toBe('-document_date');
+		expect(sortOf(new URLSearchParams(), false)).toBe('title');
 	});
 
 	it('remembers grid or list, grid at first', () => {

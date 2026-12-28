@@ -1,11 +1,11 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents-lists.md`.
 	import { untrack } from 'svelte';
 	import ConditionGroup, { type RowMoves } from '#lib/components/rules/ConditionGroup.svelte';
 	import ConditionRow from '#lib/components/rules/ConditionRow.svelte';
 	import { coalesced, LIST_PAUSE_MS } from '#lib/coalesce.ts';
 	import { describeError, reportError } from '#lib/errors.ts';
-	import { conditionsOfRef, sealConditions } from '#lib/filter-conditions.svelte.ts';
+	import { conditionsOfRef, holdChanges, sealConditions } from '#lib/filter-conditions.svelte.ts';
 	import {
 		asRule,
 		completeTree,
@@ -39,15 +39,15 @@
 		filters: Filters;
 		lookup: Lookup;
 		lenses: readonly { id: string; name: string }[];
-		onchange: (filters: Filters) => void;
+		/** Done once `filters` hold them. */
+		onchange: (filters: Filters) => unknown;
 	} = $props();
 
-	// The tree as it stood when the dialog opened, then the user's.
-	const start = untrack(() => {
-		const known = filters.conditions ? conditionsOfRef(filters.conditions) : null;
-		return known ? treeOf(known) : newTree();
-	});
-	let tree = $state<FilterTree>(start);
+	// The conditions of the filters (the panel opens the dialog once the API has told them): null
+	// where they cannot be read, undefined where there are none.
+	const known = $derived(filters.conditions ? conditionsOfRef(filters.conditions) : undefined);
+	// The tree as they stood when the dialog opened, then the user's.
+	let tree = $state<FilterTree>(untrack(() => (known ? treeOf(known) : newTree())));
 	let problem = $state<string | null>(null);
 	// What the filters last took, as JSON: a change that leaves it is no new reference.
 	let applied = untrack(() => JSON.stringify(currentConditions()));
@@ -57,7 +57,7 @@
 		return complete ? conditionsOfTree(complete) : null;
 	}
 
-	const apply = coalesced(() => void seal(), LIST_PAUSE_MS);
+	const apply = coalesced(() => holdChanges(seal()), LIST_PAUSE_MS);
 	// The answer of an earlier call of `seal`, come late, is dropped.
 	const begin = latest();
 	// Whether the dialog has closed: what the API refuses after that has no tree to stand under.
@@ -81,7 +81,7 @@
 			problem = null;
 			taken = ref;
 			// On the filters as they stand now: what changed beside them meanwhile stays.
-			onchange({ ...filters, conditions: ref });
+			await onchange({ ...filters, conditions: ref });
 		} catch (error) {
 			if (!current() || !ours(from)) return;
 			// Under the tree while it is there; a toast once the dialog has closed.
@@ -100,11 +100,13 @@
 		apply.flush();
 	});
 
-	/** Let go of what is still on its way to the filters: the seal that waits is dropped, and the
-	 * answer of one already asked is not taken. For the panel to call before it clears the
-	 * conditions, so that no change of the person's seals them again. */
-	export function discard() {
-		apply.cancel();
+	/** Lets every condition go; the answer of a seal already asked is not taken. For the panel to
+	 * call as it clears the conditions of the filters, which follow a moment later. */
+	export function clear() {
+		tree = newTree();
+		problem = null;
+		taken = null;
+		applied = JSON.stringify(null);
 		begin();
 	}
 
@@ -117,7 +119,7 @@
 
 {#snippet row(condition: FilterNode, moves: RowMoves)}
 	<ConditionRow
-		condition={asRule(condition)}
+		bind:condition={() => asRule(condition), (next) => Object.assign(condition, next)}
 		{lookup}
 		subjects={FILTER_CONDITION_FIELDS}
 		{lenses}
@@ -126,8 +128,11 @@
 {/snippet}
 
 <div class="flex flex-col gap-2">
+	{#if known === null}
+		<p class="text-sm text-muted-foreground">{m.filter_conditions_unreadable()}</p>
+	{/if}
 	<ConditionGroup
-		group={tree}
+		bind:group={tree}
 		root
 		{errors}
 		{row}

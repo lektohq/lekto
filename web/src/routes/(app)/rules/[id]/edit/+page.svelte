@@ -19,6 +19,7 @@
 	import { placeOf, rulePlaces } from '#lib/rules/places.ts';
 	import { changeSwitchedOff } from '#lib/rules/save.ts';
 	import { session } from '#lib/session.svelte.ts';
+	import { stillHere } from '#lib/still-here.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import PresetExportButton from '#lib/components/presets/PresetExportButton.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
@@ -33,7 +34,8 @@
 	const loader = new RuleLoader();
 	const lookup = $derived(loader.lookup);
 	const problem = $derived(loader.problem);
-	const form = new RuleForm();
+	const here = stillHere(() => id);
+	let form = $state.raw(new RuleForm(here));
 	// Where the rule moves to (empty: where it is); its space changes with its content.
 	let chosen = $state('');
 	const current = $derived(rule ? placeOf(rule) : '');
@@ -49,7 +51,7 @@
 	);
 
 	// The rule files where whoever saves it may file (the API checks it for the caller).
-	// Changed since it loaded, to ask before it is lost; cleared once saved or cancelled.
+	// Changed since it loaded, to ask before it is lost; no more once saved (`leaving`).
 	let leaving = $state(false);
 	const changed = $derived(
 		rule !== null &&
@@ -59,24 +61,28 @@
 
 	const targets = $derived(spaceOptions(lookup?.spaces ?? [], lookup?.users ?? [], session.user));
 
+	// Another rule in the URL: nothing of the one before stays, neither what was typed nor what
+	// the API said to it.
 	$effect(() => {
 		const wanted = id;
-		untrack(() =>
-			loader.load(
+		untrack(() => {
+			[rule, model, chosen] = [null, null, ''];
+			form = new RuleForm(here);
+			leaving = false;
+			void loader.load(
 				() => unwrap(api.GET('/api/v1/rules/{id}', { params: { path: { id: wanted } } })),
 				(found, loaded) => {
 					rule = found;
 					// Only who may change the rule gets its editor; the page of the rule offers
 					// "Edit" by the same rule.
 					if (!canChangeRule(found, session.user, loaded.spaces)) {
-						model = null;
 						loader.refuse(whyNot(found));
 						return;
 					}
 					model = fromApi(found);
 				}
-			)
-		);
+			);
+		});
 	});
 
 	/** Why the caller may not change `found`, as the API says it when one saves. */
@@ -93,7 +99,6 @@
 		const before = toApi(fromApi(rule));
 		const moved = place !== current;
 		if (!moved && JSON.stringify(definition) === JSON.stringify(before)) {
-			leaving = true;
 			await goto(ruleHref(rule.id));
 			return;
 		}
@@ -145,11 +150,10 @@
 				</Button>
 			{/if}
 		</LoadProblem>
-	{:else if !rule || !model || !lookup}
-		<Loading />
-	{:else}
+	{/if}
+	{#if rule && model && lookup}
 		<RuleBuilder
-			{model}
+			bind:model
 			{place}
 			{places}
 			onplace={(next) => (chosen = next)}
@@ -162,8 +166,9 @@
 			general={form.general}
 			busy={form.busy}
 			cancelHref={ruleHref(rule.id)}
-			oncancel={() => (leaving = true)}
 			onsubmit={save}
 		/>
+	{:else if !problem}
+		<Loading />
 	{/if}
 </div>

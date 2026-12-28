@@ -1,18 +1,16 @@
-import { render, screen } from '@testing-library/svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetRetries, RETRY_FIRST_MS } from '#lib/backoff.ts';
 import { m } from '#lib/paraglide/messages.js';
 import LoadProblem from './LoadProblem.svelte';
+import UnsavedGuard from './UnsavedGuard.svelte';
+
+vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
 beforeEach(() => {
 	forgetRetries();
 	vi.useFakeTimers();
 	vi.spyOn(Math, 'random').mockReturnValue(0.5);
-});
-
-afterEach(() => {
-	vi.useRealTimers();
-	vi.restoreAllMocks();
 });
 
 describe('LoadProblem', () => {
@@ -45,6 +43,25 @@ describe('LoadProblem', () => {
 		unmount();
 		vi.advanceTimersByTime(10 * 60_000);
 		expect(onretry).toHaveBeenCalledTimes(2);
+	});
+
+	// An update took a file of the app away, or a proxy asks to sign in again.
+	it.each([
+		['a file of the app is gone', () => m.part_gone()],
+		['the answer is not Lekto’s', () => m.answer_not_lekto()]
+	])('offers to load the app anew where %s, asking before', async (_, problem) => {
+		vi.useRealTimers();
+		const reload = vi.fn();
+		vi.stubGlobal('location', { ...window.location, reload });
+		render(UnsavedGuard, { dirty: true });
+		render(LoadProblem, { problem: problem(), onretry: vi.fn() });
+		expect(screen.queryByRole('button', { name: m.retry() })).toBeNull();
+		const again = screen.getByRole('button', { name: m.app_update_reload() });
+		await fireEvent.click(again);
+		const question = await screen.findByRole('alertdialog', { name: m.unsaved_title() });
+		expect(reload).not.toHaveBeenCalled();
+		await fireEvent.click(within(question).getByRole('button', { name: m.unsaved_discard() }));
+		await waitFor(() => expect(reload).toHaveBeenCalledOnce());
 	});
 
 	it('does not try by itself what it cannot try at all', () => {

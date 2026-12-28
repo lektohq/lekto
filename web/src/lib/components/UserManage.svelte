@@ -3,6 +3,7 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import { toast } from 'svelte-sonner';
+	import { goto } from '$app/navigation';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
@@ -19,23 +20,26 @@
 	import { latest } from '#lib/latest.ts';
 	import { userLabel } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { session } from '#lib/session.svelte.ts';
+	import { recheckSession, session } from '#lib/session.svelte.ts';
 	import { Choice } from '#lib/components/ui/choice/index.ts';
 	import EditorShell, { TALL } from '#lib/components/EditorShell.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 	import { loadProfile, type Profile, type ProfileData } from '#lib/profile.ts';
+	import { home } from '#lib/navigation.ts';
 	import { roleSummary, type Role as CustomRole } from '#lib/roles.ts';
+	import { stillHere } from '#lib/still-here.ts';
 
 	type Account = components['schemas']['AccountOut'];
 	type Role = components['schemas']['Role'];
 
 	// Everything an admin does with one account. Own account: no password reset, no removal of the
-	// second factor; the settings have them. In parts as the
-	// settings have them: the account, the profile, the identifiers at
-	// contacts; each keeps what was typed while another shows. The frame is `EditorShell` without
-	// an action of its own (each part saves itself): the body scrolls, title and parts stay, and on
-	// a phone it takes the whole screen like every editor.
+	// second factor or of the link to the identity provider; the settings have them. Deactivating
+	// an account and giving up the own role Admin ask first. In parts as the settings have them:
+	// the account, the profile, the identifiers at contacts; each keeps what was typed while
+	// another shows. The frame is `EditorShell` without an action of its own (each part saves
+	// itself): the body scrolls, title and parts stay, and on a phone it takes the whole screen
+	// like every editor.
 	let {
 		open = $bindable(false),
 		userId,
@@ -66,7 +70,8 @@
 	});
 	let revoke = $state(false);
 	let resetError = $state<string | null>(null);
-	let confirm = $state<'totp' | 'oidc' | null>(null);
+	let asked = $state<'totp' | 'oidc' | 'admin' | 'active'>('totp');
+	let asking = $state(false);
 	let deleting = $state(false);
 	let profile = $state<ProfileData | null>(null);
 	let profileProblem = $state<string | null>(null);
@@ -81,21 +86,26 @@
 		}
 	]);
 
-	const own = $derived(account?.id === session.user?.id);
+	// Whether it is the own account, as it was read: while the session ends (`leave`) nobody is
+	// signed in any more, and what stands here goes on speaking to its owner.
+	let own = $state(false);
+	const here = stillHere(() => userId);
 
 	const begin = latest();
 	async function load(initial = false) {
 		const current = begin();
-		// After a change the dialog keeps showing the account until the new state arrives.
-		if (initial) account = null;
-		problem = null;
+		// After a change the dialog keeps showing the account until the new state arrives, and
+		// with a problem above it where that one does not.
+		if (initial) [account, problem] = [null, null];
 		try {
 			const data = await unwrap(
 				api.GET('/api/v1/users/{id}', { params: { path: { id: userId } } })
 			);
 			if (!current()) return;
-			if ('has_password' in data) account = data;
-			else problem = m.error_forbidden();
+			if ('has_password' in data) {
+				[account, problem] = [data, null];
+				own = data.id === session.user?.id;
+			} else problem = m.error_forbidden();
 		} catch (error) {
 			if (current()) problem = describeError(error);
 		}
@@ -150,36 +160,65 @@
 	const held = $derived(roles.filter((role) => account?.roles?.includes(role.id)));
 	const free = $derived(provided ? [] : roles.filter((role) => !held.includes(role)));
 
-	const setRole = (role: Role) =>
-		run(
-			() =>
-				unwrap(
-					api.PATCH('/api/v1/users/{id}', { params: { path: { id: userId } }, body: { role } })
-				),
-			m.user_saved()
-		);
+	const change = (body: components['schemas']['UserPatch']) =>
+		unwrap(api.PATCH('/api/v1/users/{id}', { params: { path: { id: userId } }, body }));
 
-	const setRoles = (ids: string[]) =>
-		run(
-			() =>
-				unwrap(
-					api.PATCH('/api/v1/users/{id}', {
-						params: { path: { id: userId } },
-						body: { roles: ids }
-					})
-				),
-			m.user_saved()
-		);
-	const heldIds = $derived(held.map((role) => role.id));
+	const setRole = (role: Role) => run(() => change({ role }), m.user_saved());
 
-	const setActive = (active: boolean) =>
-		run(
-			() =>
-				unwrap(
-					api.PATCH('/api/v1/users/{id}', { params: { path: { id: userId } }, body: { active } })
-				),
-			m.user_saved()
-		);
+	/** Give or take one role: the others stay as they are by now, not as this dialog read them. */
+	const setRoles = (next: (held: string[]) => string[]) =>
+		run(async () => {
+			const params = { path: { id: userId } };
+			const now = await unwrap(api.GET('/api/v1/users/{id}', { params }));
+			await change({ roles: next(now.roles ?? []) });
+		}, m.user_saved());
+
+	const activate = () => run(() => change({ active: true }), m.user_saved());
+
+	/** Ask before what no click here takes back whole. */
+	function ask(question: typeof asked) {
+		[asked, asking] = [question, true];
+	}
+
+	const question = $derived.by(() => {
+		const name = account ? userLabel(account) : '';
+		switch (asked) {
+			case 'totp':
+				return {
+					title: m.user_totp_remove_of({ name }),
+					description: m.user_totp_remove_confirm(),
+					confirmLabel: m.user_totp_remove_do()
+				};
+			case 'oidc':
+				return {
+					title: m.user_oidc_remove_of({ name }),
+					description: m.user_oidc_remove_confirm(),
+					confirmLabel: m.user_oidc_remove_do()
+				};
+			case 'admin':
+				return {
+					title: m.user_own_admin(),
+					description: m.user_own_admin_confirm(),
+					detail: m.user_own_admin_back(),
+					confirmLabel: m.user_own_admin_do()
+				};
+			case 'active':
+				return {
+					...(own
+						? {
+								title: m.user_own_deactivate(),
+								description: m.user_own_deactivate_confirm(),
+								detail: m.user_own_deactivate_back()
+							}
+						: {
+								title: m.user_deactivate_named({ name }),
+								description: m.user_deactivate_confirm({ name }),
+								detail: m.user_deactivate_rules({ name })
+							}),
+					confirmLabel: m.user_deactivate()
+				};
+		}
+	});
 
 	async function resetPassword(event: SubmitEvent) {
 		event.preventDefault();
@@ -202,17 +241,34 @@
 	}
 
 	async function confirmed() {
-		if (confirm === 'totp') {
+		if (asked === 'admin') return leave({ role: 'user' });
+		if (asked === 'active' && own) return leave({ active: false });
+		if (asked === 'active') {
+			const now = await change({ active: false });
+			toast.success(m.user_saved());
+			if (account) account = { ...account, ...now };
+		} else if (asked === 'totp') {
 			await unwrap(api.DELETE('/api/v1/users/{id}/totp', { params: { path: { id: userId } } }));
 			toast.success(m.user_totp_removed());
 			if (account) account.totp_enabled = false;
-		} else if (confirm === 'oidc') {
+		} else {
 			await unwrap(api.DELETE('/api/v1/users/{id}/oidc', { params: { path: { id: userId } } }));
 			toast.success(m.user_oidc_removed());
 			if (account) account.linked_accounts = [];
 		}
 		onchanged();
 		void load();
+	}
+
+	/** Give up what the own account needs to be here: this page is the admins', and without the
+	 * account the session is over (it leads to the sign-in page itself). */
+	async function leave(given: components['schemas']['UserPatch']) {
+		const still = here();
+		const now = await change(given);
+		if (account) account = { ...account, ...now };
+		toast.success(now.active ? m.user_own_admin_done() : m.user_own_deactivate_done());
+		await recheckSession();
+		if (session.user && still()) await goto(home());
 	}
 </script>
 
@@ -221,13 +277,14 @@
 	bind:tab={() => part, (value) => (part = value as typeof part)}
 	title={account ? userLabel(account) : m.loading()}
 	shortTitle={m.user_tab_account()}
-	tabs={account && !problem ? parts : undefined}
+	tabs={account ? parts : undefined}
 	class={TALL}
 	dirty={unsaved.person || unsaved.numbers}
 >
 	{#if problem}
-		<LoadProblem {problem} onretry={() => load()} />
-	{:else if account}
+		<div class={[account && 'mb-5']}><LoadProblem {problem} onretry={() => load()} /></div>
+	{/if}
+	{#if account}
 		<div class={['flex flex-col gap-5', part !== 'account' && 'hidden']}>
 			<div class="flex flex-col gap-2">
 				<span id="user-roles" class="text-sm font-medium">{m.user_roles()}</span>
@@ -235,7 +292,10 @@
 					{#if admin}
 						<Chip
 							removeLabel={m.user_role_remove({ name: m.role_admin() })}
-							onremove={busy || adminProvided ? undefined : () => void setRole('user')}
+							{busy}
+							onremove={adminProvided
+								? undefined
+								: () => (own ? ask('admin') : void setRole('user'))}
 						>
 							{#snippet icon()}
 								<ShieldCheck class="size-4 shrink-0" aria-hidden="true" />
@@ -246,9 +306,10 @@
 					{#each held as role (role.id)}
 						<Chip
 							removeLabel={m.user_role_remove({ name: role.name })}
-							onremove={busy || provided
+							{busy}
+							onremove={provided
 								? undefined
-								: () => void setRoles(heldIds.filter((id) => id !== role.id))}
+								: () => void setRoles((held) => held.filter((id) => id !== role.id))}
 						>
 							{role.name}
 						</Chip>
@@ -260,7 +321,7 @@
 						<DropdownMenu.Root>
 							<DropdownMenu.Trigger disabled={busy}>
 								{#snippet child({ props })}
-									<Chip {...props} variant="add">
+									<Chip {...props} variant="add" disabled={false} {busy}>
 										{#snippet icon()}<Plus class="size-4 shrink-0" aria-hidden="true" />{/snippet}
 										{m.user_role()}
 									</Chip>
@@ -276,7 +337,9 @@
 									</DropdownMenu.Item>
 								{/if}
 								{#each free as role (role.id)}
-									<DropdownMenu.Item onSelect={() => void setRoles([...heldIds, role.id])}>
+									<DropdownMenu.Item
+										onSelect={() => void setRoles((held) => [...new Set([...held, role.id])])}
+									>
 										<span class="flex flex-col gap-0.5">
 											<span>{role.name}</span>
 											<span class="text-xs text-muted-foreground">{roleSummary(role.rights)}</span>
@@ -300,7 +363,11 @@
 			</div>
 			<div class="flex items-center justify-between gap-3">
 				<span>{account.active ? m.user_active() : m.user_inactive()}</span>
-				<Button variant="outline" {busy} onclick={() => setActive(!account!.active)}>
+				<Button
+					variant="outline"
+					{busy}
+					onclick={() => (account!.active ? ask('active') : void activate())}
+				>
 					{account.active ? m.user_deactivate() : m.user_activate()}
 				</Button>
 			</div>
@@ -320,7 +387,14 @@
 							<Field.Description>{m.password_rules()}</Field.Description>
 						{/if}
 					</Field.Field>
-					<Choice bind:checked={revoke}>{m.user_revoke_tokens()}</Choice>
+					<div class="flex flex-col gap-1.5">
+						<Choice bind:checked={revoke} aria-describedby="user-revoke-hint">
+							{m.password_revoke_tokens()}
+						</Choice>
+						<p id="user-revoke-hint" class="pl-6 text-sm text-muted-foreground">
+							{m.password_revoke_tokens_hint()}
+						</p>
+					</div>
 					<div>
 						<Button type="submit" {busy} disabled={password === ''}>
 							{m.user_password_reset()}
@@ -336,12 +410,12 @@
 				</p>
 				<div class="flex flex-wrap gap-2">
 					{#if account.totp_enabled && !own}
-						<Button variant="outline" {busy} onclick={() => (confirm = 'totp')}>
+						<Button variant="outline" {busy} onclick={() => ask('totp')}>
 							{m.user_totp_remove()}
 						</Button>
 					{/if}
-					{#if account.linked_accounts.length > 0}
-						<Button variant="outline" {busy} onclick={() => (confirm = 'oidc')}>
+					{#if account.linked_accounts.length > 0 && !own}
+						<Button variant="outline" {busy} onclick={() => ask('oidc')}>
 							{m.user_oidc_remove()}
 						</Button>
 					{/if}
@@ -353,11 +427,10 @@
 				</div>
 			</div>
 		</div>
-		{#if profileProblem}
-			{#if part !== 'account'}
-				<LoadProblem problem={profileProblem} onretry={loadProfileData} />
-			{/if}
-		{:else if profile}
+		{#if profileProblem && part !== 'account'}
+			<LoadProblem problem={profileProblem} onretry={loadProfileData} />
+		{/if}
+		{#if profile}
 			<div class={[part !== 'profile' && 'hidden']}>
 				<ProfileForm
 					data={profile}
@@ -376,23 +449,15 @@
 					ondirty={(dirty) => (unsaved.numbers = dirty)}
 				/>
 			</div>
-		{:else if part !== 'account'}
+		{:else if part !== 'account' && !profileProblem}
 			<Loading class="text-sm" />
 		{/if}
-	{:else}
+	{:else if !problem}
 		<Loading class="text-sm" />
 	{/if}
 </EditorShell>
 
-<ConfirmDialog
-	bind:open={() => confirm !== null, (value) => !value && (confirm = null)}
-	title={confirm === 'totp'
-		? m.user_totp_remove_of({ name: account ? userLabel(account) : '' })
-		: m.user_oidc_remove_of({ name: account ? userLabel(account) : '' })}
-	description={confirm === 'totp' ? m.user_totp_remove_confirm() : m.user_oidc_remove_confirm()}
-	confirmLabel={confirm === 'totp' ? m.user_totp_remove_do() : m.user_oidc_remove_do()}
-	onconfirm={confirmed}
-/>
+<ConfirmDialog bind:open={asking} {...question} onconfirm={confirmed} />
 
 {#if account}
 	<UserDeleteDialog

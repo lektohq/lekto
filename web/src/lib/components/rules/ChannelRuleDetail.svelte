@@ -7,8 +7,7 @@
 	import { goto } from '$app/navigation';
 	import { ruleApplyHref, ruleEditHref, rulesHref } from '#lib/addresses.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
-	import Loading from '#lib/components/Loading.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import type { DryRunItem } from '#lib/components/rules/ChannelDryRun.svelte';
 	import ChannelRuleView from '#lib/components/rules/ChannelRuleView.svelte';
 	import RuleHeader from '#lib/components/rules/RuleHeader.svelte';
@@ -19,6 +18,7 @@
 	import type { ChannelLookup, ChannelRule, RuleChannel } from '#lib/rule-channel.ts';
 	import { RuleLoader } from '#lib/rules/page.svelte.ts';
 	import type { TreeCondition } from '#lib/rules/tree.ts';
+	import { stillHere } from '#lib/still-here.ts';
 
 	// The page of the rule of an intake channel (a mail rule's, a folder rule's), as a document
 	// rule's: its name, the switch, "Bearbeiten", "Probelauf" and delete in the head; its channel
@@ -39,11 +39,14 @@
 	);
 	const list = $derived(rulesHref(channel.kind));
 
-	// Another rule in the URL: the one before goes at once, a late answer for it is dropped.
+	// Another rule in the URL: the one before goes at once, with the question about deleting it;
+	// a late answer for it is dropped.
+	const here = stillHere(() => id);
 	$effect(() => {
 		const wanted = id;
 		untrack(() => {
 			rule = null;
+			busy = removing = false;
 			void loader.load(
 				() => channel.get(wanted),
 				(found) => (rule = found)
@@ -53,19 +56,23 @@
 
 	async function switchOne(enabled: boolean) {
 		if (!rule) return;
+		const still = here();
 		busy = true;
-		rule = (await channel.switch(rule.id, enabled)) ?? rule;
+		const changed = await channel.switch(rule.id, enabled);
+		if (!still()) return;
+		rule = changed ?? rule;
 		busy = false;
 	}
 
 	async function remove() {
+		const still = here();
 		await channel.remove(id);
 		toast.success(m.rule_deleted());
-		await goto(list);
+		if (still()) await goto(list);
 	}
 </script>
 
-<svelte:head><title>{rule?.name ?? m.nav_rules()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{rule?.name ?? channel.texts.generic()} · {m.app_name()}</title></svelte:head>
 
 <div class="flex flex-col gap-6">
 	<RuleHeader
@@ -80,15 +87,14 @@
 		ondelete={() => (removing = true)}
 	>
 		{#snippet badges()}
-			<Badge variant="note">{channel.texts.badge(place)}</Badge>
+			<Badge variant="note" class="max-w-full">
+				<span class="truncate">{channel.texts.badge(place)}</span>
+			</Badge>
 		{/snippet}
 	</RuleHeader>
 
-	{#if loader.problem}
-		<LoadProblem problem={loader.problem} onretry={loader.onretry} />
-	{:else if !rule || !lookup}
-		<Loading />
-	{:else}
+	<PanelState problem={loader.problem} loading={!rule || !lookup} onretry={loader.onretry} />
+	{#if rule && lookup}
 		<Card.Root as="section">
 			<ChannelRuleView {channel} {rule} {place} {lookup} />
 		</Card.Root>

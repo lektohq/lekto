@@ -2,9 +2,9 @@
 // and a letter, J, K, Shift+Enter and Esc through the documents, Ctrl+Enter in a dialog, and the
 // switch that turns the shortcuts of a single key off (web/DESIGN.md, "Keyboard shortcuts").
 //
-// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
-import { expect, type Page } from '@playwright/test';
-import { signIn, test } from './fixtures.ts';
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-e2e.md`.
+import { expect } from '@playwright/test';
+import { expectDeleted, seenArchived, signIn, test } from './fixtures.ts';
 import { watch } from './watch.ts';
 
 const NAME = `e2e-keys-${Date.now()}`;
@@ -17,40 +17,16 @@ test.beforeAll(async ({ admin }) => {
 	documents = await admin.uploadProcessed(`${NAME}-one`, `${NAME}-two`);
 });
 
-/** The documents `shown` as the browser sees them once they have an archive: the OCR node done,
- * the original served as the archive. */
-async function seenArchived(page: Page, shown: (string | null)[]) {
-	const ids = shown.join('|');
-	await page.route(new RegExp(`/api/v1/documents/(${ids})$`), async (route) => {
-		if (route.request().method() !== 'GET') return route.fallback();
-		const response = await route.fetch();
-		const found = (await response.json()) as {
-			processing: { nodes: { node: string; status: string; outcome: string | null }[] };
-		};
-		found.processing.nodes = found.processing.nodes.map((state) =>
-			state.node === 'ocr' ? { ...state, status: 'done', outcome: 'ok' } : state
-		);
-		await route.fulfill({ response, json: found });
-	});
-	await page.route(new RegExp(`/api/v1/documents/(${ids})/archive$`), async (route) =>
-		route.fulfill({
-			response: await route.fetch({
-				url: route
-					.request()
-					.url()
-					.replace(/archive$/, 'original')
-			})
-		})
-	);
-}
-
 test.afterAll(async ({ admin }) => {
 	// The admin keeps the shortcuts on, whatever the spec left.
 	await admin.call('put', '/auth/me/preferences', { character_keys: true });
 	await admin.discardDocuments(...documents);
 });
 
-test('the shortcuts lead through the areas, the documents and the dialogs', async ({ page }) => {
+test('the shortcuts lead through the areas, the documents and the dialogs', async ({
+	page,
+	admin
+}) => {
 	const problems = watch(page);
 	await signIn(page);
 
@@ -112,6 +88,10 @@ test('the shortcuts lead through the areas, the documents and the dialogs', asyn
 	await expect(page).toHaveURL(new RegExp(`/ui/documents/${second}`));
 	await expect(page.getByRole('link', { name: 'Previous document' })).toBeVisible();
 	await expect(firstPage).toBeVisible();
+	// K back to the first.
+	await page.keyboard.press('k');
+	await expect(page).toHaveURL(new RegExp(`/ui/documents/${first}`));
+	await expect(firstPage).toBeVisible();
 	await page.unrouteAll();
 	await page.keyboard.press('Escape');
 	await expect(page).toHaveURL(/\/ui\/documents(\?.*)?$/);
@@ -132,7 +112,7 @@ test('the shortcuts lead through the areas, the documents and the dialogs', asyn
 		)
 		.toBe(true);
 	await page.keyboard.press('ControlOrMeta+Enter');
-	await expect(page.getByText(NAME)).toHaveCount(0);
+	await expectDeleted(page, admin, '/contacts', NAME);
 
 	// Switched off, a single key does nothing, and the dialog says so.
 	await page.goto('/ui/settings?tab=profile');

@@ -1,8 +1,8 @@
 <script lang="ts" module>
-	/** A dialog on a phone, the editor pattern (web/DESIGN.md, "Dialogs, sheets, editors"): the
-	 * whole screen, the safe area kept free. */
+	/** A dialog on a phone, in either hand, the editor pattern (web/DESIGN.md, "Dialogs, sheets,
+	 * editors"): the whole screen, the safe areas kept free. */
 	export const FULL_SCREEN =
-		'top-0 left-0 h-dvh max-h-dvh w-full max-w-none translate-x-0 translate-y-0 gap-0 rounded-none border-0 bg-background p-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]';
+		'top-0 left-0 h-dvh max-h-dvh w-full max-w-none translate-x-0 translate-y-0 gap-0 rounded-none border-0 bg-background p-0 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] sm:top-0 sm:max-h-dvh sm:max-w-none';
 	/** A button of a phone's bar: plain words in the brand colour ("Fertig" of a picker too). */
 	export const BAR_ACTION = 'px-3 text-base font-semibold text-brand';
 </script>

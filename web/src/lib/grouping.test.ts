@@ -3,7 +3,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { groupDocuments, type Grouped } from './grouping.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
 
-const TODAY = new Date(2026, 9, 20);
+const TODAY = '2026-10-20';
 
 type Doc = Grouped & { id: string };
 

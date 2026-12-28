@@ -1,10 +1,11 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-keyboard.md`.
 	import { page } from '$app/state';
 	import { PAGES, settingsHref } from '#lib/addresses.ts';
 	import KeyHint from '#lib/components/KeyHint.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { LAYER_BODY } from '#lib/components/ui/layer-look.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { reaches } from '#lib/sections.ts';
 	import { session } from '#lib/session.svelte.ts';
@@ -72,7 +73,8 @@
 		size="xl"
 		onOpenAutoFocus={(event) => {
 			event.preventDefault();
-			list?.focus();
+			// From its title on, also where the dialog scrolls as a whole.
+			list?.focus({ preventScroll: true });
 		}}
 		class="flex flex-col"
 	>
@@ -87,7 +89,7 @@
 			role="region"
 			tabindex="0"
 			aria-label={m.shortcuts_title()}
-			class="-mx-5 min-h-0 overflow-y-auto overscroll-contain border-y px-5 py-4"
+			class={cn(LAYER_BODY, '-mx-5 border-y px-5 py-4')}
 		>
 			<div class="gap-x-10 sm:columns-2">
 				{#each areas as area (area)}
@@ -143,7 +145,7 @@
 				{session.characterKeys ? m.shortcuts_character_keys_on() : m.shortcuts_character_keys_off()}
 				<a
 					href="{settingsHref('profile')}#shortcuts"
-					class="text-primary underline-offset-4 hover:underline"
+					class="text-brand underline underline-offset-2"
 					onclick={() => (shortcutsDialog.open = false)}
 				>
 					{m.shortcuts_change()}

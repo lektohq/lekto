@@ -1,5 +1,5 @@
 import type { components } from '#lib/api/schema.ts';
-import type { Filters } from '#lib/filters.ts';
+import { stateOf, type ChosenList, type Filters } from '#lib/filters.ts';
 import { listLocale } from '#lib/i18n.ts';
 import {
 	spaceLabel,
@@ -29,7 +29,8 @@ export interface KindValue<T> {
 	value: T;
 }
 
-/** The values of each kind; a closed tag only while chosen, the spaces only from two. */
+/** The values of each kind; a closed tag only while chosen or left out, the spaces only from
+ * two. */
 export interface ValuesByKind {
 	years: KindValue<number>[];
 	contactGroups: KindValue<Tag>[];
@@ -70,11 +71,11 @@ export function valuesByKind(
 	const count = (counted: Map<string, number>, id: string) =>
 		counting && facets ? (counted.get(id) ?? 0) : null;
 	const sorted = <T>(values: KindValue<T>[]) => values.toSorted(mostFirst);
-	const tagged = (scope: Tag['scope'], chosen: readonly string[], list?: readonly ValueCount[]) => {
+	const tagged = (kind: ChosenList, scope: Tag['scope'], list?: readonly ValueCount[]) => {
 		const counted = counts(list);
 		return sorted(
 			ofScope(lookup.tags, scope)
-				.filter((tag) => !tag.closed || chosen.includes(tag.id))
+				.filter((tag) => !tag.closed || stateOf(filters, kind, tag.id) !== null)
 				.map((tag) => ({ id: tag.id, label: tag.name, count: count(counted, tag.id), value: tag }))
 		);
 	};
@@ -101,12 +102,12 @@ export function valuesByKind(
 				value: year.year
 			}))
 		),
-		contactGroups: tagged('contact', filters.contactGroups, facets?.contact_groups),
+		contactGroups: tagged('contactGroups', 'contact', facets?.contact_groups),
 		contacts: named(lookup.contacts, facets?.contacts),
-		typeGroups: tagged('document_type', filters.typeGroups, facets?.document_type_groups),
+		typeGroups: tagged('typeGroups', 'document_type', facets?.document_type_groups),
 		types: named(lookup.documentTypes, facets?.document_types),
-		topics: tagged('topic', filters.topics, facets?.topics),
-		tags: tagged('document', filters.tags, facets?.tags),
+		topics: tagged('topics', 'topic', facets?.topics),
+		tags: tagged('tags', 'document', facets?.tags),
 		spaces:
 			lookup.spaces.length > 1
 				? sorted(

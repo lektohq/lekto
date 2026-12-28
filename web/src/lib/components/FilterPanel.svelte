@@ -6,11 +6,13 @@
 	import ChosenFilterChip from '#lib/components/ChosenFilterChip.svelte';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
 	import FacetChips, { type ChipItem } from '#lib/components/FacetChips.svelte';
-	import FilterConditions from '#lib/components/FilterConditions.svelte';
+	import type FilterConditions from '#lib/components/FilterConditions.svelte';
 	import FilterDialog from '#lib/components/FilterDialog.svelte';
 	import FilterSearch from '#lib/components/FilterSearch.svelte';
 	import FilterValues, { type FilterValue } from '#lib/components/FilterValues.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
+	import Loading from '#lib/components/Loading.svelte';
+	import OnDemand from '#lib/components/OnDemand.svelte';
 	import PeriodFacet from '#lib/components/PeriodFacet.svelte';
 	import TagChip from '#lib/components/TagChip.svelte';
 	import TypeIcon from '#lib/components/TypeIcon.svelte';
@@ -26,6 +28,7 @@
 		type FilterChip,
 		type LensName
 	} from '#lib/filter-chips.ts';
+	import { changesThrough, conditionsOfRef } from '#lib/filter-conditions.svelte.ts';
 	import { valuesByKind, type KindValue } from '#lib/filter-values.ts';
 	import { suggestionsOf } from '#lib/suggestions.ts';
 	import { reportError } from '#lib/errors.ts';
@@ -78,7 +81,8 @@
 		lookup: Lookup;
 		facets: Facets | null;
 		showCounts: boolean;
-		onchange: (filters: Filters) => void;
+		/** Done once `filters` hold them. */
+		onchange: (filters: Filters) => unknown;
 		/** How many documents the filters leave; null while unknown. */
 		shown?: number | null;
 		/** How many documents there are; null while unknown. */
@@ -109,10 +113,9 @@
 	}
 	/** A value of `list` one step on: chosen, left out, neither. */
 	const step = (list: ChosenList, value: string) => set(stepped(filters, list, value));
-	/** Lets `chip` go; a part of the conditions seals the rest first. */
 	async function remove(chip: FilterChip) {
 		try {
-			onchange(await dropChip(filters, chip));
+			await dropChip(chip, () => filters, onchange);
 		} catch (error) {
 			reportError(error);
 		}
@@ -130,8 +133,8 @@
 			type
 		);
 
-	/** Tags as their chips (colour, icon): every one but a closed tag (one chosen stays to take
-	 * off), and nothing moves; one without documents in the choice greyed (web/DESIGN.md,
+	/** Tags as their chips (colour, icon): every one but a closed tag (one chosen or left out stays
+	 * to take off), and nothing moves; one without documents in the choice greyed (web/DESIGN.md,
 	 * "Steady layout"). */
 	function chips(
 		list: readonly KindValue<Tag>[],
@@ -233,14 +236,14 @@
 		status: m.facet_status,
 		conditions: m.facet_conditions
 	};
-	// A row for each kind there is something of (a space where there are several); the status
-	// and the conditions always; a row with a chosen value stays.
+	// A row for each kind there is something of (`valuesByKind`: spaces only from two on); the
+	// status and the conditions always; a row with a chosen value stays.
 	const there = $derived<Record<Kind, boolean>>({
 		contact: lookup.contacts.length + contactGroups.length > 0,
 		type: lookup.documentTypes.length + typeGroups.length > 0,
 		topic: topics.length > 0,
 		tags: tags.length > 0,
-		space: spaces.length > 1,
+		space: spaces.length > 0,
 		status: true,
 		conditions: true
 	});
@@ -268,8 +271,12 @@
 
 	let dialogOpen = $state(false);
 	let kind = $state<Kind>('contact');
-	// A new editor of the conditions after "Auswahl leeren", which lets them go.
-	let conditionsRun = $state(0);
+	// The dialog of the conditions starts from what the changes before it leave, once the API has
+	// told it.
+	let through = $state(false);
+	const told = $derived(
+		filters.conditions === null || conditionsOfRef(filters.conditions) !== undefined
+	);
 	let conditionsBody = $state<ReturnType<typeof FilterConditions>>();
 	// The places of the chips in the dialog: most first as the counts stood when it opened, kept
 	// while it is open; a choice, which changes the counts, moves none of them (web/DESIGN.md,
@@ -281,6 +288,8 @@
 		);
 		kind = next;
 		dialogOpen = true;
+		through = false;
+		void changesThrough().then(() => (through = true));
 	}
 	/** `items` in their places of the open dialog; one that came since stands at the end. */
 	function placed(items: ChipItem[]): ChipItem[] {
@@ -527,11 +536,7 @@
 	count={counting ? (facets?.total ?? null) : null}
 	onclear={kindChosen
 		? () => {
-				if (kind === 'conditions') {
-					// A change still on its way to the filters must not set them again.
-					conditionsBody?.discard();
-					conditionsRun += 1;
-				}
+				if (kind === 'conditions') conditionsBody?.clear();
 				onchange(cleared(filters, kind));
 			}
 		: undefined}
@@ -581,8 +586,14 @@
 		/>
 		<p class="text-sm text-muted-foreground">{m.filter_status_hint()}</p>
 	{:else}
-		{#key conditionsRun}
-			<FilterConditions bind:this={conditionsBody} {filters} {lookup} {lenses} {onchange} />
-		{/key}
+		<OnDemand load={() => import('#lib/components/FilterConditions.svelte')} wanted>
+			{#snippet children(Conditions)}
+				{#if through && told}
+					<Conditions bind:this={conditionsBody} {filters} {lookup} {lenses} {onchange} />
+				{:else}
+					<Loading />
+				{/if}
+			{/snippet}
+		</OnDemand>
 	{/if}
 </FilterDialog>

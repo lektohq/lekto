@@ -1,16 +1,20 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { NODE_LABELS } from '#lib/node-labels.ts';
 import type { components } from '#lib/api/schema.ts';
 import { desktop, wideDesktop } from '#lib/desktop.svelte.ts';
+import { formatDuration } from '#lib/duration.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import DocumentProcessing from './DocumentProcessing.svelte';
-import { fakeApi } from '#lib/testing/api.ts';
-import { documentOf, filesOf, processingOf } from '#lib/testing/documents.ts';
+import { events } from '#lib/events.svelte.ts';
+import { calls, fakeApi, held, inTurn, noAnswer, problem, type Route } from '#lib/testing/api.ts';
+import { documentOf, filesOf, processingOf, trashOf } from '#lib/testing/documents.ts';
+import { streamEvents } from '#lib/testing/events.ts';
 import { graphOf, logEntry, confirmedEntry } from '#lib/testing/pipeline.ts';
+import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
 
 type Document = components['schemas']['DocumentDetails'];
 
@@ -141,8 +145,13 @@ const exchange = {
 		{
 			system: 'You read one document.',
 			user: 'Contacts: …',
+			document: '',
+			task: '',
+			retry: null,
+			request: '',
 			images: [],
 			answer: '{"contact": null}',
+			read: null,
 			model: 'qwen3:8b',
 			input_tokens: 2318,
 			output_tokens: 184,
@@ -151,18 +160,18 @@ const exchange = {
 	]
 };
 
-/** The log of doc-1, the exchanges with a model of every node (none where not given) and its
- * files; how it was read comes with the page, never asked for here. */
-function serve(log: unknown[], exchanges: Record<string, unknown[]> = {}) {
+/** The log of doc-1 and the exchanges with a model of every node (none where not given), each
+ * also as a route of its own, and its files; how it was read comes with the page, never asked for
+ * here. */
+function serve(log: unknown[] | Route, exchanges: Record<string, unknown[] | Route> = {}) {
 	const nodes = Object.keys(NODE_LABELS);
+	const route = (given: unknown[] | Route = []) =>
+		typeof given === 'function' ? given : () => given;
 	fetchMock = fakeApi({
-		'GET /api/v1/documents/doc-1/log': () => log,
+		'GET /api/v1/documents/doc-1/log': route(log),
 		'GET /api/v1/documents/doc-1/files': () => filesOf(),
 		...Object.fromEntries(
-			nodes.map((node) => [
-				`GET /api/v1/documents/doc-1/exchanges/${node}`,
-				() => exchanges[node] ?? []
-			])
+			nodes.map((node) => [`GET /api/v1/documents/doc-1/exchanges/${node}`, route(exchanges[node])])
 		)
 	});
 	vi.stubGlobal('fetch', fetchMock);
@@ -176,6 +185,21 @@ function show(props: Partial<Parameters<typeof render<typeof DocumentProcessing>
 		onreprocess: vi.fn(),
 		...props
 	} as never);
+}
+
+/** Shows the view and lets it read twice what `slow` holds: as it opens and once a step ended. */
+async function showTwice(slow: ReturnType<typeof held>): Promise<HTMLElement> {
+	const send = streamEvents();
+	onTestFinished(() => events.stop());
+	const { container } = show();
+	send('document.node_completed', {
+		document_id: 'doc-1',
+		node: 'judge',
+		run: 1,
+		outcome: 'uncertain'
+	});
+	await waitFor(() => expect(slow.asked).toBe(2));
+	return container;
 }
 
 /** The card of `node`. */
@@ -313,10 +337,143 @@ describe('DocumentProcessing', () => {
 			await within(panel).findByRole('button', { name: m.tokens_details() })
 		);
 		expect(tooltip.textContent).toContain('2,318');
+		// The run as a whole names its tokens too.
+		expect(screen.getByText(m.log_tokens())).toBeTruthy();
 		expect(panel.textContent).toMatch(/\d · qwen3:8b/);
 		await userEvent.click(within(panel).getByRole('button', { name: m.prompt_open() }));
 		expect(await screen.findByText('You read one document.')).toBeTruthy();
 		await userEvent.keyboard('{Escape}');
+	});
+
+	it.each([
+		['the log of before', () => [proposed, judged]],
+		['an error', () => problem(500)]
+	])('keeps the log read last when %s comes late', async (_name, late) => {
+		const slow = held();
+		serve(slow.route);
+		const container = await showTwice(slow);
+		const reason = 'contact: two of the same name';
+		slow.answer([proposed, { ...judged, reason }], 1);
+		// The step that waits for a person stands open.
+		const panel = await details(container);
+		await within(panel).findByText(reason, { exact: false });
+		slow.answer(late(), 0);
+		await settled();
+		expect(within(panel).getByText(reason, { exact: false })).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('keeps the prompts read last when those of before come late', async () => {
+		const asked = (system: string) => ({ run: 1, calls: [{ ...exchange.calls[0], system }] });
+		const slow = held();
+		serve([proposed, judged], { signal_llm: slow.route });
+		const container = await showTwice(slow);
+		slow.answer([asked('You read it now.')], 1);
+		slow.answer([asked('You read it before.')], 0);
+		await settled();
+		await userEvent.click(card(container, 'signal_llm'));
+		const panel = await details(container);
+		await userEvent.click(await within(panel).findByRole('button', { name: m.prompt_open() }));
+		expect(await screen.findByText('You read it now.')).toBeTruthy();
+		await userEvent.keyboard('{Escape}');
+	});
+
+	it('keeps a prompt it read before when it cannot be read anew', async () => {
+		const exchanges = inTurn(
+			() => [exchange],
+			() => problem(500)
+		);
+		serve([proposed, judged], { signal_llm: exchanges });
+		const send = streamEvents();
+		onTestFinished(() => events.stop());
+		const { container } = show();
+		await settled(fetchMock);
+		send('document.node_completed', { document_id: 'doc-1', node: 'judge', run: 1 });
+		const read = () =>
+			calls(fetchMock).filter((call) => call.endsWith('/exchanges/signal_llm')).length;
+		await waitFor(() => expect(read()).toBe(2));
+		await settled(fetchMock);
+		await userEvent.click(card(container, 'signal_llm'));
+		const panel = await details(container);
+		expect(within(panel).getByRole('button', { name: m.prompt_open() })).toBeTruthy();
+	});
+
+	it('says that the log could not be read, and reads it again on request', async () => {
+		serve(
+			inTurn(
+				() => problem(500, { detail: 'boom' }),
+				() => [proposed, judged]
+			)
+		);
+		const { container } = show();
+		const alert = await screen.findByRole('alert');
+		expect(alert.textContent).toContain('boom');
+		await userEvent.click(within(alert).getByRole('button', { name: m.retry() }));
+		const panel = await details(container);
+		expect(await within(panel).findByText(judged.reason, { exact: false })).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('shows the prompt of the run whose answer the verdict had, not a later one', async () => {
+		const asked = (run: number, system: string) => ({
+			run,
+			calls: [{ ...exchange.calls[0], system }]
+		});
+		const second = { ...judged, run: 2, outcome: 'ok', reason: null };
+		serve([proposed, judged, { ...proposed, run: 2 }, second], {
+			signal_llm: [asked(1, 'You read run one.'), asked(2, 'You read run two.')]
+		});
+		const { container } = show({ document: finishedRun() });
+		await userEvent.click(
+			await screen.findByRole('button', { name: new RegExp(m.log_run({ run: 1 })) })
+		);
+		await userEvent.click(card(container, 'judge'));
+		const panel = await details(container);
+		await userEvent.click(await within(panel).findByRole('button', { name: m.prompt_open() }));
+		expect(await screen.findByText('You read run one.')).toBeTruthy();
+		await userEvent.keyboard('{Escape}');
+	});
+
+	it.each([
+		['offers', 'uncertain'],
+		['offers no', 'ok']
+	])('%s way to the filing question where the space is judged %s', async (_, outcome) => {
+		const space = { field: 'space', outcome, confidence: 0.5, candidates: [] };
+		serve([{ ...judged, output: { fields: [...judged.output.fields, space] } }]);
+		const { container } = show();
+		// The verdict is in doubt, so its step stands open.
+		const panel = await details(container);
+		await settled();
+		const link = within(panel).queryByRole('link', { name: m.processing_filing_link() });
+		expect(link !== null).toBe(outcome === 'uncertain');
+	});
+
+	it('shows nothing of the document before while the next one is read', async () => {
+		serve([proposed]);
+		const view = show();
+		await screen.findAllByText(/Lohnabrechnung/);
+		vi.stubGlobal('fetch', fakeApi({}, noAnswer));
+		await view.rerender({ document: { ...document, id: 'doc-2' } });
+		expect(screen.queryByText(/Lohnabrechnung/)).toBeNull();
+	});
+
+	it('offers to process a document again, but none in the trash', async () => {
+		const again = () => screen.queryAllByRole('button', { name: new RegExp(m.reprocess_title()) });
+		const kept = show({ document: finishedRun() });
+		await waitFor(() => expect(again().length).toBeGreaterThan(0));
+		kept.unmount();
+		show({ document: { ...finishedRun(), trash: trashOf() } });
+		await settled(fetchMock);
+		expect(again()).toHaveLength(0);
+	});
+
+	it('shows the log and the other prompts when one could not be read', async () => {
+		serve([proposed, judged], { signal_llm: [exchange], ocr: () => problem(500) });
+		const { container } = show();
+		await userEvent.click(card(container, 'signal_llm'));
+		const panel = await details(container);
+		expect(await within(panel).findByRole('button', { name: m.prompt_open() })).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
 	it('tells which signal named what, without a column of results on a desktop', async () => {
@@ -504,7 +661,17 @@ describe('DocumentProcessing', () => {
 			document: documentAt(1, 'processing', [state('receive', 'ok'), state('ocr', null, 'running')])
 		});
 		await waitFor(() => expect(clocks()).toBe(1));
-		ticking.mockRestore();
+	});
+
+	it('counts the seconds of the step at work', async () => {
+		fakeTime();
+		vi.setSystemTime('2026-10-13T09:14:42Z');
+		const { container } = show({
+			document: documentAt(1, 'processing', [state('receive', 'ok'), state('ocr', null, 'running')])
+		});
+		expect(card(container, 'ocr').textContent).toContain(formatDuration(20));
+		await elapse(1000);
+		expect(card(container, 'ocr').textContent).toContain(formatDuration(21));
 	});
 
 	it('shows only the states to someone who may not read the log', async () => {

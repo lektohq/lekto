@@ -1,26 +1,23 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDate, quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, json, noContent } from '#lib/testing/api.ts';
-import { documentOf, OWNER } from '#lib/testing/documents.ts';
+import { calls, fakeApi, held, inTurn, json, noContent, problem } from '#lib/testing/api.ts';
+import { documentOf, OWNER, trashOf } from '#lib/testing/documents.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { left } from '#lib/testing/layers.ts';
+import { settled } from '#lib/testing/time.ts';
 import TrashTwin from './TrashTwin.svelte';
 
 const USERS = [{ id: OWNER, username: 'ben', role: 'user' }] as never[];
 const OLD = documentOf({
 	id: 'old',
 	title: 'Mietvertrag',
-	trash: {
-		trashed_at: '2026-12-02T10:00:00Z',
-		trashed_by: OWNER,
-		reason: 'deleted',
-		merged_into: null,
-		split_into: [],
-		purge_at: '2027-01-01T10:00:00Z'
-	}
+	trash: trashOf({ trashed_at: '2026-12-02T10:00:00Z', purge_at: '2027-01-01T10:00:00Z' })
 });
 let api: ReturnType<typeof fakeApi>;
 
@@ -62,12 +59,71 @@ describe('a file that lies in the trash and came in again', () => {
 		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/documents/new/accept'));
 	});
 
-	it('restores the old one in its place, and goes there', async () => {
+	it('restores the old one in its place, goes there and says that the new one is deleted', async () => {
+		const said = vi.spyOn(toast, 'success').mockImplementation(() => '');
 		const onreplaced = vi.fn();
 		render(TrashTwin, props({ onreplaced }));
 		await userEvent.click(await screen.findByRole('button', { name: m.trash_restore_old() }));
 		await waitFor(() => expect(onreplaced).toHaveBeenCalledWith('old'));
 		expect(calls(api)).toContain('POST /api/v1/documents/old/restore?replacing=new');
+		expect(said).toHaveBeenCalledExactlyOnceWith(
+			m.trash_restored_one({ title: quoted(OLD.title) }),
+			{ description: m.trash_new_deleted() }
+		);
+	});
+
+	it('does one thing at a time, and says when it failed', async () => {
+		const failure = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		const restoring = held();
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/documents/old': () => OLD,
+				'POST /api/v1/documents/old/restore': restoring.route
+			})
+		);
+		const onreplaced = vi.fn();
+		render(TrashTwin, props({ onreplaced }));
+		await userEvent.click(await screen.findByRole('button', { name: m.trash_restore_old() }));
+		const off = () => screen.getAllByRole('button').map(isOff);
+		expect(off()).toEqual([true, true, true]);
+		restoring.answer(problem(409, { detail: 'Its space is gone.' }));
+		await waitFor(() => expect(failure).toHaveBeenCalledExactlyOnceWith('Its space is gone.'));
+		await waitFor(() => expect(off()).toEqual([false, false, false]));
+		expect(onreplaced).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['restored', 'POST /api/v1/documents/old/restore', () => m.trash_restore_old()],
+		['discarded', 'POST /api/v1/documents/new/discard', () => m.trash_discard()]
+	])('leads nobody on who left while one was %s, and says so', async (_what, call, name) => {
+		const said = vi.spyOn(toast, 'success').mockImplementation(() => '');
+		const slow = held();
+		api = fakeApi({ 'GET /api/v1/documents/old': () => OLD, [call]: slow.route });
+		vi.stubGlobal('fetch', api);
+		const [onreplaced, onleave] = [vi.fn(), vi.fn()];
+		const view = render(TrashTwin, props({ onreplaced, onleave }));
+		await userEvent.click(await screen.findByRole('button', { name: name() }));
+		const ask = screen.queryByRole('alertdialog');
+		if (ask) await userEvent.click(within(ask).getByRole('button', { name: name() }));
+		await waitFor(() => expect(slow.asked).toBe(1));
+		view.unmount();
+		slow.answer(ask ? noContent() : { ...OLD, trash: null });
+		await settled(api);
+		expect(said).toHaveBeenCalledOnce();
+		expect(onreplaced).not.toHaveBeenCalled();
+		expect(onleave).not.toHaveBeenCalled();
+	});
+
+	it('offers to restore the old one only to who may edit it', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({ 'GET /api/v1/documents/old': () => ({ ...OLD, access: 'read' }) })
+		);
+		render(TrashTwin, props());
+		expect(await screen.findByText(quoted('Mietvertrag'), { exact: false })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: m.trash_restore_old() })).toBeNull();
+		expect(screen.getByRole('button', { name: m.trash_take_in() })).toBeTruthy();
 	});
 
 	it('asks before it discards the new one for good, and leaves after the answer', async () => {
@@ -92,12 +148,48 @@ describe('a file that lies in the trash and came in again', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.trash_discard() }));
 		const dialog = await screen.findByRole('alertdialog');
 		await userEvent.click(within(dialog).getByRole('button', { name: m.cancel() }));
-		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		await left('alertdialog');
 		expect(calls(api)).not.toContain('POST /api/v1/documents/new/discard');
 		expect(onleave).not.toHaveBeenCalled();
 	});
 
-	it('says only that it lies in a space the caller does not see', () => {
+	it('claims nothing of the old one while it is read or when that failed, and asks again', async () => {
+		const old = held();
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/documents/old': inTurn(old.route, () => OLD)
+			})
+		);
+		render(TrashTwin, props());
+		expect(screen.queryByText(m.trash_held_unseen())).toBeNull();
+		old.answer(problem(500, { detail: 'Busy.' }));
+		expect(await screen.findByRole('alert')).toBeTruthy();
+		expect(screen.queryByText(m.trash_held_unseen())).toBeNull();
+		await userEvent.click(screen.getByRole('button', { name: m.retry() }));
+		expect(await screen.findByRole('button', { name: m.trash_restore_old() })).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('says that the old one is back where it was restored meanwhile', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({ 'GET /api/v1/documents/old': () => ({ ...OLD, trash: null }) })
+		);
+		render(TrashTwin, props());
+		expect(
+			await screen.findByText(m.trash_held_back({ title: quoted('Mietvertrag') }))
+		).toBeTruthy();
+		expect(screen.queryByRole('button', { name: m.trash_restore_old() })).toBeNull();
+	});
+
+	it('says only that it lies in a space the caller does not see', async () => {
+		// By its id, which the caller read it by until now, or without one.
+		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/documents/old': () => problem(404) }));
+		const { unmount } = render(TrashTwin, props());
+		expect(await screen.findByText(m.trash_held_unseen())).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
+		unmount();
 		render(TrashTwin, props({ twinId: null }));
 		expect(screen.getByText(m.trash_held_unseen())).toBeTruthy();
 		expect(screen.queryByRole('button', { name: m.trash_restore_old() })).toBeNull();

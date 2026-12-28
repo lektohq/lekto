@@ -3,10 +3,12 @@
 	import ConfirmFooter from '#lib/components/ConfirmFooter.svelte';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.ts';
 	import { reportError } from '#lib/errors.ts';
+	import { latest } from '#lib/latest.ts';
 
 	// Asks before a destructive action. The action runs on confirm; the dialog closes when it
-	// succeeds and stays open (with the error as a toast) when it fails. `children` stands below
-	// the description: what the action does in figures.
+	// succeeds and stays open (with the error as a toast) when it fails. Meanwhile nothing the
+	// person does closes it (web/DESIGN.md, "Footers"). `children` stands below the description:
+	// what the action does in figures.
 	let {
 		open = $bindable(false),
 		title,
@@ -33,21 +35,31 @@
 
 	let busy = $state(false);
 
+	// Where the place that asks closed the question meanwhile, a later one starts anew, and the
+	// answer to this one does not close it.
+	const begin = latest();
+	$effect.pre(() => {
+		if (!open) return;
+		begin();
+		busy = false;
+	});
+
 	async function confirm(event: Event) {
 		event.preventDefault();
+		const current = begin();
 		busy = true;
 		try {
 			await onconfirm();
-			open = false;
+			if (current()) open = false;
 		} catch (error) {
 			reportError(error);
 		} finally {
-			busy = false;
+			if (current()) busy = false;
 		}
 	}
 </script>
 
-<AlertDialog.Root bind:open>
+<AlertDialog.Root bind:open={() => open, (next) => void ((next || !busy) && (open = next))}>
 	<AlertDialog.Content
 		size="md"
 		onCloseAutoFocus={(event) => {

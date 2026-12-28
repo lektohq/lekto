@@ -48,7 +48,6 @@ afterEach(() => {
 	link.remove();
 	view.mockClear();
 	open.mockClear();
-	vi.useRealTimers();
 });
 
 describe('a link that shows a document first', () => {

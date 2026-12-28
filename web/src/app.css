@@ -5,6 +5,8 @@
 @import '@fontsource-variable/geist-mono';
 
 @custom-variant dark (&:is(.dark *));
+/* A window too low for a head and a foot that stay: a phone held sideways, a page zoomed in. */
+@custom-variant low (@media (height < 30rem));
 
 /*
  * Design tokens of Lekto, direction "Papier": warm paper white, petrol as the
@@ -19,7 +21,8 @@
 	   page sets it (the documents list, below its tools). */
 	--group-top: 4rem;
 	/* Where the top of a dialog stands from `sm` on (`ui/dialog`, `ui/alert-dialog`): below the
-	   header and a toast above it (77 px down, 54 px tall), 16 % of a lower window. */
+	   header and a toast above it (77 px down, 54 px tall), 16 % of a lower window, at the edge of
+	   a low one (below). */
 	--dialog-top: min(9rem, 16dvh);
 	/* How far a dialog reaches from there: 1rem above the window's edge. */
 	--dialog-max-height: calc(100dvh - var(--dialog-top) - 1rem);
@@ -71,6 +74,13 @@
 	--chart-3: #b83a32;
 	--chart-4: #b4560a;
 	--chart-5: #7fb8af;
+}
+
+/* A low window gives a dialog all its height. */
+@media (height < 30rem) {
+	:root {
+		--dialog-top: 0.5rem;
+	}
 }
 
 .dark {
@@ -126,6 +136,19 @@
 }
 
 /*
+ * The hit area of a control smaller than a finger, on a phone (`max-sm:hit-area`; web/DESIGN.md,
+ * "Touch targets"): 44 px around its middle, each way it is smaller. Reckoned from the control,
+ * which is positioned itself: an inset counted by hand forgets its border, inside which it starts.
+ */
+@utility hit-area {
+	&::after {
+		content: '';
+		position: absolute;
+		inset: min(0px, (100% - 2.75rem) / 2);
+	}
+}
+
+/*
  * The type scale (web/DESIGN.md, "Typography"): Tailwind's steps plus the in-between ones the UI
  * uses. No other font size is allowed; `tests/design-system.test.ts` checks it.
  */
@@ -136,6 +159,9 @@
 	--text-micro--line-height: 1rem;
 	--text-meta: 0.8125rem;
 	--text-meta--line-height: 1.25rem;
+	/* The text of a field; on a phone and under a finger larger (below). */
+	--text-field: 0.875rem;
+	--text-field--line-height: 1.25rem;
 	--text-md: 0.9375rem;
 	--text-md--line-height: 1.375rem;
 	--text-title: 1.75rem;
@@ -150,6 +176,14 @@
 	/* The two page widths (web/DESIGN.md, "Page widths"). */
 	--container-page: 1040px;
 	--container-wide: 1600px;
+}
+
+/* iOS zooms the page into a field whose text is smaller than 16 px. */
+@media (width < 40rem) or (pointer: coarse) {
+	:root {
+		--text-field: 1rem;
+		--text-field--line-height: 1.5rem;
+	}
 }
 
 @theme inline {

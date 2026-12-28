@@ -9,11 +9,15 @@ import { formatDate } from '#lib/i18n.ts';
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, masterData, problem, held, sentTo } from '#lib/testing/api.ts';
+import { calls, fakeApi, held, inTurn, masterData, problem, sentTo } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { applicationResult } from '#lib/rules/apply.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
 import Page from './+page.svelte';
+import { ruleOf } from '#lib/testing/rules.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { jobsSummaryOf } from '#lib/testing/system.ts';
+import { elapseUntil, fakeTime, settled } from '#lib/testing/time.ts';
 
 type Preview = components['schemas']['ApplyPreviewOut'];
 type Application = components['schemas']['RuleApplicationOut'];
@@ -21,15 +25,11 @@ type Application = components['schemas']['RuleApplicationOut'];
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
-const rule = {
-	id: 'r1',
+const rule = ruleOf({
 	name: 'Musterbank Depot',
-	scope: 'global',
-	space_id: null,
 	enabled: false,
-	version: 1,
 	triggers: ['ingest', 'change']
-};
+});
 
 const row = (id: string): Preview['items'][number] => ({
 	document_id: id,
@@ -45,7 +45,8 @@ const row = (id: string): Preview['items'][number] => ({
 	sends: [],
 	sends_refused: [],
 	outcome: { space_id: 's1', chain: [] },
-	accepted: null
+	accepted: null,
+	reached: null
 });
 
 const preview = (ids: string[], next: string | null, max = 1000): Preview => ({
@@ -91,6 +92,10 @@ function heldPages(pages: Preview[], routes: Parameters<typeof fakeApi>[0] = {})
 	};
 	return { api, previews, release };
 }
+
+/** The box of the document `id` in the dry run. */
+const chosen = (id: string) =>
+	screen.findByRole('checkbox', { name: m.rule_select_document({ title: `Auszug ${id}` }) });
 
 const looked = (checked: string, count: string) =>
 	m.rule_preview_loading({ checked, total: '800', count });
@@ -170,6 +175,35 @@ describe("a rule's dry run", () => {
 		expect(screen.queryByRole('button', { name: m.rule_apply_action() })).toBeNull();
 	});
 
+	it.each([
+		['at the problem', m.retry, []],
+		['at the problem, what was loaded kept', m.retry, ['a']],
+		['in the bar, what was loaded kept', m.rule_preview_more, ['a']]
+	])('goes on after a page that failed: %s', async (_, button, before) => {
+		const failed = () => problem(500, { detail: 'boom' });
+		const { api } = heldPages([], {
+			'POST /api/v1/rules/r1/apply/preview': inTurn(
+				() => preview(before, 'c1'),
+				failed,
+				failed,
+				() => preview(['b'], null)
+			)
+		});
+		render(Page);
+		// The first try fails again.
+		for (const requests of [2, 3]) {
+			expect((await screen.findByRole('alert')).textContent).toContain('boom');
+			expect(calls(api).filter((call) => call.endsWith('/apply/preview'))).toHaveLength(requests);
+			await userEvent.click(await screen.findByRole('button', { name: button() }));
+		}
+		expect(await chosen('b')).toBeTruthy();
+		expect(await sentTo(api, 'POST /api/v1/rules/r1/apply/preview')).toMatchObject({
+			cursor: 'c1'
+		});
+		expect(screen.getAllByRole('checkbox', { name: /Auszug/ })).toHaveLength(before.length + 1);
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
 	it('shows documents changed alike in one card, chosen and folded as one', async () => {
 		const { release } = heldPages([preview(['a', 'b'], null)]);
 		const user = userEvent.setup();
@@ -193,6 +227,58 @@ describe("a rule's dry run", () => {
 			screen.queryByRole('checkbox', { name: m.rule_select_document({ title: 'Auszug a' }) })
 		).toBeNull();
 		expect(screen.getByRole('button', { name: m.rule_group_unfold() })).toBeTruthy();
+	});
+
+	it('takes a document whose value it would replace only once one says so at it', async () => {
+		const page = preview(['a', 'b'], null);
+		page.items[1].conflicts = [
+			{ field: 'contact', kind: 'conflict', reason: 'has another contact', reasons: [] }
+		];
+		const { api, release } = heldPages([page], {
+			'POST /api/v1/rules/r1/apply': () => problem(500, { detail: 'boom' })
+		});
+		const user = userEvent.setup();
+		render(Page);
+		await release();
+		// Not chosen with the others, but by its own box, which names what it gives up.
+		await chosen('a');
+		expect(screen.getByText(m.selection_selected({ count: '1' }))).toBeTruthy();
+		expect(
+			screen.queryByRole('checkbox', { name: m.rule_select_document({ title: 'Auszug b' }) })
+		).toBeNull();
+		const accept = screen.getByRole('checkbox', { name: m.rule_accept_conflict() });
+		expect((accept as HTMLInputElement).checked).toBe(false);
+		// Nor does its row stand out like that of one chosen.
+		const look = (title: string) => screen.getByText(title).closest('li')!.className;
+		expect(look('Auszug b')).not.toBe(look('Auszug a'));
+		const sent = async () => {
+			const before = calls(api).length;
+			await user.click(screen.getByRole('button', { name: m.rule_apply_action() }));
+			await waitFor(() =>
+				expect(calls(api).slice(before)).toContain('POST /api/v1/rules/r1/apply')
+			);
+			await settled(api);
+			return sentTo(api, 'POST /api/v1/rules/r1/apply');
+		};
+		expect(await sent()).toMatchObject({ document_ids: ['a'], accept_conflicts: [] });
+		await user.click(accept);
+		expect(screen.getByText(m.selection_selected({ count: '2' }))).toBeTruthy();
+		expect(look('Auszug b')).toBe(look('Auszug a'));
+		expect(await sent()).toMatchObject({ document_ids: ['a', 'b'], accept_conflicts: ['b'] });
+	});
+
+	it('names each tag the rule adds', async () => {
+		const page = preview(['a'], null);
+		page.items[0].changes = ['Haushalt', 'Steuer'].map((tag) => ({
+			field: 'tags',
+			old: null,
+			new: tag
+		}));
+		const { release } = heldPages([page]);
+		render(Page);
+		await release();
+		expect(await screen.findByText('Haushalt')).toBeTruthy();
+		expect(screen.getByText('Steuer')).toBeTruthy();
 	});
 
 	it('keeps the application in the link and says what it waits for', async () => {
@@ -258,12 +344,18 @@ describe("a rule's dry run", () => {
 
 	it('switches a paused rule on only once applying is taken', async () => {
 		const { api, release } = heldPages([preview(['a'], null)], {
-			'POST /api/v1/rules/r1/apply': () =>
-				problem(422, {
-					detail: 'select at most 2 documents',
-					code: 'rule_apply_too_many',
-					params: { max: 2 }
-				})
+			'POST /api/v1/rules/r1/apply': inTurn(
+				() =>
+					problem(422, {
+						detail: 'select at most 2 documents',
+						code: 'rule_apply_too_many',
+						params: { max: 2 }
+					}),
+				() => application('queued')
+			),
+			'GET /api/v1/rule-applications/a1': () => application('queued'),
+			'GET /api/v1/jobs/summary': () => jobsSummaryOf({}),
+			'PATCH /api/v1/rules/r1': () => ({ ...rule, enabled: true })
 		});
 		const failed = vi.spyOn(toast, 'error').mockImplementation(() => '');
 		render(Page);
@@ -276,7 +368,67 @@ describe("a rule's dry run", () => {
 			expect(failed).toHaveBeenCalledWith(m.reason_rule_apply_too_many({ max: '2' }))
 		);
 		expect(calls(api)).not.toContain('PATCH /api/v1/rules/r1');
-		failed.mockRestore();
+
+		await userEvent.click(both);
+		expect(await sentTo(api, 'PATCH /api/v1/rules/r1')).toEqual({ enabled: true });
+		const order = calls(api).filter((call) => !call.startsWith('GET') && !call.endsWith('preview'));
+		expect(order).toEqual([
+			'POST /api/v1/rules/r1/apply',
+			'POST /api/v1/rules/r1/apply',
+			'PATCH /api/v1/rules/r1'
+		]);
+	});
+
+	/** Another rule beside r1, its dry run with the one document `b`. */
+	const NEXT = {
+		'GET /api/v1/rules/r2': () => ({ ...rule, id: 'r2', name: 'Musterbank Konto' }),
+		'POST /api/v1/rules/r2/apply/preview': () => ({ ...preview(['b'], null), rule_id: 'r2' })
+	};
+
+	it('starts anew for another rule in the address, whatever the one before still loads', async () => {
+		const { api, release } = heldPages([preview(['a'], 'c1')], NEXT);
+		render(Page);
+		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/rules/r1/apply/preview'));
+		goTo('/ui/rules/r2/apply', { id: 'r2' });
+		expect(await chosen('b')).toBeTruthy();
+		await release();
+		await settled(api);
+		expect(screen.getAllByRole('checkbox', { name: /Auszug/ })).toEqual([await chosen('b')]);
+	});
+
+	it('shows no application of the rule before', async () => {
+		heldPages([], {
+			...NEXT,
+			'GET /api/v1/rule-applications/a1': () => ({ ...application('done'), done: 1, applied: 1 })
+		});
+		goTo('/ui/rules/r1/apply?application=a1', { id: 'r1' });
+		render(Page);
+		expect(await screen.findByText(m.rule_apply_done())).toBeTruthy();
+		goTo('/ui/rules/r2/apply', { id: 'r2' });
+		expect(await chosen('b')).toBeTruthy();
+		expect(screen.queryByText(m.rule_apply_done())).toBeNull();
+	});
+
+	it('leaves the address alone once one left, and says that the rule is applied', async () => {
+		const said = vi.spyOn(toast, 'info').mockImplementation(() => '');
+		const late = held();
+		const { api, release } = heldPages([preview(['a'], null)], {
+			'POST /api/v1/rules/r1/apply': late.route
+		});
+		const view = render(Page);
+		await release();
+		const apply = await screen.findByRole('button', { name: m.rule_apply_action() });
+		await waitFor(() => expect((apply as HTMLButtonElement).disabled).toBe(false));
+		await userEvent.click(apply);
+		await waitFor(() => expect(late.asked).toBe(1));
+		view.unmount();
+		late.answer(application('queued'));
+		await settled(api);
+		expect(goto).not.toHaveBeenCalled();
+		expect(said).toHaveBeenCalledExactlyOnceWith(m.rule_apply_running(), {
+			description: rule.name
+		});
+		said.mockRestore();
 	});
 
 	it('shows an application it comes back to, not a new dry run', async () => {
@@ -294,5 +446,66 @@ describe("a rule's dry run", () => {
 		expect(await screen.findByText(m.rule_apply_done())).toBeTruthy();
 		expect(screen.getByRole('link', { name: m.rule_apply_back() })).toBeTruthy();
 		expect(previews()).toBe(0);
+	});
+
+	it('says why an application failed', async () => {
+		const said = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		heldPages([], {
+			'GET /api/v1/rule-applications/a1': inTurn(
+				() => application('running'),
+				() => ({ ...application('failed'), error: 'boom' })
+			)
+		});
+		goTo('/ui/rules/r1/apply?application=a1', { id: 'r1' });
+		fakeTime();
+		render(Page);
+		await elapseUntil(() => expect(said).toHaveBeenCalled());
+		expect(said).toHaveBeenCalledExactlyOnceWith(m.rule_apply_failed(), { description: 'boom' });
+		said.mockRestore();
+	});
+
+	it('offers the details where an application passed documents by', async () => {
+		const warned = vi.spyOn(toast, 'warning').mockImplementation(() => '');
+		const done = {
+			...application('done'),
+			done: 1,
+			skipped: [{ document_id: 'd1', reason: reasonOf('rule_disabled_choice') }],
+			finished_at: '2026-11-02T12:00:05Z'
+		};
+		heldPages([], {
+			'GET /api/v1/rule-applications/a1': inTurn(
+				() => application('running'),
+				() => done
+			)
+		});
+		goTo('/ui/rules/r1/apply?application=a1', { id: 'r1' });
+		fakeTime();
+		render(Page);
+		await elapseUntil(() => expect(warned).toHaveBeenCalled());
+		expect(warned).toHaveBeenCalledExactlyOnceWith(m.rule_apply_done(), {
+			description: applicationResult(done),
+			action: { label: m.bulk_details(), onClick: expect.any(Function) }
+		});
+		warned.mockRestore();
+	});
+
+	it('runs dry anew where the address names an application of another rule', async () => {
+		const { previews, release } = heldPages([preview(['a'], null)], {
+			'GET /api/v1/rule-applications/a1': () => ({ ...application('done'), rule_id: 'r2' })
+		});
+		goTo('/ui/rules/r1/apply?application=a1', { id: 'r1' });
+		render(Page);
+		await release();
+		expect(await chosen('a')).toBeTruthy();
+		expect(previews()).toBe(1);
+		expect(screen.queryByText(m.rule_apply_done())).toBeNull();
+	});
+
+	it('says right after saving that the rule was saved switched off', async () => {
+		heldPages([]);
+		goTo('/ui/rules/r1/apply?saved=1', { id: 'r1' });
+		render(Page);
+		expect(await screen.findByText(m.rule_saved_hint(), { exact: false })).toBeTruthy();
+		expect(screen.queryByText(m.rule_apply_hint(), { exact: false })).toBeNull();
 	});
 });

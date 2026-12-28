@@ -1,8 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import openapi from '../../openapi.json';
 import { events } from './events.svelte.ts';
 import { FakeEventSource } from '#lib/testing/events.ts';
+import { whileVisible } from '#lib/visible.ts';
 
 events.useFactory((url) => new FakeEventSource(url) as unknown as EventSource);
+
+afterEach(() => {
+	events.stop();
+});
 
 describe('event stream', () => {
 	it('passes events on and reloads after a break', () => {
@@ -12,9 +18,7 @@ describe('event stream', () => {
 		const source = FakeEventSource.last;
 		expect(source.url).toBe('/api/v1/events');
 		source.onopen?.();
-		source.listeners.get('document.filed')?.({
-			data: JSON.stringify({ type: 'document.filed', id: 'e1', occurred_at: '', document_id: 'd1' })
-		});
+		source.send('document.filed', { document_id: 'd1' });
 		expect(seen).toEqual(['document.filed']);
 
 		const before = events.generation;
@@ -22,11 +26,31 @@ describe('event stream', () => {
 		source.onopen?.();
 		expect(events.generation).toBe(before + 1);
 
-		source.listeners.get('document.updated')?.({ data: 'not json' });
+		source.message('document.updated', 'not json');
 		expect(seen).toHaveLength(1);
 		stop();
 		events.stop();
 		expect(source.closed).toBe(true);
+	});
+
+	it('hears every event the API sends, but those that change nothing here', () => {
+		// Why each is not heard; a new event of the API is heard, or gets its reason here.
+		const UNHEARD: Record<string, string> = {
+			'document.moved': 'comes with document.filed',
+			'document.date_reached': 'changes nothing; what a rule does on it has its own event',
+			'webhook.test': 'goes to a webhook alone'
+		};
+		// The stream's description names those without a document too.
+		const { description } = openapi.paths['/api/v1/events'].get;
+		const sent = new Set([
+			...openapi.components.schemas.EventBody.properties.type.enum,
+			...[...description.matchAll(/`([a-z_]+\.[a-z_]+)`/g)].map(([, type]) => type)
+		]);
+		events.start(() => {});
+		expect(FakeEventSource.last.types.sort()).toEqual(
+			[...sent].filter((type) => !(type in UNHEARD)).sort()
+		);
+		expect(Object.keys(UNHEARD).filter((type) => !sent.has(type))).toEqual([]);
 	});
 
 	it("passes the admins' events to those listening for their type", () => {
@@ -36,13 +60,26 @@ describe('event stream', () => {
 		const stop = events.on('classifier.trained', (event) => trained.push(event.number));
 		events.start(() => {});
 		FakeEventSource.last.send('classifier.trained', { number: 3 });
+		FakeEventSource.last.send('mailbox.fetched', { number: 5 });
 		expect(trained).toEqual([3]);
 		expect(documents).toEqual([]);
 		stop();
 		FakeEventSource.last.send('classifier.trained', { number: 4 });
 		expect(trained).toEqual([3]);
 		stopDocuments();
-		events.stop();
+	});
+
+	it('is connected while its stream is open, which a break leaves to the browser', () => {
+		const closed = vi.fn();
+		events.start(closed);
+		const source = FakeEventSource.last;
+		source.onopen?.();
+		expect(events.connected).toBe(true);
+		source.readyState = 0; // the browser connects anew by itself
+		source.onerror?.();
+		expect(events.connected).toBe(false);
+		expect(closed).not.toHaveBeenCalled();
+		expect(source.closed).toBe(false);
 	});
 
 	it('reports a stream the browser gave up on', () => {
@@ -63,7 +100,6 @@ describe('event stream', () => {
 		events.start(() => {}); // sign-in
 		FakeEventSource.last.onopen?.();
 		expect(events.generation).toBe(before);
-		events.stop();
 	});
 
 	it('reloads after a stream the server closed was started again', () => {
@@ -75,7 +111,36 @@ describe('event stream', () => {
 		events.start(() => {});
 		FakeEventSource.last.onopen?.();
 		expect(events.generation).toBe(before + 1);
-		events.stop();
+	});
+
+	it.each([
+		['the API refused at first', 2],
+		['the browser reached only after a while', 0]
+	])('reloads once a stream opens that %s: the pages loaded before it', (_, readyState) => {
+		const before = events.generation;
+		events.start(() => {});
+		FakeEventSource.last.readyState = readyState;
+		FakeEventSource.last.onerror?.();
+		// Refused, the app starts it again after a wait; else the browser tries on by itself.
+		events.start(() => {});
+		expect(events.generation).toBe(before);
+		FakeEventSource.last.onopen?.();
+		expect(events.generation).toBe(before + 1);
+	});
+
+	it('reloads once a tab opened in the background is shown: its page loaded long before', () => {
+		let visibility: DocumentVisibilityState = 'hidden';
+		vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+		const before = events.generation;
+		const end = whileVisible(
+			() => events.start(() => {}),
+			() => events.pause()
+		);
+		visibility = 'visible';
+		document.dispatchEvent(new Event('visibilitychange'));
+		FakeEventSource.last.onopen?.();
+		end();
+		expect(events.generation).toBe(before + 1);
 	});
 
 	it('lets go of the stream of a hidden tab and counts its return as a reconnect', () => {
@@ -93,6 +158,5 @@ describe('event stream', () => {
 		FakeEventSource.last.onopen?.();
 		// Shown again: the pages read anew what they missed.
 		expect(events.generation).toBe(before + 1);
-		events.stop();
 	});
 });

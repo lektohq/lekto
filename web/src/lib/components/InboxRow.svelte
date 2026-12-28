@@ -4,6 +4,7 @@
 	import Eye from '@lucide/svelte/icons/eye';
 	import Undo2 from '@lucide/svelte/icons/undo-2';
 	import { documentHref } from '#lib/addresses.ts';
+	import CutText from '#lib/components/CutText.svelte';
 	import DocumentRow from '#lib/components/DocumentRow.svelte';
 	import ShortcutTip from '#lib/components/ShortcutTip.svelte';
 	import { SHORTCUTS } from '#lib/shortcuts.ts';
@@ -64,7 +65,10 @@
 	const waiting = $derived(
 		suggestion
 			? suggestionText(suggestion, document.space_id, lookup, { id: session.user?.id })
-			: (waitsFor(item, lookup) ?? m.inbox_open_fields({ count: formatNumber(item.open.length) }))
+			: (waitsFor(item, lookup) ??
+					(item.open.length === 1
+						? m.inbox_open_fields_one()
+						: m.inbox_open_fields({ count: formatNumber(item.open.length) })))
 	);
 	const deciding = $derived(item.tab === 'review' || item.tab === 'intervene');
 </script>
@@ -83,7 +87,7 @@
 		<!-- On a phone under the tags, two lines at most; the badge only without a title above. -->
 		<span class="flex min-w-0 flex-col items-start gap-1 text-sm sm:hidden">
 			{#if !grouped}<LaneBadge lane={document.lane} class="shrink-0" />{/if}
-			<span class="line-clamp-2 text-muted-foreground">{waiting}</span>
+			<span class="line-clamp-2 max-w-full break-words text-muted-foreground">{waiting}</span>
 		</span>
 	{:else if item.tab === 'new'}
 		<span class="flex items-center gap-1.5 text-sm font-medium text-brand">
@@ -105,7 +109,10 @@
 		{#if deciding}
 			<!-- On a desktop at the end of the row: what it waits for, the lane at the outer right. -->
 			<span class="hidden max-w-sm min-w-0 shrink items-center gap-3 sm:flex">
-				<span class="line-clamp-2 text-right text-sm text-muted-foreground">{waiting}</span>
+				<CutText
+					text={waiting}
+					class="line-clamp-2 min-w-0 text-sm break-words text-muted-foreground"
+				/>
 				<LaneBadge lane={document.lane} class="shrink-0" />
 			</span>
 		{:else if item.tab === 'new'}

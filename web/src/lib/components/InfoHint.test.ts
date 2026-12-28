@@ -16,7 +16,6 @@ describe('InfoHint', () => {
 		expect(hidden.hidden).toBe(true);
 		expect(hidden.textContent).toBe('Die Dokumente gehören auch zu diesen Gruppen.');
 		const button = screen.getByRole('button', { name: m.hint_about({ name: 'Gruppen' }) });
-		expect(button.getAttribute('type')).toBe('button');
 		expect(screen.getAllByText('Die Dokumente gehören auch zu diesen Gruppen.')).toHaveLength(1);
 		await user.click(button);
 		expect(

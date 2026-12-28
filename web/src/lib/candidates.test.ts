@@ -11,6 +11,11 @@ import { m } from '#lib/paraglide/messages.js';
 import { sourceOf, candidateOf, checkOf } from '#lib/testing/documents.ts';
 
 describe('sourceChips', () => {
+	it('stresses only what names the value', () => {
+		const [model] = sourceChips(sourceOf('signal_llm', { names: false }));
+		expect(model.strong).toBe(false);
+	});
+
 	it('names what each signal said, solid where it counts', () => {
 		expect(sourceChips(sourceOf('signal_llm', { quote: 'Stadtwerke' }))).toEqual([
 			{ text: m.candidate_llm(), strong: true, quote: 'Stadtwerke', note: null, documents: [] }

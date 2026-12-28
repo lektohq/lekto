@@ -377,3 +377,13 @@ describe('the error of the trigger date', () => {
 		expect(marked(m.rule_date_base(), 'combobox')).not.toBe('true');
 	});
 });
+
+describe('the end the date is moved to', () => {
+	it('is none again where "none" is chosen', async () => {
+		const date = $state<DateNode>({ ...newDate(), endOf: 'month' });
+		serve();
+		render(DateTrigger, { date, lookup, spaceId: null });
+		await userEvent.click(screen.getByRole('button', { name: m.rule_date_end_none() }));
+		expect(date.endOf).toBeNull();
+	});
+});

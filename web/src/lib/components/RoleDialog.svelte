@@ -22,6 +22,7 @@
 		OPERATION_LINE,
 		ROLE_NAME_MAX,
 		levelOf,
+		roleChanges,
 		withLevel,
 		withOperation,
 		type Level,
@@ -30,9 +31,9 @@
 	import { MANAGED_KINDS, OPERATIONS, type Operation, type Right } from '#lib/token-rights.ts';
 
 	// A role: its name, how far it reaches into each kind of master data (nothing, creating,
-	// maintaining), what it gives of the operation, and who has it. One save stores it all;
-	// deleting is in the footer. A user whose roles the identity provider gives is a member by
-	// its group there: shown, not chosen.
+	// maintaining), what it gives of the operation, and who has it. One save stores what was
+	// changed, over the role as it is by then; deleting is in the footer. A user whose roles the
+	// identity provider gives is a member by its group there: shown, not chosen.
 	let {
 		open = $bindable(false),
 		role,
@@ -52,6 +53,8 @@
 	let name = $state('');
 	let rights = $state<Right[]>([]);
 	let members = $state<string[]>([]);
+	/** The role as the form started. */
+	let started: Role | null = null;
 
 	// The form starts when the dialog opens, and for another role.
 	const roleId = $derived(role?.id ?? null);
@@ -59,6 +62,7 @@
 		void roleId;
 		if (!open) return;
 		untrack(() => {
+			started = $state.snapshot(role);
 			name = role?.name ?? '';
 			rights = [...(role?.rights ?? [])];
 			members = [...(role?.members ?? [])];
@@ -85,11 +89,16 @@
 	const choose = (picked: string[]) => (members = [...given.map((user) => user.id), ...picked]);
 
 	async function save() {
-		const body = { name: name.trim(), rights, members };
-		const saved = role
-			? await unwrap(api.PATCH('/api/v1/roles/{id}', { params: { path: { id: role.id } }, body }))
-			: await unwrap(api.POST('/api/v1/roles', { body }));
-		onsaved(saved, role === null);
+		const form = { name: name.trim(), rights, members };
+		if (started) onsaved(await change(started, form), false);
+		else onsaved(await unwrap(api.POST('/api/v1/roles', { body: form })), true);
+	}
+
+	async function change(before: Role, form: Pick<Role, 'name' | 'rights' | 'members'>) {
+		const params = { path: { id: before.id } };
+		const now = await unwrap(api.GET('/api/v1/roles/{id}', { params }));
+		const body = roleChanges(before, form, now);
+		return unwrap(api.PATCH('/api/v1/roles/{id}', { params, body }));
 	}
 
 	async function remove() {

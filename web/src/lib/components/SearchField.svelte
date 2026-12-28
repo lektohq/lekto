@@ -46,7 +46,7 @@
 		type="search"
 		aria-label={label}
 		placeholder={placeholder ?? label}
-		class="h-full min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+		class="h-full min-w-0 flex-1 bg-transparent text-field text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
 	/>
 	{@render end?.()}
 </label>

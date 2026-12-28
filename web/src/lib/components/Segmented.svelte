@@ -20,10 +20,11 @@
 <script lang="ts">
 	import AlertDot from '#lib/components/AlertDot.svelte';
 	import SteadyText from '#lib/components/SteadyText.svelte';
+	import Tip from '#lib/components/Tip.svelte';
+	import { disabledWhen } from '#lib/disabled-when.ts';
 	import { slidingPill } from '#lib/sliding-pill.ts';
 	import { centred, sideways, SIDEWAYS_FADE } from '#lib/sideways.ts';
 	import { cn } from '#lib/utils.ts';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import { mergeProps } from 'bits-ui';
 
 	// One of a few ways to show something (one or two pages, grid or list, a part of a prompt):
@@ -87,17 +88,15 @@
 		type="button"
 		aria-pressed={chosen}
 		aria-label={names === 'hidden' ? option.label : undefined}
-		disabled={option.disabled}
+		{@attach disabledWhen(option.disabled)}
 		class={cn(
 			// As wide as a finger on a phone, as it is tall there: also where a narrow place hides
 			// the names and leaves the icons.
-			'relative inline-flex items-center justify-center rounded-full whitespace-nowrap transition-colors disabled:opacity-50 max-sm:min-w-11',
+			'relative inline-flex items-center justify-center rounded-full whitespace-nowrap transition-colors disabled:opacity-50 aria-disabled:opacity-50 max-sm:min-w-11',
 			size === 'sm' ? 'h-7 gap-1.5 px-2.5 text-xs' : 'h-8 gap-2 px-3 text-sm',
 			names === 'hidden' && (size === 'sm' ? 'w-7 px-0 max-sm:w-11' : 'w-8 px-0 max-sm:w-11'),
 			// A finger's tap on a phone: 44 pixels high, the bar keeps its look.
-			size === 'sm'
-				? 'max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-2'
-				: 'max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-1.5',
+			'max-sm:hit-area',
 			chosen ? 'font-medium text-foreground' : 'text-muted-foreground enabled:hover:text-foreground'
 		)}
 	>
@@ -151,16 +150,9 @@
 		{#each options as option (option.value)}
 			{@const tip =
 				option.hint ?? (names === 'hidden' || names.startsWith('@') ? option.label : undefined)}
-			{#if tip}
-				<Tooltip.Root>
-					<Tooltip.Trigger>
-						{#snippet child({ props })}{@render entry(option, props)}{/snippet}
-					</Tooltip.Trigger>
-					<Tooltip.Content>{tip}</Tooltip.Content>
-				</Tooltip.Root>
-			{:else}
-				{@render entry(option, {})}
-			{/if}
+			<Tip text={tip}>
+				{#snippet children(props)}{@render entry(option, props)}{/snippet}
+			</Tip>
 		{/each}
 	</div>
 </div>

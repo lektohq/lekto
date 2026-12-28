@@ -2,12 +2,15 @@
  * Reasons the API gives with a code (a check's, a rule note's), in the user's
  * language. Every code has its message `reason_<code>`; a code without one fails `pnpm check`,
  * a message whose placeholders the API does not give fails a test (`x-reasons` of the OpenAPI
- * document). A code this UI does not know yet (a newer API) shows the API's English text.
+ * document). A code this UI does not know yet (a tab open over an update) shows the API's English
+ * text where that stands beside it, else the code.
  */
 import type { components } from '#lib/api/schema.ts';
 import { fieldLabel } from '#lib/describe.ts';
 import { fieldTypeLabel, isFieldType, isMoney, isPeriod } from '#lib/fields.ts';
+import { fileSize } from '#lib/file-passport.ts';
 import { kindLabel } from '#lib/identifiers.ts';
+import { fileTypeLabel } from '#lib/intake.ts';
 import { isIsoDay } from '#lib/dates.ts';
 import {
 	formatDate,
@@ -20,8 +23,10 @@ import {
 } from '#lib/i18n.ts';
 import { writePeriod } from '#lib/periods.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
+import { modelCallLabel } from '#lib/model-calls.ts';
 import { NODE_LABELS } from '#lib/node-labels.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { rightLabel } from '#lib/right-labels.ts';
 import { own } from '#lib/utils.ts';
 
 export type Reason = components['schemas']['ReasonOut'];
@@ -43,7 +48,12 @@ export type ReasonKind =
 	| 'thing'
 	| 'action'
 	| 'field_type'
-	| 'identifier_kind';
+	| 'identifier_kind'
+	| 'period'
+	| 'right'
+	| 'model_call'
+	| 'bytes'
+	| 'media_types';
 
 /** A message of `#lib/paraglide/messages.js`, whatever it takes. */
 type Message = (inputs: never) => string;
@@ -97,7 +107,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	date_implausible: entry(m.reason_date_implausible, { date: 'date' }),
 	same_as_document_date: entry(m.reason_same_as_document_date),
 	not_a_period: entry(m.reason_not_a_period),
-	period_implausible: entry(m.reason_period_implausible),
+	period_implausible: entry(m.reason_period_implausible, { period: 'period' }),
 	period_no_year: entry(m.reason_period_no_year),
 	period_in_words: entry(m.reason_period_in_words),
 	same_day_as_document_date: entry(m.reason_same_day_as_document_date),
@@ -105,7 +115,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	field_by_hand_missing: entry(m.reason_field_by_hand_missing),
 	field_not_found: entry(m.reason_field_not_found),
 	field_not_read_no_model: entry(m.reason_field_not_read_no_model),
-	value_invalid: entry(m.reason_value_invalid),
+	value_invalid: entry(m.reason_value_invalid, { type: 'field_type' }),
 	quote_not_in_text: entry(m.reason_quote_not_in_text),
 	quote_missing: entry(m.reason_quote_missing),
 	quote_without_value: entry(m.reason_quote_without_value),
@@ -261,12 +271,13 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	input_pattern: entry(m.reason_input_pattern),
 	input_invalid: entry(m.reason_input_invalid),
 	cursor_invalid: entry(m.reason_cursor_invalid),
-	body_too_large: entry(m.reason_body_too_large, { max: 'number' }),
-	upload_too_large: entry(m.reason_upload_too_large, { max: 'number' }),
+	body_too_large: entry(m.reason_body_too_large, { max: 'bytes' }),
+	upload_too_large: entry(m.reason_upload_too_large, { max: 'bytes' }),
 	file_empty: entry(m.reason_file_empty),
-	file_type_unsupported: entry(m.reason_file_type_unsupported, { types: 'list' }),
+	file_type_unsupported: entry(m.reason_file_type_unsupported, { types: 'media_types' }),
 	mail_pages_not_editable: entry(m.reason_mail_pages_not_editable),
 	mail_file_not_replaceable: entry(m.reason_mail_file_not_replaceable),
+	pages_changed_meanwhile: entry(m.reason_pages_changed_meanwhile),
 	sign_in_as_json: entry(m.reason_sign_in_as_json),
 	webhook_tests_too_many: entry(m.reason_webhook_tests_too_many, {
 		max: 'number',
@@ -337,7 +348,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	conditions_too_long: entry(m.reason_conditions_too_long),
 	rules_limit: entry(m.reason_rules_limit, { max: 'number' }),
 	webhooks_limit: entry(m.reason_webhooks_limit, { max: 'number' }),
-	model_call_taken: entry(m.reason_model_call_taken),
+	model_call_taken: entry(m.reason_model_call_taken, { kind: 'model_call' }),
 	model_call_admins: entry(m.reason_model_call_admins),
 	model_call_without_public_url: entry(m.reason_model_call_without_public_url),
 	open_fields: entry(m.reason_open_fields, { fields: 'fields' }),
@@ -388,12 +399,12 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	read_only_token: entry(m.reason_read_only_token),
 	upload_only_token: entry(m.reason_upload_only_token),
 	upload_only_token_fields: entry(m.reason_upload_only_token_fields, { fields: 'list' }),
-	token_lacks_right: entry(m.reason_token_lacks_right),
+	token_lacks_right: entry(m.reason_token_lacks_right, { right: 'right' }),
 	token_rights_empty: entry(m.reason_token_rights_empty),
 	token_admin_rights: entry(m.reason_token_admin_rights),
-	token_right_not_held: entry(m.reason_token_right_not_held),
-	right_missing: entry(m.reason_right_missing),
-	role_right_invalid: entry(m.reason_role_right_invalid),
+	token_right_not_held: entry(m.reason_token_right_not_held, { right: 'right' }),
+	right_missing: entry(m.reason_right_missing, { right: 'right' }),
+	role_right_invalid: entry(m.reason_role_right_invalid, { right: 'right' }),
 	proposal_decided: entry(m.reason_proposal_decided),
 	proposal_of_other_kind: entry(m.reason_proposal_of_other_kind),
 	roles_from_provider: entry(m.reason_roles_from_provider),
@@ -442,7 +453,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	task_no_answer: entry(m.reason_task_no_answer),
 	task_error: entry(m.reason_task_error),
 	task_invalid: entry(m.reason_task_invalid),
-	task_too_large: entry(m.reason_task_too_large),
+	task_too_large: entry(m.reason_task_too_large, { limit: 'bytes' }),
 	task_undelivered: entry(m.reason_task_undelivered),
 	task_run_over: entry(m.reason_task_run_over),
 	task_run_stopped: entry(m.reason_task_run_stopped),
@@ -462,7 +473,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	bulk_search_too_wide: entry(m.reason_bulk_search_too_wide, { max: 'number' }),
 	bulk_ids_and_filter: entry(m.reason_bulk_ids_and_filter),
 	preset_yaml_unreadable: entry(m.reason_preset_yaml_unreadable, { line: 'number' }),
-	preset_too_large: entry(m.reason_preset_too_large, { max: 'number' }),
+	preset_too_large: entry(m.reason_preset_too_large, { max: 'bytes' }),
 	preset_too_many: entry(m.reason_preset_too_many, { max: 'number' }),
 	preset_section_unknown: entry(m.reason_preset_section_unknown, { line: 'number' }),
 	preset_name_missing: entry(m.reason_preset_name_missing, { line: 'number' }),
@@ -493,7 +504,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	fact_filter_of_person: entry(m.reason_fact_filter_of_person),
 	field_filter_not_dated: entry(m.reason_field_filter_not_dated),
 	rule_fact_of_person: entry(m.reason_rule_fact_of_person),
-	fact_not_asked: entry(m.reason_fact_not_asked),
+	fact_not_asked: entry(m.reason_fact_not_asked, { kind: 'identifier_kind' }),
 	holder_not_listed: entry(m.reason_holder_not_listed),
 	holder_kind_unknown: entry(m.reason_holder_kind_unknown),
 	holder_name_not_near: entry(m.reason_holder_name_not_near),
@@ -551,6 +562,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	field_is_global: entry(m.reason_field_is_global),
 	field_only_this_type: entry(m.reason_field_only_this_type),
 	field_not_for_type: entry(m.reason_field_not_for_type),
+	field_value_refused: entry(m.reason_field_value_refused, { type: 'field_type' }),
 	not_a_url: entry(m.reason_not_a_url),
 	url_not_http: entry(m.reason_url_not_http),
 	receipt_in_future: entry(m.reason_receipt_in_future),
@@ -781,15 +793,15 @@ export const ACTIONS: Record<string, () => string> = {
 	resubmit_document: m.action_resubmit_document,
 	hide_document: m.action_hide_document,
 	reset_own_password: m.action_reset_own_password,
-	turn_off_own_totp: m.action_turn_off_own_totp
+	turn_off_own_totp: m.action_turn_off_own_totp,
+	remove_own_link: m.action_remove_own_link
 };
 
 /** A value the API sends with its type (`typed_value` of the core): a number, an amount, a date
  * or a period, written as the language writes it; the API's English text where it cannot be. */
 function writeTyped(typed: { type?: unknown; value?: unknown; text?: unknown }): string {
 	const { type, value } = typed;
-	if (type === 'number' && Number.isFinite(Number(value)))
-		return formatDecimal(String(value), { maximumFractionDigits: 20 });
+	if (type === 'number' && Number.isFinite(Number(value))) return formatDecimal(String(value));
 	if (type === 'amount' && isMoney(value)) return formatMoney(value.amount, value.currency);
 	if (type === 'date' && isIsoDay(String(value))) return formatDate(String(value));
 	if (type === 'period' && isPeriod(value) && writePeriod(value.start, value.end))
@@ -806,6 +818,12 @@ function writeValue(value: unknown): string {
 	const text = String(value);
 	const inner = /^'(.*)'$/s.exec(text);
 	return inner ? quoted(inner[1]) : text;
+}
+
+/** A period as a reason carries it, `2026-01-01/2026-03-31`, in the form of the UI (`2026-Q1`). */
+function writeSpan(text: string): string {
+	const [start, end = ''] = text.split('/');
+	return writePeriod(start, end) || text;
 }
 
 function items(value: unknown): unknown[] {
@@ -848,6 +866,16 @@ function write(value: unknown, kind: ReasonKind | undefined, options: ReasonOpti
 			return isFieldType(value) ? fieldTypeLabel(value) : String(value);
 		case 'identifier_kind':
 			return kindLabel(String(value));
+		case 'period':
+			return writeSpan(String(value));
+		case 'right':
+			return rightLabel(String(value));
+		case 'model_call':
+			return modelCallLabel(String(value));
+		case 'bytes':
+			return fileSize(Number(value));
+		case 'media_types':
+			return formatList(items(value).map((type) => fileTypeLabel(String(type))));
 		case 'nodes':
 			return formatList(
 				items(value).map((node) => {
@@ -856,36 +884,36 @@ function write(value: unknown, kind: ReasonKind | undefined, options: ReasonOpti
 				})
 			);
 		case 'reason':
-			return nested(value, options);
+			return isReason(value) ? reasonText(value, options) : String(value ?? '');
 		default:
 			return String(value ?? '');
 	}
 }
 
-/** A reason inside another (its parameter of the kind `reason`); its English text where this UI
- * does not know its code. */
-function nested(value: unknown, options: ReasonOptions): string {
-	const reason = value as Reason | null;
-	if (!reason || typeof reason !== 'object' || !known(reason.code)) return String(value ?? '');
-	return reasonText(reason, options);
+const isReason = (value: unknown): value is Reason =>
+	typeof value === 'object' && value !== null && 'code' in value;
+
+/** Whether this UI has the words for the reason, and for those within it. */
+function known(reason: Reason): boolean {
+	const ours = ['text', 'error'].includes(reason.code) || Object.hasOwn(REASONS, reason.code);
+	return ours && Object.values(reason.params).every((value) => !isReason(value) || known(value));
 }
 
-function known(code: string): code is ReasonCode {
-	return code === 'text' || code === 'error' || Object.hasOwn(REASONS, code);
-}
-
-/** One reason in the user's language. */
+/** One reason in the user's language; its code where this UI does not know it. */
 export function reasonText(reason: Reason, options: ReasonOptions = {}): string {
 	const params = reason.params;
 	let text: string;
 	if (reason.code === 'text') text = String(params.text ?? '');
 	else if (reason.code === 'error') text = String(params.detail ?? '');
 	else {
-		const { message, kinds } = REASONS[reason.code];
+		const entry = own<ReasonEntry>(REASONS, reason.code);
 		const inputs = Object.fromEntries(
-			Object.entries(params).map(([name, value]) => [name, write(value, kinds[name], options)])
+			Object.entries(params).map(([name, value]) => [
+				name,
+				write(value, entry?.kinds[name], options)
+			])
 		);
-		text = message(inputs);
+		text = entry?.message(inputs) ?? m.reason_not_known({ code: reason.code });
 	}
 	if (reason.subject) text = m.reason_about({ subject: reason.subject, text });
 	if (reason.rule) text = m.reason_by_rule({ rule: reason.rule, text });
@@ -897,14 +925,14 @@ export function reasonText(reason: Reason, options: ReasonOptions = {}): string 
 
 /**
  * The reasons in the user's language, joined as the API joins them; `fallback` (the API's
- * English text) without reasons or where a code is unknown here.
+ * English text) without reasons or where this UI does not know one of them.
  */
 export function reasonsText(
 	reasons: readonly Reason[] | null | undefined,
 	fallback: string | null | undefined,
 	options: ReasonOptions = {}
 ): string | null {
-	if (!reasons?.length || !reasons.every((reason) => known(reason.code))) return fallback ?? null;
+	if (!reasons?.length || (fallback && !reasons.every(known))) return fallback ?? null;
 	return reasons.map((reason) => reasonText(reason, options)).join('; ');
 }
 

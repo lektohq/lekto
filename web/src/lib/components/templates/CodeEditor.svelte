@@ -1,7 +1,13 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { toast } from 'svelte-sonner';
+	import { loadPart } from '#lib/app-part.ts';
+	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import TemplateText from '#lib/components/templates/TemplateText.svelte';
+	import { describeError } from '#lib/errors.ts';
+	import { formatNumber } from '#lib/i18n.ts';
 	import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import type { EditorHandle } from '#lib/templates/codemirror.ts';
 	import { filtersFor } from '#lib/templates/liquid.ts';
 	import { templateNames, type TemplatePurpose } from '#lib/templates/values.ts';
@@ -54,32 +60,43 @@
 	} = $props();
 
 	let host = $state<HTMLDivElement | null>(null);
+	/** Why the editor did not arrive; it stays until the editor does. */
+	let problem = $state<string | null>(null);
+	let attempt = $state(0);
 
 	$effect(() => {
+		void attempt;
 		const parent = host;
 		if (!parent || readonly) return;
 		let stopped = false;
 		let mounted: EditorHandle | null = null;
-		void import('#lib/templates/codemirror.ts').then(({ mountTemplateEditor }) => {
-			if (stopped) return;
-			mounted = mountTemplateEditor({
-				parent,
-				value: untrack(() => value),
-				onchange: (next) => (value = next),
-				completions: () => ({
-					names: templateNames(purpose, steps, others, dated),
-					fields: fields.map((field) => ({ key: field.key, name: field.name })),
-					filters: filtersFor(purpose)
-				}),
-				id,
-				label,
-				invalid: untrack(() => invalid),
-				reason: untrack(() => reason),
-				maxlength,
-				autofocus
-			});
-			handle = mounted;
-		});
+		loadPart(() => import('#lib/templates/codemirror.ts')).then(
+			({ mountTemplateEditor }) => {
+				if (stopped) return;
+				problem = null;
+				mounted = mountTemplateEditor({
+					parent,
+					value: untrack(() => value),
+					onchange: (next) => (value = next),
+					onfull: () => toast.error(m.template_full({ max: formatNumber(maxlength) })),
+					completions: () => ({
+						names: templateNames(purpose, steps, others, dated),
+						fields: fields.map((field) => ({ key: field.key, name: field.name })),
+						filters: filtersFor(purpose)
+					}),
+					id,
+					label,
+					invalid: untrack(() => invalid),
+					reason: untrack(() => reason),
+					maxlength,
+					autofocus
+				});
+				handle = mounted;
+			},
+			(error: unknown) => {
+				if (!stopped) problem = describeError(error);
+			}
+		);
 		return () => {
 			stopped = true;
 			mounted?.destroy();
@@ -111,7 +128,7 @@
 	{#if readonly}
 		<div
 			{id}
-			class="px-4 py-[0.65rem] text-sm leading-normal"
+			class="px-4 py-[calc((2.75rem-2px-1.5em)/2)] text-field leading-normal"
 			role="textbox"
 			aria-readonly="true"
 			aria-label={label}
@@ -120,6 +137,13 @@
 			<TemplateText text={value} />
 		</div>
 	{:else if !handle}
-		<div class="px-4 py-[0.65rem] text-sm leading-normal"><TemplateText text={value} /></div>
+		<div class="px-4 py-[calc((2.75rem-2px-1.5em)/2)] text-field leading-normal">
+			<TemplateText text={value} />
+		</div>
+		{#if problem}
+			<div class="border-t px-4 py-3">
+				<LoadProblem {problem} onretry={() => (attempt += 1)} />
+			</div>
+		{/if}
 	{/if}
 </div>

@@ -187,8 +187,11 @@
 	<div bind:this={textBox} class="relative min-h-0 flex-1 overflow-auto" onscroll={followSoon}>
 		{#if problem}
 			<div class="p-6"><LoadProblem {problem} onretry={() => loadText(documentId)} /></div>
-		{:else if text === null}
-			<p class="p-6 text-sm text-muted-foreground">{loading ? m.loading() : m.text_none()}</p>
+		{/if}
+		{#if text === null}
+			{#if !problem}
+				<p class="p-6 text-sm text-muted-foreground">{loading ? m.loading() : m.text_none()}</p>
+			{/if}
 		{:else}
 			{#each pages as page, index (index)}
 				<!-- No region of its own. -->

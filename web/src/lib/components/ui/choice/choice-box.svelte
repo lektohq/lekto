@@ -59,7 +59,7 @@
 	class={cn(
 		// Drawn from the tokens, not by the system (web/DESIGN.md, "Checkboxes"): the frame of the
 		// fields, filled with the primary colour when chosen, a tick or a dot drawn by CSS.
-		'relative grid size-4 shrink-0 cursor-pointer appearance-none place-content-center border border-input bg-card transition-colors after:absolute after:-inset-1 checked:border-primary checked:bg-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-hidden disabled:cursor-not-allowed disabled:opacity-50 max-sm:after:-inset-3.5 dark:bg-input/30 dark:checked:bg-primary',
+		'relative grid size-4 shrink-0 cursor-pointer appearance-none place-content-center border border-input bg-card transition-colors after:absolute after:-inset-[5px] checked:border-primary checked:bg-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-hidden disabled:cursor-not-allowed disabled:opacity-50 max-sm:hit-area dark:bg-input/30 dark:checked:bg-primary',
 		type === 'radio'
 			? // The dot is an edge, not a ground.
 				'rounded-full checked:before:size-0 checked:before:rounded-full checked:before:border-3 checked:before:border-primary-foreground'

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-dialogs.md`.
 	/** The longest code the API takes (`CodeIn`, `tests/api-limits.test.ts`). */
 	export const CODE_MAX = 64;
 </script>

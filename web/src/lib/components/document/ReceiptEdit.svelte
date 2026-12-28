@@ -88,7 +88,7 @@
 				<Button type="button" variant="ghost" size="sm" onclick={() => (open = false)}>
 					{m.cancel()}
 				</Button>
-				<Button type="submit" size="sm" disabled={saving || !draft}>{m.save()}</Button>
+				<Button type="submit" size="sm" busy={saving} disabled={!draft}>{m.save()}</Button>
 			</div>
 		</form>
 	</Popover.Content>

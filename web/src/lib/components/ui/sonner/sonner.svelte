@@ -8,7 +8,7 @@
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-exclamation-point';
 	import { m } from '#lib/paraglide/messages.js';
-	import { TOAST_CLASS, TOAST_CLOSE_CLASS } from '#lib/toasts.ts';
+	import { TOAST_ACTION_CLASS, TOAST_CLASS, TOAST_CLOSE_CLASS } from '#lib/toasts.ts';
 
 	let { ...restProps }: SonnerProps = $props();
 </script>
@@ -23,6 +23,8 @@
 	toastOptions={{
 		classes: {
 			toast: TOAST_CLASS,
+			actionButton: TOAST_ACTION_CLASS,
+			cancelButton: TOAST_ACTION_CLASS,
 			closeButton: TOAST_CLOSE_CLASS
 		}
 	}}

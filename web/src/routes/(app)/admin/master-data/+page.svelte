@@ -31,7 +31,7 @@
 	import SearchField from '#lib/components/SearchField.svelte';
 	import SortMenu from '#lib/components/SortMenu.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
-	import PresetImportDialog from '#lib/components/presets/PresetImportDialog.svelte';
+	import PresetImportDialog from '#lib/components/presets/PresetImportOnDemand.svelte';
 	import {
 		masterSortOf,
 		masterSortShort,

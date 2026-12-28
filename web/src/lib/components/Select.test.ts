@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { phone } from '#lib/phone.svelte.ts';
@@ -39,7 +39,7 @@ describe('Select', () => {
 		expect(controls).toBeTruthy();
 		await user.click(field);
 		// The list stands in a popover: read from the document.
-		const list = await vi.waitFor(() => {
+		const list = await waitFor(() => {
 			const found = document.querySelector('[role="listbox"]');
 			expect(found).not.toBeNull();
 			return found as HTMLElement;
@@ -53,7 +53,7 @@ describe('Select', () => {
 		render(Select, { options: OPTIONS, value: 'a', id: 'kind' });
 		const field = screen.getByRole('combobox');
 		await user.click(field);
-		const list = await vi.waitFor(() => {
+		const list = await waitFor(() => {
 			const found = document.querySelector('[role="listbox"]');
 			expect(found).not.toBeNull();
 			return found as HTMLElement;
@@ -80,7 +80,7 @@ describe('Select', () => {
 		render(Select, { options: GROUPED, value: 'a', 'aria-label': 'Pick' });
 		await user.click(screen.getByRole('combobox', { name: 'Pick' }));
 		// The list stands in a popover: read from the document.
-		const group = await vi.waitFor(() => {
+		const group = await waitFor(() => {
 			const found = document.querySelector('[role="listbox"] [role="group"]');
 			expect(found).not.toBeNull();
 			return found as HTMLElement;

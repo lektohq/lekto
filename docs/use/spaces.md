@@ -14,8 +14,8 @@ in that space alone. A document has no owner: **Uploaded by** only tells who bro
   utilities, providers, children". Lekto suggests the space of a document with it
   ([How Lekto decides](deciding.md)).
 - A shared space keeps at least one member who edits. Only an empty space can be deleted, with
-  none of its documents in the [trash](trash.md); its rules go with it. Every member can leave a
-  space (**Leave**).
+  none of its documents in the [trash](trash.md); its rules go with it, and other rules that file
+  into it are paused. Every member can leave a space (**Leave**).
 
 ## Roles in a space
 
@@ -85,8 +85,10 @@ and for [API tokens](../connect/api-tokens.md) alike.
 [notifications](notifications.md) of failed mailboxes, folders or jobs, as admins do.
 
 **Intake** is a right of trust: whoever has it decides where all incoming mail and files go, also
-to themselves, and so can get documents meant for others. Testing or adding a mailbox reaches any
-server Lekto's network reaches, also in your own network. Give it only to people you trust.
+to themselves, and so can get documents meant for others. To choose where a rule files, they see
+the name of every space and who edits it, no more of a space that is not theirs. Testing or
+adding a mailbox reaches any server Lekto's network reaches, also in your own network. Give it
+only to people you trust.
 
 Admins alone manage users and roles, global rules, the migration and the private data of
 persons, see the open identifiers and the counts of all users, and reach every space.

@@ -1460,6 +1460,13 @@ class UnitOfWorkContract:
         kept = builders.document(alice, space, content="kept")
         first = builders.document(alice, space, content="first gone")
         second = builders.document(alice, space, content="second gone")
+        note = builders.field("Note", FieldType.TEXT)
+        async with uow_factory() as uow:
+            await uow.fields.add(note)
+            await uow.commit()
+        for document in (kept, first):
+            document.apply_changes(DocumentChanges(fields={note.id: "a"}), {note.id: note}, NOW)
+            document.pull_events()
         await store_documents(uow_factory, kept, first, second)
         reasons = {
             first.id: Trash(at=NOW, by=alice.id, reason=TrashReason.DELETED),
@@ -1517,6 +1524,8 @@ class UnitOfWorkContract:
                 assert await uow.documents.count_trash(None) == 2
                 assert await uow.documents.count_trash(alice.id, space=space.id) == 2
                 assert await uow.documents.count_trash(builders.user().id) == 0
+                assert await uow.documents.count_trash(None, field=note.id) == 1
+                assert await uow.documents.count_trash(None, field=FieldId(new_id())) == 0
                 of_space = await uow.documents.query_trash(None, space=space.id, limit=9)
                 assert [item.id for item in of_space] == [second.id, first.id]
                 elsewhere = SpaceId(new_id())
@@ -2534,7 +2543,7 @@ class UnitOfWorkContract:
         self, uow_factory: UnitOfWorkFactory, subtests: pytest.Subtests
     ) -> None:
         """Each row of `document_queries`: as a list in pages of two, over every document as over
-        those the owner reads, counted, and asked of given documents."""
+        those the owner reads, its order alone, counted, and asked of given documents."""
         await store_library(uow_factory)
         owner = document_queries.OWNER
         async with uow_factory() as uow:
@@ -2558,6 +2567,8 @@ class UnitOfWorkContract:
                     ids = list(IDS.values())
                     for user in (owner, None):
                         assert await uow.documents.count(row.filter, user) == len(found)
+                        in_order = await uow.documents.ids(row.filter, user, order=order, limit=9)
+                        assert names(in_order) == found
                         matching = await uow.documents.matching_ids(row.filter, user, ids)
                         assert matching == {IDS[name] for name in found}
 
@@ -2579,6 +2590,12 @@ class UnitOfWorkContract:
             assert [
                 d.id for d in await uow.documents.query(DocumentFilter(), limit=2, offset=1)
             ] == [d.id for d in everything[1:3]]
+
+            # The order alone, as far as asked, of what the user may read.
+            assert await uow.documents.ids(DocumentFilter(), owner.id, limit=3) == [
+                d.id for d in everything[:3]
+            ]
+            assert await uow.documents.ids(DocumentFilter(), UserId(new_id()), limit=9) == []
 
             # Pages of two, following the last id.
             pages: list[DocumentId] = []
@@ -2651,6 +2668,20 @@ class UnitOfWorkContract:
             assert await uow.documents.matching_ids(left_out, None, [first, second]) == {second}
             assert await uow.documents.matching_ids(left_out, stranger.id, [second]) == set()
             assert await uow.documents.matching_ids(left_out, owner.id, []) == set()
+
+        async with uow_factory() as uow:
+            for document in (tagged, plain):
+                document.put_in_trash(Trash(at=NOW, by=owner.id, reason=TrashReason.DELETED))
+                await uow.documents.update(document)
+            await uow.commit()
+        async with uow_factory() as uow:
+            matching, both = uow.documents.matching_ids, [first, second]
+            assert await matching(left_out, owner.id, both) == set()
+            assert await matching(left_out, owner.id, both, with_trash=True) == {second}
+            assert await matching(left_out, None, both, with_trash=True) == {second}
+            assert await matching(left_out, stranger.id, both, with_trash=True) == set()
+            one_there = [second, unasked.id]
+            assert await matching(left_out, owner.id, one_there, with_trash=True) == set(one_there)
 
     async def test_query_asks_the_conditions_of_a_filter(
         self, uow_factory: UnitOfWorkFactory, subtests: pytest.Subtests

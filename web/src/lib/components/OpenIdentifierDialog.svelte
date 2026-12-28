@@ -17,6 +17,7 @@
 	import { shown } from '#lib/facts.ts';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import { kindLabel } from '#lib/identifiers.ts';
+	import { logoFetching } from '#lib/logos.ts';
 	import {
 		decideOne,
 		type OpenAction,
@@ -31,7 +32,8 @@
 	// where it is open, where it stands in its newest documents (the text around it, the value
 	// marked), and the decision. A learned one is decided at its contact; a suggestion names its
 	// contact or the person whose profile takes it. "Übernehmen" is the primary action, "Verwerfen" the second
-	// way out at the start of the footer.
+	// way out at the start of the footer. One the list does not show (after a reload) is named by its
+	// kind until its detail is there, and can be decided from then on.
 	let {
 		open = $bindable(false),
 		wanted,
@@ -81,6 +83,7 @@
 		if (!open || !wanted) return;
 		void load(wanted);
 	});
+	const again = () => void (wanted && load(wanted));
 
 	/** A place's document in the Beam, paging through the places, each marked. */
 	function view(document: string) {
@@ -93,7 +96,9 @@
 		);
 	}
 
-	const title = $derived(item ? `${kindLabel(item.kind)} ${shown(item)}` : '');
+	const title = $derived(
+		item ? `${kindLabel(item.kind)} ${shown(item)}` : wanted ? kindLabel(wanted.kind) : ''
+	);
 	const description = $derived.by(() => {
 		if (!item) return '';
 		if (item.source === 'learned') {
@@ -123,11 +128,19 @@
 			: m.open_confirm_at({ contact: targetName(item) });
 	});
 
+	// A domain also brings its contact's logo, where Lekto fetches logos.
+	const domain = $derived(item?.source === 'suggested' && !item.person);
+	let logos = $state(false);
+	$effect(() => {
+		if (open && domain) void logoFetching().then((fetches) => (logos = fetches));
+	});
+
 	const hint = $derived.by(() => {
 		if (!item) return '';
 		if (item.source === 'learned') return m.open_dialog_hint_learned();
-		return item.person
-			? m.open_dialog_hint_suggested_person()
+		if (!domain) return m.open_dialog_hint_suggested_person();
+		return logos
+			? m.open_dialog_hint_suggested_contact_logo()
 			: m.open_dialog_hint_suggested_contact();
 	});
 
@@ -140,15 +153,18 @@
 
 <FormDialog
 	bind:open
+	inEntry
 	{title}
 	{description}
 	{submitLabel}
 	shortSubmitLabel={m.open_confirm()}
 	disabled={!item}
 	action={() => run('confirm')}
-	alternative={{ label: m.open_reject(), action: () => run('reject') }}
+	alternative={{ label: m.open_reject(), disabled: !item, action: () => run('reject') }}
 >
-	{#if item}
+	{#if !item}
+		<PanelState {problem} loading onretry={again} />
+	{:else}
 		{#if item.recommendation}
 			<p class="flex flex-wrap items-center gap-2 text-meta">
 				<AdviceBadge advice={item.recommendation} />
@@ -162,7 +178,7 @@
 				loading={!detail}
 				empty={detail?.places.length === 0 ? m.open_places_none() : null}
 				size="sm"
-				onretry={() => item && load(item)}
+				onretry={again}
 			>
 				<ul class="flex flex-col gap-2">
 					{#each detail?.places ?? [] as place (place.document_id)}

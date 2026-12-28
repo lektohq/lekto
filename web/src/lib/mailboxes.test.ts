@@ -131,6 +131,14 @@ const OWN = {
 const SIGNED_IN = mailboxOf({ oauth: { ...OWN, scopes: [...OWN.scopes] } });
 const UNSIGNED = mailboxOf({ oauth: { ...SIGNED_IN.oauth!, signed_in_at: null } });
 
+describe('the port of a mailbox', () => {
+	it('is one a server can have', () => {
+		const savable = (port: string) => complete({ ...formOf(MAILBOX), port }, MAILBOX);
+		expect(['1', '993', '65535'].map(savable)).toEqual([true, true, true]);
+		expect(['', '0', '65536', '99.5', 'imap'].some(savable)).toBe(false);
+	});
+});
+
 describe('a mailbox that signs in with OAuth', () => {
 	it('is fetched once someone signed in for it', () => {
 		expect(statusOf(UNSIGNED)).toEqual({ tone: 'yellow', label: m.mail_not_signed_in() });

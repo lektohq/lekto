@@ -7,7 +7,9 @@ import { formatDuration } from '#lib/duration.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, problem } from '#lib/testing/api.ts';
+import { calls, fakeApi, held, inTurn, problem, type Route } from '#lib/testing/api.ts';
+import { isOff } from '#lib/testing/greyed.ts';
+import { elapse, elapseUntil, fakeTime } from '#lib/testing/time.ts';
 import SearchTab from './SearchTab.svelte';
 
 const status = {
@@ -39,18 +41,27 @@ describe('the search index tab', () => {
 		expect(bars.map((bar) => bar.getAttribute('aria-valuenow'))).toEqual(['98', '99']);
 		expect(screen.getByText('snowflake-arctic-embed2')).toBeTruthy();
 		expect(screen.getByText(m.search_with_embedding())).toBeTruthy();
+		const open = screen.getByText(
+			m.search_open_done_in({ duration: formatDuration(240) }).replace(/\s/g, ' ')
+		);
+		expect(open.parentElement?.textContent).toContain('75'); // running and queued
 		expect(
-			screen.getByText(m.search_open_done_in({ duration: formatDuration(240) }).replace(/\s/g, ' '))
+			screen.getByText(new RegExp(m.search_per_section({ duration: formatDuration(0.34) })))
 		).toBeTruthy();
 	});
 
 	it('shows nothing of the meaning without embeddings', async () => {
-		const plain = { ...status, model: null, dimensions: null, embedded_jobs: null };
+		// The durations of the time with embeddings are still kept.
+		const plain = { ...status, model: null, dimensions: null };
 		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/search/status': () => plain }));
 		render(SearchTab);
 		expect(await screen.findByText(m.search_in_index())).toBeTruthy();
 		expect(screen.queryByText(m.search_meaning())).toBeNull();
 		expect(screen.queryByText(m.search_with_embedding())).toBeNull();
+		expect(screen.getByText(m.search_without_embedding())).toBeTruthy();
+		expect(
+			screen.queryByText(new RegExp(m.search_per_section({ duration: formatDuration(0.34) })))
+		).toBeNull();
 		expect(screen.getAllByRole('meter')).toHaveLength(1);
 	});
 
@@ -115,5 +126,106 @@ describe('the search index tab', () => {
 		);
 		render(SearchTab);
 		expect(await screen.findByText(m.reason_search_not_configured())).toBeTruthy();
+	});
+});
+
+describe('the search index tab, read again and again', () => {
+	function serve(route: Route) {
+		const api = fakeApi({ 'GET /api/v1/search/status': route });
+		vi.stubGlobal('fetch', api);
+		return api;
+	}
+
+	it('asks nothing while the tab is hidden', async () => {
+		fakeTime();
+		const api = serve(() => status);
+		render(SearchTab);
+		await elapseUntil(() => expect(screen.getByText(m.search_in_index())).toBeTruthy());
+		vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+		document.dispatchEvent(new Event('visibilitychange'));
+		await elapse(60_000);
+		expect(calls(api)).toHaveLength(1);
+	});
+
+	it('asks no more where the installation has no search', async () => {
+		fakeTime();
+		const api = serve(() => problem(503, { detail: 'no search', code: 'search_not_configured' }));
+		render(SearchTab);
+		await elapseUntil(() =>
+			expect(screen.getByText(m.reason_search_not_configured())).toBeTruthy()
+		);
+		await elapse(60_000);
+		expect(calls(api)).toHaveLength(1);
+	});
+
+	it('says that it could not be read, and reads it on request', async () => {
+		serve(
+			inTurn(
+				() => problem(500, { detail: 'boom' }),
+				() => status
+			)
+		);
+		render(SearchTab);
+		expect((await screen.findByRole('alert')).textContent).toContain('boom');
+		await userEvent.click(screen.getByRole('button', { name: m.retry() }));
+		expect(await screen.findByText(m.search_in_index())).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('keeps what it showed below the problem of a later read', async () => {
+		fakeTime();
+		serve(
+			inTurn(
+				() => status,
+				() => problem(500, { detail: 'boom' })
+			)
+		);
+		render(SearchTab);
+		await elapseUntil(() => expect(screen.getByText(m.search_in_index())).toBeTruthy());
+		await elapse(10_000);
+		await elapseUntil(() => expect(screen.getByRole('alert').textContent).toContain('boom'));
+		expect(screen.getByText(m.search_in_index())).toBeTruthy();
+	});
+
+	it('tells the median of an indexing, and of one job in the singular', async () => {
+		serve(() => ({ ...status, plain_jobs: { count: 1, median_ms: 150, p90_ms: 400 } }));
+		render(SearchTab);
+		const card = async (label: string) =>
+			(await screen.findByText(label)).parentElement?.textContent ?? '';
+		expect(await card(m.search_with_embedding())).toContain(formatDuration(1.8));
+		const one = m.search_jobs_line_one({ p90: formatDuration(0.4) });
+		expect(await card(m.search_without_embedding())).toContain(one);
+		const many = m.search_jobs_line({ p90: formatDuration(0.4), count: '1' });
+		expect(await card(m.search_without_embedding())).not.toContain(many);
+	});
+
+	it('gives no time for what is open where none can be told', async () => {
+		serve(() => ({ ...status, remaining_ms: null }));
+		render(SearchTab);
+		expect(await screen.findByText(m.search_open_unknown())).toBeTruthy();
+	});
+
+	it('holds the check while it runs, and offers it again after', async () => {
+		const check = held();
+		const api = fakeApi({
+			'GET /api/v1/search/status': () => status,
+			'POST /api/v1/search/check': check.route
+		});
+		vi.stubGlobal('fetch', api);
+		render(SearchTab);
+		const button = await screen.findByRole('button', { name: m.search_check_button() });
+		await userEvent.click(button);
+		await waitFor(() => expect(check.asked).toBe(1));
+		expect(isOff(button)).toBe(true);
+		check.answer({
+			current: 3900,
+			missing: 0,
+			outdated: 0,
+			other_model: 0,
+			extra: 0,
+			took_ms: 3400
+		});
+		await screen.findByText(m.search_check_current());
+		await waitFor(() => expect(isOff(button)).toBe(false));
 	});
 });

@@ -70,7 +70,7 @@ describe('StepDetails', () => {
 					pdfa: true,
 					rgb: true,
 					readings: [
-						{ page: 1, words: 200, unsure: 4 },
+						{ page: 1, words: 1, unsure: 0 },
 						{ page: 2, words: 300, unsure: 60 }
 					]
 				}),
@@ -87,6 +87,8 @@ describe('StepDetails', () => {
 		expect(container.textContent).toContain(m.details_poor());
 		const bars = screen.getByText(m.details_reading()).closest('figure')!.querySelectorAll('li');
 		expect(bars).toHaveLength(2);
+		expect(within(bars[0]).getByText(m.details_page_words_one())).toBeTruthy();
+		expect(within(bars[1]).getByText(m.details_page_words({ count: '300' }))).toBeTruthy();
 		expect(container.querySelector('[title]')).toBeNull();
 		// What a bar says on hover, a screen reader reads in it, with the poor reading.
 		const tip = await tooltipOf(userEvent.setup(), bars[1]);
@@ -133,6 +135,33 @@ describe('StepDetails', () => {
 		expect(screen.getByRole('link', { name: m.details_text_open() }).getAttribute('href')).toBe(
 			context.textHref
 		);
+	});
+
+	it('counts a text that comes in pieces as a whole, and one too long for that not at all', async () => {
+		const text = 'first\n\f\nsecond page';
+		const cut = 9;
+		const serve = (total_length: number) => {
+			fetchMock = fakeApi({
+				'GET /api/v1/documents/doc-1/text': (request) => {
+					const offset = Number(new URL(request.url).searchParams.get('offset'));
+					return offset === 0
+						? { text: text.slice(0, cut), offset, total_length, next_offset: cut }
+						: { text: text.slice(cut), offset, total_length, next_offset: null };
+				}
+			});
+			vi.stubGlobal('fetch', fetchMock);
+			return render(StepDetails, {
+				props: { entry: entry('parse', 2, { pages: 2, characters: 18 }), lookup, context }
+			});
+		};
+		const { unmount } = serve(text.length);
+		expect(await screen.findByText(m.details_characters())).toBeTruthy();
+		expect(screen.getByText(m.details_page_characters({ page: '2', count: '11' }))).toBeTruthy();
+		unmount();
+		serve(400_001);
+		await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+		await settled(fetchMock);
+		expect(screen.queryByText(m.details_characters())).toBeNull();
 	});
 
 	it('asks for the text once, not again for every change of the processing view', async () => {

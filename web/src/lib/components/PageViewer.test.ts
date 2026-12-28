@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { formatPercent } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { TEXT_HINT } from '#lib/viewer/text-hint.ts';
@@ -35,7 +35,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-	vi.restoreAllMocks();
 	if (clientWidth) Object.defineProperty(HTMLElement.prototype, 'clientWidth', clientWidth);
 });
 
@@ -84,9 +83,15 @@ describe('PageViewer', () => {
 		await fireEvent.keyDown(view, { key: '-', metaKey: true });
 		await fireEvent.keyDown(view, { key: '0', altKey: true });
 		expect(zoom()).toBe(before);
+		const percent = () => Number(/^\d+/.exec(zoom() ?? '')?.[0]);
+		const start = percent();
 		await fireEvent.keyDown(view, { key: '+' });
-		expect(zoom()).not.toBe(before);
+		expect(percent()).toBeGreaterThan(start);
+		await fireEvent.keyDown(view, { key: '-' });
+		await fireEvent.keyDown(view, { key: '-' });
+		expect(percent()).toBeLessThan(start);
 	});
+
 	it('writes the zoom as the app writes a percent', () => {
 		render(PageViewer, { sizes: [{ width: 600, height: 800 }], label: 'PDF', page });
 		const reset = screen.getByRole('button', { name: new RegExp(m.pdf_zoom_reset().slice(1)) });
@@ -122,7 +127,7 @@ describe('PageViewer', () => {
 			],
 			loading: false
 		});
-		await vi.waitFor(() => expect(scroll).toHaveBeenCalledOnce());
+		await waitFor(() => expect(scroll).toHaveBeenCalledOnce());
 		// Revealed once: a later fit does not scroll there again.
 		await rerender({ sizes: [{ width: 600, height: 800 }] });
 		expect(scroll).toHaveBeenCalledOnce();
@@ -143,5 +148,64 @@ describe('PageViewer', () => {
 		await elapse(1000);
 		expect(scroll).not.toHaveBeenCalled();
 		dialog.remove();
+	});
+
+	describe('zooming, which wraps the pages into other rows', () => {
+		/** Shows six pages in rows of two in a view 600 px high, scrolled to the third row, and
+		 * places them as the browser does: as many in a row as fit, 12 px apart. */
+		async function thirdRow() {
+			let scrolled = 1000;
+			vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+				this: Element
+			) {
+				if (!(this instanceof HTMLElement && this.dataset.page)) return new DOMRect(0, 0, 800, 600);
+				const [width, height] = [parseFloat(this.style.width), parseFloat(this.style.height)];
+				const inRow = Math.floor((800 - 24 + 12) / (width + 12));
+				const index = Number(this.dataset.page) - 1;
+				const row = Math.floor(index / inRow);
+				return new DOMRect(
+					12 + (index % inRow) * (width + 12),
+					12 + row * (height + 12) - scrolled,
+					width,
+					height
+				);
+			});
+			vi.spyOn(window, 'scrollBy').mockImplementation(((by: ScrollToOptions) => {
+				scrolled += by.top ?? 0;
+				window.dispatchEvent(new Event('scroll'));
+			}) as typeof window.scrollBy);
+			const sizes = Array.from({ length: 6 }, () => ({ width: 600, height: 800 }));
+			render(PageViewer, { sizes, label: 'PDF', page });
+			await screen.findByText(m.pdf_pages({ first: '5', last: '6', total: '6' }));
+		}
+		/** What lies under a point of the window. */
+		const under = (what: Element | null) =>
+			vi.spyOn(document, 'elementFromPoint').mockReturnValue(what);
+		const now = (number: string) => screen.findByText(m.pdf_page({ current: number, total: '6' }));
+
+		it('keeps the page in view, whatever page of another viewer lies above it', async () => {
+			const other = document.body.appendChild(document.createElement('div'));
+			onTestFinished(() => other.remove());
+			other.dataset.page = '2';
+			await thirdRow();
+			under(other);
+			await fireEvent.keyDown(screen.getByRole('document'), { key: '+' });
+			expect(await now('5')).toBeTruthy();
+		});
+
+		it('keeps what a double click pointed at under the pointer', async () => {
+			await thirdRow();
+			const sixth = screen.getAllByRole('img')[5];
+			/** How far down the page the pointer stands. */
+			const spot = () => {
+				const { top, height } = sixth.getBoundingClientRect();
+				return (300 - top) / height;
+			};
+			under(sixth);
+			const before = spot();
+			await fireEvent.dblClick(sixth, { clientX: 600, clientY: 300 });
+			expect(await now('6')).toBeTruthy();
+			expect(spot()).toBeCloseTo(before, 6);
+		});
 	});
 });

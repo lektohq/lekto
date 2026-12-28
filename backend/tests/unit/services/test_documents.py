@@ -389,9 +389,12 @@ async def test_views_carry_the_access(world: World, scene: Scene) -> None:
     assert await world.documents.query(Actor(scene.stranger.id), DocumentFilter()) == []
 
 
-async def test_query_pages_newest_first(world: World, scene: Scene) -> None:
+async def test_query_pages_newest_first(
+    world: World, scene: Scene, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Newest first is the order of arrival, which is the ids', not the day a document was made:
-    the one that came last stands first though it was made long before the others."""
+    the one that came last stands first though it was made long before the others. The order
+    alone tells the same: the first `ORDER_LIMIT`, and how many there are."""
     arrived = [scene.document.id]
     for number in range(4):
         received = await world.pipeline().receive(
@@ -416,6 +419,10 @@ async def test_query_pages_newest_first(world: World, scene: Scene) -> None:
     assert [v.document.id for v in [*first, *rest]] == ids
     # Documents in processing are the owner's only.
     assert len(await world.documents.query(Actor(scene.reader.id), DocumentFilter())) == 1
+    for limit in (4, 5, 6):
+        monkeypatch.setattr("lekto.core.services.documents.ORDER_LIMIT", limit)
+        order = await world.documents.order(Actor(scene.owner.id), DocumentFilter())
+        assert (list(order.ids), order.total) == (ids[:limit], 5), limit
 
 
 async def test_downloads_need_read_access(world: World, scene: Scene, tmp_path: Path) -> None:

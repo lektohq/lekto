@@ -20,6 +20,8 @@ export type Tag = components['schemas']['TagOut'];
 export type TagScope = components['schemas']['TagScope'];
 export type FieldDefinition = components['schemas']['FieldOut'];
 export type Space = components['schemas']['SpaceOut'];
+/** A space as the rules of the intake see it, whoever's it is: its name and who edits it. */
+export type IntakeSpace = components['schemas']['IntakeSpaceOut'];
 export type UserName = components['schemas']['UserOut'];
 
 export interface Lookup {

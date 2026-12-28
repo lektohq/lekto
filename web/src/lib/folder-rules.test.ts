@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { newGroup } from '#lib/rules/tree.ts';
 import {
@@ -7,6 +8,7 @@ import {
 	createBody,
 	dryRunBody,
 	filesCount,
+	FOLDER_VALUE_MAX,
 	formOf,
 	newCondition,
 	patchBody,
@@ -67,6 +69,18 @@ describe('a folder rule in the editor', () => {
 		expect(validate(form)[condition.key]).toBe(m.rule_error_pattern({ max: 4 }));
 		condition.value = '';
 		expect(validate(form)[condition.key]).toBe(m.rule_error_value());
+	});
+
+	it('refuses a value longer than the API takes, an emoji as one character', () => {
+		const form = { ...formOf(RULE), name: 'Post' };
+		const condition = form.conditions.items[0] as ReturnType<typeof newCondition>;
+		condition.op = 'contains';
+		condition.value = '😀'.repeat(FOLDER_VALUE_MAX);
+		expect(validate(form)).toEqual({});
+		condition.value = '😀'.repeat(FOLDER_VALUE_MAX + 1);
+		expect(validate(form)[condition.key]).toBe(
+			m.rule_error_text_long({ max: formatNumber(FOLDER_VALUE_MAX) })
+		);
 	});
 
 	it('sends no conditions for every file, and the space only where added', () => {

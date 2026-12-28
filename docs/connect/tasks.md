@@ -24,7 +24,7 @@ answer.
 While the receiver is out of reach, the request is repeated until the deadline. A refused request,
 or a template that makes no JSON, ends the task at once. A webhook takes at most
 **Tasks at a time** tasks at once (4; 1 to 64); more wait in Lekto, and their time to answer
-starts when they are sent. A webhook that takes tasks is never switched off for failing.
+starts when they are sent. A webhook that takes tasks is never paused for failing.
 
 ## The answer
 
@@ -79,7 +79,7 @@ document, in place of the model of `LEKTO_LLM_*`:
   document turned out to have another type or there was no proposal.
 
 **Time to answer (minutes)** is the deadline, 5 minutes by default and a day at most. At most
-one webhook answers each request; a webhook switched off or deleted, or whose owner is no admin
+one webhook answers each request; a webhook paused or deleted, or whose owner is no admin
 any more, answers no more, and the language model takes over again.
 
 The request's body is always the context, whatever the webhook's **Body**: `contract`

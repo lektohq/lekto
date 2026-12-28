@@ -39,9 +39,9 @@
 	} from '#lib/profile.ts';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
+	import { stillHere } from '#lib/still-here.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
-	import Loading from '#lib/components/Loading.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 
 	// The settings: the account, then tabs for the profile, the sign-in, the API tokens and, last,
 	// the identifiers at contacts; the tab stands in the URL.
@@ -89,7 +89,9 @@
 	// Linking asks for the password first.
 	let linking = $state(false);
 
+	const here = stillHere(() => tab);
 	async function link(password: string) {
+		const still = here();
 		const { authorization_url } = await unwrap(
 			api.POST('/api/v1/auth/oidc/link', {
 				params: { query: { next: settingsHref('sign-in') } },
@@ -102,7 +104,7 @@
 			toast.error(m.oidc_link_bad_url());
 			return;
 		}
-		window.location.assign(target);
+		if (still()) window.location.assign(target);
 	}
 
 	async function unlink() {
@@ -130,11 +132,12 @@
 		<Alert.Root variant="caution"><Alert.Description>{linkError}</Alert.Description></Alert.Root>
 	{/if}
 
-	{#if account.problem}
-		<LoadProblem problem={account.problem} onretry={account.load} />
-	{:else if me === null || profile === null}
-		<Loading />
-	{:else}
+	<PanelState
+		problem={account.problem}
+		loading={me === null || profile === null}
+		onretry={account.load}
+	/>
+	{#if me && profile}
 		<Card.Root>
 			<Card.Header>
 				<Card.Title>{userLabel(me.user)}</Card.Title>

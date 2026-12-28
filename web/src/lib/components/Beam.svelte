@@ -4,7 +4,7 @@
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import X from '@lucide/svelte/icons/x';
 	import { toast } from 'svelte-sonner';
-	import { page } from '$app/state';
+	import { shortened } from '#lib/characters.ts';
 	import { fieldId } from '#lib/check-fields.ts';
 	import { documentHref } from '#lib/addresses.ts';
 	import { TEXT_HINT, type TextHint } from '#lib/viewer/text-hint.ts';
@@ -32,6 +32,7 @@
 	import * as Sheet from '#lib/components/ui/sheet/index.ts';
 	import { fieldLabel } from '#lib/describe.ts';
 	import { marksOf, type Mark, marksAt, BEAM_REVEAL_WAIT } from '#lib/document-view.ts';
+	import { entryState } from '#lib/entry-state.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import { kindLabel } from '#lib/identifiers.ts';
@@ -61,7 +62,10 @@
 	type TextHit = components['schemas']['TextHitOut'];
 	type SearchPlaces = components['schemas']['SearchPlacesOut'];
 
-	const beam = $derived(page.state.beam ?? null);
+	/** How much of a condition's text a mark takes as its label: one short line. */
+	const MAX_LABEL = 24;
+
+	const beam = $derived(entryState().beam ?? null);
 	const id = $derived(beam ? (beam.ids[beam.index] ?? null) : null);
 	// The parts of an edit before they are stored (`showPages`), in place of documents: the same
 	// head, paging and viewer, their pages as they are to be, and nothing to open.
@@ -241,13 +245,24 @@
 			const found = await unwrap(
 				api.GET('/api/v1/documents/{id}/review', { params: { path: { id: wanted } } })
 			);
+			if (!current()) return;
 			const checks = found.open.flatMap((node) => node.fields);
-			if (checks.some((check) => fieldId(check.field) !== null) && fields === null) {
-				fields = await unwrap(api.GET('/api/v1/fields'));
+			ownMarks = { id: wanted, source: from, place: null, checks, hits: [] };
+			if (fields === null && checks.some((check) => fieldId(check.field) !== null)) {
+				void loadFields();
 			}
-			if (current()) ownMarks = { id: wanted, source: from, place: null, checks, hits: [] };
 		} catch {
 			// The pages show all the same, unmarked.
+		}
+	}
+
+	/** The names of the fields, for the marks of the inbox; until they are there, and without them,
+	 * the mark of one stands without a name. */
+	async function loadFields() {
+		try {
+			fields = await unwrap(api.GET('/api/v1/fields'));
+		} catch {
+			// The marks stand all the same.
 		}
 	}
 
@@ -269,9 +284,11 @@
 		if (!beam) ownMarks = null;
 	});
 
-	/** A condition's text as a mark's label: one short line. */
-	function shortened(value: string): string {
-		return value.length > 24 ? `${value.slice(0, 23)}…` : value;
+	/** The name of an open field; empty while that of a custom one is not known. */
+	function nameOf(field: string): string {
+		const custom = fieldId(field);
+		if (custom === null) return fieldLabel(field, null);
+		return fields?.find((entry) => entry.id === custom)?.name ?? '';
 	}
 
 	const place = $derived.by(() => {
@@ -285,9 +302,7 @@
 		if (beam?.source?.kind === 'review') {
 			if (!own) return [];
 			return own.checks.flatMap((check, index) =>
-				marksOf(check.field, fieldLabel(check.field, { fields: fields ?? [] }), check, {
-					pinned: index === 0
-				})
+				marksOf(check.field, nameOf(check.field), check, { pinned: index === 0 })
 			);
 		}
 		if (beam?.source?.kind === 'rule') {
@@ -296,7 +311,7 @@
 				hit.occurrences.flatMap((occurrence, place) =>
 					marksAt(occurrence.locations, {
 						key: `hit-${index}-${place}`,
-						label: place === 0 ? shortened(hit.value) : '',
+						label: place === 0 ? shortened(hit.value, MAX_LABEL) : '',
 						pinned: index === 0 && place === 0
 					})
 				)
@@ -320,14 +335,17 @@
 		);
 	});
 
-	// To the fact's own place (else the first; the first quote) once the pages stand.
-	$effect(() => {
+	// To the fact's own place (else the first; the first quote) once the pages stand. Page and
+	// boxes each on their own: a name that comes later makes the marks anew, not their places.
+	const first = $derived.by(() => {
 		const occurrence = place?.occurrences.find((item) => item.own) ?? place?.occurrences[0];
-		const first = marks.find((mark) => mark.pinned) ?? marks[0];
-		const target =
-			occurrence?.locations[0] ?? (first ? { page: first.page, boxes: first.boxes } : undefined);
-		if (!target || !images || document?.id !== asked) return;
-		const shown = images;
+		return occurrence?.locations[0] ?? marks.find((mark) => mark.pinned) ?? marks[0];
+	});
+	const page = $derived(first?.page);
+	const boxes = $derived(first?.boxes);
+	$effect(() => {
+		if (page === undefined || !boxes || !images || document?.id !== asked) return;
+		const [shown, target] = [images, { page, boxes }];
 		const timer = setTimeout(() => shown.reveal(target), BEAM_REVEAL_WAIT);
 		return () => clearTimeout(timer);
 	});
@@ -369,10 +387,11 @@
 		event.preventDefault();
 	}
 
-	function open() {
+	async function open() {
 		if (!beam || !id) return;
-		const href = documentHref(id, beam.origin);
-		void jumpTo(href, beam.from, leaveBeam());
+		const [href, from] = [documentHref(id, beam.origin), beam.from];
+		await leaveBeam();
+		await jumpTo(href, from);
 	}
 </script>
 

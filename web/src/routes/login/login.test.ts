@@ -1,13 +1,15 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
+import { home } from '#lib/navigation.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import Page from './+page.svelte';
+import { load } from './+page.ts';
 import { problem, fakeApi, type Route, inTurn, sentTo } from '#lib/testing/api.ts';
-import { sessionOf } from '#lib/testing/session.ts';
+import { meOf, sessionOf } from '#lib/testing/session.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
@@ -48,6 +50,46 @@ async function enterPassword() {
 	return user;
 }
 
+describe('before the sign-in page shows', () => {
+	/** What it loads at `/ui/login?next=…`, for whom the API says is signed in. */
+	function loaded(next: string, me: Route) {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/auth/me': me,
+				'GET /api/v1/auth/oidc': () => ({ enabled: true, display_name: 'Muster ID' })
+			})
+		);
+		const url = new URL(`http://lekto/ui/login?next=${encodeURIComponent(next)}`);
+		return load({ url } as Parameters<typeof load>[0]);
+	}
+
+	// Another site as an address, and as a path a browser takes for one.
+	const ELSEWHERE = ['https://muster.example/ui/', '//muster.example/ui/'];
+
+	it('who is signed in already goes on to the page they came from', async () => {
+		await expect(loaded('/ui/rules?tab=mail', () => meOf())).rejects.toMatchObject({
+			status: 307,
+			location: '/ui/rules?tab=mail'
+		});
+	});
+
+	it.each(ELSEWHERE)('nobody signed in is led to another site (%s)', async (next) => {
+		await expect(loaded(next, () => meOf())).rejects.toMatchObject({
+			status: 307,
+			location: home()
+		});
+	});
+
+	it.each(ELSEWHERE)('nor will they be once they signed in (%s)', async (next) => {
+		expect(await loaded(next, () => problem(401))).toEqual({
+			next: home(),
+			error: null,
+			oidc: 'Muster ID'
+		});
+	});
+});
+
 describe('sign-in page', () => {
 	it('signs in and returns to the page the user came from', async () => {
 		serve(signedIn);
@@ -65,6 +107,7 @@ describe('sign-in page', () => {
 		expect(goto).toHaveBeenCalledWith('/ui/inbox', { replace: true });
 		expect(session.user?.username).toBe('john');
 		expect(session.csrfToken).toBe('token');
+		expect((screen.getByLabelText(m.login_password()) as HTMLInputElement).value).toBe('');
 	});
 
 	it('starts the app afresh when another user signs in than this tab knew before', async () => {
@@ -145,6 +188,19 @@ describe('sign-in page', () => {
 		expect((await screen.findByRole('alert')).textContent).toContain(m.login_code_failed());
 	});
 
+	it('goes back to the name of the user, for another one', async () => {
+		serve(secondFactor);
+		render(Page, { data: { next: '/ui/', oidc: null, error: null } });
+
+		const user = await enterPassword();
+		await user.click(await screen.findByRole('button', { name: m.login_back() }));
+
+		await waitFor(() =>
+			expect(document.activeElement).toBe(screen.getByLabelText(m.login_username()))
+		);
+		expect(screen.getByLabelText<HTMLInputElement>(m.login_username()).value).toBe('john');
+	});
+
 	it('says why no code can be checked, and still takes a recovery code', async () => {
 		serve(secondFactor, () => problem(409, { code: 'totp_secret_unreadable' }));
 		render(Page, { data: { next: '/ui/', oidc: null, error: null } });
@@ -170,12 +226,12 @@ describe('sign-in page', () => {
 		await enterPassword();
 
 		expect((await screen.findByRole('alert')).textContent).toContain(
-			m.error_too_many({ seconds: 30 })
+			m.error_too_many({ count: 30 })
 		);
 	});
 
 	it('shows the detail of other refusals', async () => {
-		serve(() => problem(503, { detail: 'database: down' }));
+		serve(() => problem(500, { detail: 'database: down' }));
 		render(Page, { data: { next: '/ui/', oidc: null, error: null } });
 
 		await enterPassword();
@@ -185,7 +241,8 @@ describe('sign-in page', () => {
 
 	it('offers the identity provider only when one is configured', () => {
 		const { unmount } = render(Page, { data: { next: '/ui/', oidc: null, error: null } });
-		expect(screen.queryByRole('link', { name: /Authentik/ })).toBeNull();
+		// None at all: with nothing configured it would bear no name either.
+		expect(screen.queryByRole('link')).toBeNull();
 		unmount();
 
 		render(Page, { data: { next: '/ui/rules', oidc: 'Authentik', error: null } });

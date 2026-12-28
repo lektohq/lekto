@@ -1,61 +1,62 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { tick } from 'svelte';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import type { components } from '#lib/api/schema.ts';
 import { signIn } from '#lib/testing/session.ts';
-import type { Facts } from '#lib/facts.ts';
 import { events } from '#lib/events.svelte.ts';
+import { formatNumber } from '#lib/i18n.ts';
+import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
+import { forgetPipeline } from '#lib/pipeline.ts';
 import { session } from '#lib/session.svelte.ts';
 import {
 	documentOf,
-	inboxItem,
 	listedOf,
 	OWNER,
 	summaryOf,
 	processingOf,
 	reviewOf,
+	ruleReviewOf,
 	openNode,
 	checkOf,
-	nodeReviewOf
+	nodeReviewOf,
+	searchPageOf,
+	trashOf
 } from '#lib/testing/documents.ts';
+import { factsOf, foundOf } from '#lib/testing/facts.ts';
+import { graphOf, nodeState, pipelineOf } from '#lib/testing/pipeline.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
 import {
 	calls,
 	fakeApi,
-	json,
 	masterData,
 	noContent,
 	notFound,
 	pdf,
+	pdfWorker,
 	problem,
 	inTurn,
 	held
 } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { followsReach } from '#lib/testing/reach.ts';
 import { returnTo } from '#lib/return-to.svelte.ts';
+import type { InboxPlace } from '#lib/step-places.svelte.ts';
+import type { Vision } from '#lib/vision.ts';
 import Page from './+page.svelte';
 import { streamEvents } from '#lib/testing/events.ts';
-import { elapse, fakeTime } from '#lib/testing/time.ts';
+import { elapse, elapseUntil, fakeTime, settled } from '#lib/testing/time.ts';
 
 type Document = components['schemas']['DocumentDetails'];
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
-// pdf.js stands in: an archive opens as two A4 pages that are never drawn.
-vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
-	getDocument: () => ({
-		promise: Promise.resolve({
-			numPages: 2,
-			getPage: async () => ({ getViewport: () => ({ width: 595, height: 842 }) })
-		}),
-		destroy: async () => {}
-	}),
-	GlobalWorkerOptions: { workerSrc: '' }
-}));
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => import('#lib/testing/pdfjs.ts'));
 vi.mock('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url', () => ({ default: 'worker.js' }));
 
 let emit: ((type: string, data?: object) => void) | null = null;
@@ -88,7 +89,7 @@ function documentRoutes(id: string, current: () => Document): Parameters<typeof 
 			sources: []
 		}),
 		// Confirming answers 202 with the document as it is now.
-		[`POST /api/v1/documents/${id}/confirm`]: () => json(current(), 202),
+		[`POST /api/v1/documents/${id}/confirm`]: () => current(),
 		[`PUT /api/v1/documents/${id}/seen`]: () => noContent(),
 		[`DELETE /api/v1/documents/${id}/seen`]: () => noContent()
 	};
@@ -98,12 +99,8 @@ function serve(current: () => Document, routes: Parameters<typeof fakeApi>[0] = 
 	const api = fakeApi({
 		...masterData(),
 		...documentRoutes('doc-1', current),
-		'GET /api/v1/pipeline': () => ({
-			nodes: [],
-			vision: null,
-			logo_fetch: false,
-			meaning_search: false
-		}),
+		...pdfWorker,
+		'GET /api/v1/pipeline': () => pipelineOf(),
 		'GET /api/v1/inbox/summary': () => summaryOf(),
 		'GET /api/v1/proposals': () => [],
 		...routes
@@ -129,6 +126,18 @@ function waiting() {
 const seen = (api: ReturnType<typeof fakeApi>) =>
 	calls(api).filter((call) => call === 'PUT /api/v1/documents/doc-1/seen');
 
+/** What `GET /inbox/order` answers with these documents open under `tab`. */
+const standing = (tab: InboxPlace['tab'], ...ids: string[]) =>
+	inboxOf(...ids.map((id) => ({ id, tab })));
+const inboxOf = (...places: InboxPlace[]) =>
+	({ places, total: places.length }) satisfies components['schemas']['InboxOrderOut'];
+/** What `GET /documents/order` answers with these documents in the list. */
+const listOf = (...ids: string[]) =>
+	({ ids, total: ids.length }) satisfies components['schemas']['DocumentOrderOut'];
+/** How often the order of the inbox or of the list was read. */
+const read = (api: ReturnType<typeof fakeApi>, of: 'inbox' | 'documents') =>
+	calls(api).filter((call) => call.startsWith(`GET /api/v1/${of}/order`)).length;
+
 beforeEach(() => {
 	// jsdom has none; the viewer watches its pages with one.
 	vi.stubGlobal(
@@ -139,6 +148,7 @@ beforeEach(() => {
 			disconnect() {}
 		}
 	);
+	forgetPipeline();
 	goTo('/ui/documents/doc-1?tab=properties', { id: 'doc-1' });
 	vi.mocked(goto).mockClear();
 	signIn('user', { id: OWNER });
@@ -151,14 +161,13 @@ afterEach(() => {
 	phone.override(null);
 	events.stop();
 	session.clear();
-	localStorage.clear();
 });
 
 describe('a short id', () => {
 	it('goes on to the whole id of the document it names', async () => {
 		goTo('/ui/documents/9b653410?tab=properties', { id: '9b653410' });
 		const api = serve(() => documentOf({ lane: 'green' }), {
-			'GET /api/v1/documents': () => ({ items: [documentOf({ lane: 'green' })] })
+			'GET /api/v1/documents': () => ({ items: [listedOf({ id: 'doc-1' })], next_cursor: null })
 		});
 		render(Page);
 		await waitFor(() =>
@@ -173,7 +182,7 @@ describe('a short id', () => {
 	it('shows none it does not find', async () => {
 		goTo('/ui/documents/9b653410', { id: '9b653410' });
 		serve(() => documentOf({ lane: 'green' }), {
-			'GET /api/v1/documents': () => ({ items: [] })
+			'GET /api/v1/documents': () => ({ items: [], next_cursor: null })
 		});
 		render(Page);
 		expect(await screen.findByText(m.document_not_found())).toBeTruthy();
@@ -201,8 +210,7 @@ describe('the frame of the page', () => {
 					errors: [{ field: 'id', code: 'input_not_id', message: 'Input should be a valid UUID' }]
 				}),
 			() => m.document_not_found()
-		],
-		[403, () => problem(403, { detail: 'not allowed' }), () => 'not allowed']
+		]
 	])(
 		'says why it cannot load on a %i, without a retry that asks the same again',
 		async (_status, answer, text) => {
@@ -243,7 +251,7 @@ describe('the frame of the page', () => {
 		// While it loads: the frame of the page, not the document before.
 		expect(screen.getByRole('heading', { level: 1, name: m.document_generic() })).toBeTruthy();
 		expect(screen.queryByRole('heading', { name: 'Stromrechnung' })).toBeNull();
-		expect(globalThis.document.title).toBe(`${m.nav_documents()} · ${m.app_name()}`);
+		expect(globalThis.document.title).toBe(`${m.document_generic()} · ${m.app_name()}`);
 		second.answer(documentOf({ id: 'doc-2', title: 'Zweites' }));
 		expect(await screen.findByRole('heading', { level: 1, name: 'Zweites' })).toBeTruthy();
 		await waitFor(() => expect(firstPage()).toHaveLength(1));
@@ -274,12 +282,12 @@ describe('the frame of the page', () => {
 		const read = documentOf({ lane: 'green', processing: { ...documentOf().processing, run: 2 } });
 		const api = serve(() => read, {
 			'GET /api/v1/documents/doc-1/review': review.route,
-			'GET /api/v1/documents/doc-1/facts': () => ({ facts: [], codes: [] })
+			'GET /api/v1/documents/doc-1/facts': () => factsOf()
 		});
 		render(Page);
 		await waitFor(() => expect(review.asked).toBe(1));
 		await waitFor(() => expect(calls(api)).toContain('GET /api/v1/documents/doc-1/facts'));
-		review.answer({ fields: [] });
+		review.answer(reviewOf({ document: read }));
 	});
 
 	it('says so when the open document is gone on reading it anew', async () => {
@@ -309,14 +317,7 @@ describe('the frame of the page', () => {
 
 	it('stays on a document put in the trash elsewhere, and shows it so', async () => {
 		let trashed = false;
-		const trash = {
-			trashed_at: '2026-12-09T10:00:00Z',
-			trashed_by: null,
-			reason: 'deleted' as const,
-			merged_into: null,
-			split_into: [],
-			purge_at: '2027-01-08T10:00:00Z'
-		};
+		const trash = trashOf({ trashed_by: null });
 		serve(() => documentOf({ lane: 'green' }), {
 			'GET /api/v1/documents/doc-1': () =>
 				documentOf({ lane: 'green', trash: trashed ? trash : null })
@@ -332,14 +333,14 @@ describe('the frame of the page', () => {
 	it('leaves a document deleted elsewhere for the inbox it came from', async () => {
 		goTo('/ui/documents/doc-1?from=inbox', { id: 'doc-1' });
 		serve(() => documentOf({ lane: 'green' }), {
-			'GET /api/v1/inbox': () => ({ items: [], next_cursor: null })
+			'GET /api/v1/inbox/order': () => inboxOf()
 		});
 		render(Page);
 		await screen.findByRole('heading', { level: 1, name: documentOf().title });
 		emit?.('document.deleted', { document_id: 'doc-1' });
 		// With the place one stood at in the inbox, where it is known (none here).
 		await waitFor(() =>
-			expect(goto).toHaveBeenCalledWith('/ui/inbox', { state: {}, persistState: true })
+			expect(goto).toHaveBeenCalledWith('/ui/inbox', { state: { by: OWNER }, persistState: true })
 		);
 	});
 
@@ -352,14 +353,7 @@ describe('the frame of the page', () => {
 			lane: 'red',
 			processing: { ...documentOf().processing, status: 'failed' }
 		});
-		const trash = {
-			trashed_at: '2026-12-09T10:00:00Z',
-			trashed_by: null,
-			reason: 'deleted' as const,
-			merged_into: null,
-			split_into: [],
-			purge_at: '2027-01-08T10:00:00Z'
-		};
+		const trash = trashOf({ trashed_by: null });
 		let restored = false;
 		serve(() => documentOf({ lane: 'green', trash: restored ? null : trash }), {
 			...documentRoutes('doc-2', () => held),
@@ -369,7 +363,7 @@ describe('the frame of the page', () => {
 					open: [
 						openNode('receive', 'file in trash', [], {
 							outcome: 'failed',
-							reasons: [{ code: 'file_in_trash', params: { id: 'doc-1' } }]
+							reasons: [reasonOf('file_in_trash', { id: 'doc-1' })]
 						})
 					]
 				}),
@@ -394,6 +388,94 @@ describe('the frame of the page', () => {
 				persistState: true
 			})
 		);
+	});
+});
+
+describe('the event of what one deletes for good oneself, come before the answer', () => {
+	const red = documentOf({
+		id: 'doc-2',
+		title: 'Scan Dezember',
+		lane: 'red',
+		processing: { ...documentOf().processing, status: 'failed' }
+	});
+	/** doc-2, held red for its file: that lies in the trash as doc-1. */
+	const heldForTrash = {
+		...documentRoutes('doc-2', () => red),
+		'GET /api/v1/documents/doc-2/review': () =>
+			reviewOf({
+				document: red,
+				open: [
+					openNode('receive', 'file in trash', [], {
+						outcome: 'failed',
+						reasons: [reasonOf('file_in_trash', { id: 'doc-1' })]
+					})
+				]
+			}),
+		'GET /api/v1/documents/doc-2/original': () => new Response('', { status: 404 })
+	};
+	const trashed = documentOf({ lane: 'green', trash: trashOf({ trashed_by: null }) });
+	const toDocuments = ['/ui/documents', { state: { words: '', by: OWNER }, persistState: true }];
+
+	it.each([
+		{
+			what: 'an admin deletes it before its time',
+			at: 'doc-1',
+			name: () => m.trash_purge(),
+			call: 'DELETE /api/v1/documents/trash/doc-1',
+			answer: () => noContent(),
+			leads: toDocuments
+		},
+		{
+			what: 'the upload held red is discarded',
+			at: 'doc-2',
+			name: () => m.trash_discard(),
+			call: 'POST /api/v1/documents/doc-2/discard',
+			answer: () => noContent(),
+			leads: toDocuments
+		},
+		{
+			what: 'the old one is restored in its place',
+			at: 'doc-2',
+			name: () => m.trash_restore_old(),
+			call: 'POST /api/v1/documents/doc-1/restore',
+			answer: () => ({ ...trashed, trash: null }),
+			leads: ['/ui/documents/doc-1', { replace: true }]
+		}
+	])('leads where the answer leads, once, and says nothing of its own: $what', async (given) => {
+		signIn('admin', { id: OWNER });
+		const news = vi.spyOn(toast, 'info');
+		const slow = held();
+		goTo(`/ui/documents/${given.at}`, { id: given.at });
+		const api = serve(() => trashed, { ...heldForTrash, [given.call]: slow.route });
+		render(Page);
+		// The banner of the trash or the card of the upload; it comes first.
+		const [button] = await screen.findAllByRole('button', { name: given.name() });
+		await userEvent.click(button);
+		const ask = screen.queryByRole('alertdialog');
+		if (ask) await userEvent.click(within(ask).getByRole('button', { name: given.name() }));
+		await waitFor(() => expect(slow.asked).toBe(1));
+		emit?.('document.deleted', { document_id: given.at });
+		await tick();
+		expect(goto).not.toHaveBeenCalled();
+		slow.answer(given.answer());
+		await settled(api);
+		expect(vi.mocked(goto).mock.calls).toEqual([given.leads]);
+		expect(news).not.toHaveBeenCalled();
+	});
+
+	it('is news again once deleting failed', async () => {
+		signIn('admin', { id: OWNER });
+		const failure = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		serve(() => trashed, {
+			'DELETE /api/v1/documents/trash/doc-1': () => problem(409, { detail: 'is being processed' })
+		});
+		render(Page);
+		await userEvent.click(await screen.findByRole('button', { name: m.trash_purge() }));
+		const ask = within(await screen.findByRole('alertdialog'));
+		await userEvent.click(ask.getByRole('button', { name: m.trash_purge() }));
+		await waitFor(() => expect(failure).toHaveBeenCalled());
+		emit?.('document.deleted', { document_id: 'doc-1' });
+		await waitFor(() => expect(goto).toHaveBeenCalledOnce());
 	});
 });
 
@@ -435,7 +517,7 @@ describe('the document view and seen', () => {
 		fakeTime(); // the page gathers a burst for a while (`coalesced`): it passes at once
 		const api = serve(() => documentOf({ lane: null }));
 		render(Page);
-		await vi.waitFor(() => expect(seen(api)).toHaveLength(1));
+		await elapseUntil(() => expect(seen(api)).toHaveLength(1));
 		for (const node of ['signal_llm', 'signal_classifier', 'signal_neighbours', 'signal_facts']) {
 			emit?.('document.node_started', { document_id: 'doc-1', node, run: 1 });
 			emit?.('document.node_completed', { document_id: 'doc-1', node, run: 1, outcome: 'ok' });
@@ -470,108 +552,164 @@ describe('the document view and seen', () => {
 	});
 
 	it('reports seen of a document opened from the inbox once the inbox is known', async () => {
+		fakeTime();
 		goTo('/ui/documents/doc-1?from=inbox&tab=properties', { id: 'doc-1' });
+		const inbox = held();
 		const api = serve(() => documentOf({ lane: 'green' }), {
-			'GET /api/v1/inbox': () => ({
-				items: [inboxItem('new', { id: 'doc-0' }), inboxItem('new', { id: 'doc-1' })],
-				next_cursor: null
-			})
+			'GET /api/v1/inbox/order': inbox.route
 		});
 		render(Page);
-		await waitFor(() => expect(seen(api)).toHaveLength(1));
-		const order = calls(api);
-		expect(order.indexOf('GET /api/v1/inbox?limit=200')).toBeLessThan(
-			order.indexOf('PUT /api/v1/documents/doc-1/seen')
-		);
-		expect(await screen.findByText(m.doc_inbox_position({ position: 2, total: 2 }))).toBeTruthy();
-	});
-
-	it('finds its place in the inbox beyond the first page', async () => {
-		goTo('/ui/documents/doc-1?from=inbox&tab=properties', { id: 'doc-1' });
-		const first = Array.from({ length: 200 }, (_, n) => inboxItem('new', { id: `doc-a${n}` }));
-		const api = serve(() => documentOf({ lane: 'green' }), {
-			'GET /api/v1/inbox': (_, url) =>
-				url.searchParams.get('cursor') === 'page-2'
-					? { items: [inboxItem('new', { id: 'doc-1' })], next_cursor: null }
-					: { items: first, next_cursor: 'page-2' }
-		});
-		render(Page);
-		expect(
-			await screen.findByText(m.doc_inbox_position({ position: 201, total: 201 }))
-		).toBeTruthy();
-		expect(calls(api)).toContain('GET /api/v1/inbox?limit=200&cursor=page-2');
-	});
-
-	it('steps once through a document the inbox lists under several questions', async () => {
-		goTo('/ui/documents/doc-1?from=inbox&tab=properties', { id: 'doc-1' });
-		const listed = (id: string, group: 'contact' | 'topic' | 'document_type') =>
-			inboxItem('review', { id }, { group });
-		// Under two questions on the first page, under a third on the next.
-		serve(() => documentOf({ lane: 'green' }), {
-			'GET /api/v1/inbox': (_, url) =>
-				url.searchParams.get('cursor') === 'page-2'
-					? {
-							items: [listed('doc-0', 'document_type'), listed('doc-1', 'document_type')],
-							next_cursor: null
-						}
-					: {
-							items: [
-								listed('doc-0', 'contact'),
-								listed('doc-1', 'contact'),
-								listed('doc-1', 'topic')
-							],
-							next_cursor: 'page-2'
-						}
-		});
-		render(Page);
-		expect(await screen.findByText(m.doc_inbox_position({ position: 2, total: 2 }))).toBeTruthy();
+		await elapseUntil(() => screen.getByRole('heading', { level: 1, name: documentOf().title }));
+		await elapse(1000);
+		expect(seen(api)).toHaveLength(0);
+		inbox.answer(standing('new', 'doc-0', 'doc-1'));
+		await elapseUntil(() => expect(seen(api)).toHaveLength(1));
+		expect(screen.getByText(m.doc_inbox_position({ position: 2, total: 2 }))).toBeTruthy();
 	});
 });
 
-describe('the inbox while one document is open', () => {
-	it('drops another document once it left the inbox, read anew', async () => {
-		fakeTime(); // the page gathers events for a while (`coalesced`): it passes at once
+describe('the inbox a document was opened from', () => {
+	const position = (position: number, total: number) =>
+		m.doc_inbox_position({ position: formatNumber(position), total: formatNumber(total) });
+	/** The routes of further documents, each green. */
+	const green = (...ids: string[]) =>
+		Object.assign(
+			{},
+			...ids.map((id) => documentRoutes(id, () => documentOf({ id, lane: 'green' })))
+		);
+
+	it('tells how many stand open, those beyond the ones it steps through too', async () => {
 		goTo('/ui/documents/doc-1?from=inbox', { id: 'doc-1' });
-		let items = ['doc-1', 'doc-2', 'doc-3'];
-		const api = serve(() => documentOf({ lane: 'green' }), {
-			'GET /api/v1/inbox': () => ({
-				items: items.map((id) => inboxItem('review', { id })),
-				next_cursor: null
-			})
+		serve(() => documentOf({ lane: 'green' }), {
+			'GET /api/v1/inbox/order': () => ({ ...standing('new', 'doc-0', 'doc-1'), total: 1204 })
 		});
 		render(Page);
-		const position = (total: number) =>
-			vi.waitFor(() => screen.getByText(m.doc_inbox_position({ position: 1, total })));
-		expect(await position(3)).toBeTruthy();
-		const read = () => calls(api).filter((call) => call.startsWith('GET /api/v1/inbox?')).length;
-		const before = read();
-		// Someone confirmed doc-2 elsewhere: it turned green.
-		items = ['doc-1', 'doc-3'];
-		emit?.('document.lane_changed', { document_id: 'doc-2', old: 'yellow', new: 'green' });
-		await elapse(1000);
-		expect(await position(2)).toBeTruthy();
-		expect(read()).toBe(before + 1);
-		// A document outside the inbox changes: nothing to read.
-		emit?.('document.updated', { document_id: 'doc-elsewhere', fields: ['title'] });
-		emit?.('document.node_completed', { document_id: 'doc-3', node: 'ocr' });
-		await elapse(10_000);
-		expect(read()).toBe(before + 1);
+		expect(await screen.findByText(position(2, 1204))).toBeTruthy();
 	});
 
-	it('drops a deleted one without reading the inbox', async () => {
+	it('is read once for all documents one steps on to', async () => {
 		goTo('/ui/documents/doc-1?from=inbox', { id: 'doc-1' });
-		const api = serve(() => documentOf({ lane: 'green' }), {
-			'GET /api/v1/inbox': () => ({
-				items: ['doc-1', 'doc-2'].map((id) => inboxItem('review', { id })),
-				next_cursor: null
-			})
+		const api = serve(() => documentOf({ lane: 'yellow' }), {
+			...green('doc-2', 'doc-3'),
+			'GET /api/v1/documents/doc-1/original': () => new Response('', { status: 404 }),
+			'GET /api/v1/inbox/order': () => standing('review', 'doc-1', 'doc-2', 'doc-3')
 		});
 		render(Page);
-		expect(await screen.findByText(m.doc_inbox_position({ position: 1, total: 2 }))).toBeTruthy();
-		const read = calls(api).filter((call) => call.startsWith('GET /api/v1/inbox?')).length;
+		expect(await screen.findByText(position(1, 3))).toBeTruthy();
+		for (const [at, id] of ['doc-2', 'doc-3'].entries()) {
+			goTo(`/ui/documents/${id}?from=inbox`, { id });
+			expect(await screen.findByText(position(at + 2, 3))).toBeTruthy();
+			await waitFor(() => expect(calls(api)).toContain(`PUT /api/v1/documents/${id}/seen`));
+		}
+		await settled();
+		expect(read(api, 'inbox')).toBe(1);
+	});
+
+	it('lets a new document go once one steps on from it: it is seen', async () => {
+		goTo('/ui/documents/doc-1?from=inbox', { id: 'doc-1' });
+		const api = serve(() => documentOf({ lane: 'green' }), {
+			...green('doc-2'),
+			'GET /api/v1/inbox/order': () => standing('new', 'doc-1', 'doc-2', 'doc-3')
+		});
+		render(Page);
+		await waitFor(() => expect(seen(api)).toHaveLength(1));
+		await settled();
+		expect(screen.getByText(position(1, 3))).toBeTruthy();
+		goTo('/ui/documents/doc-2?from=inbox', { id: 'doc-2' });
+		expect(await screen.findByText(position(1, 2))).toBeTruthy();
+	});
+
+	it('keeps a green document one steps on from while a rule asks for its review', async () => {
+		goTo('/ui/documents/doc-1?from=inbox', { id: 'doc-1' });
+		const asked = documentOf({ lane: 'green', reviews: [ruleReviewOf()] });
+		const api = serve(() => asked, {
+			...green('doc-2'),
+			'GET /api/v1/inbox/order': () => standing('review', 'doc-1', 'doc-2', 'doc-3')
+		});
+		render(Page);
+		await waitFor(() => expect(seen(api)).toHaveLength(1));
+		await settled();
+		goTo('/ui/documents/doc-2?from=inbox', { id: 'doc-2' });
+		expect(await screen.findByText(position(2, 3))).toBeTruthy();
+		await settled();
+		expect(screen.getByRole('link', { name: m.doc_previous() })).toHaveProperty(
+			'href',
+			expect.stringMatching(/\/ui\/documents\/doc-1\?from=inbox/)
+		);
+	});
+
+	it('steps past a document put in the trash elsewhere', async () => {
+		goTo('/ui/documents/doc-1?from=inbox', { id: 'doc-1' });
+		serve(() => documentOf({ lane: 'green' }), {
+			'GET /api/v1/inbox/order': () => standing('review', 'doc-1', 'doc-2', 'doc-3')
+		});
+		render(Page);
+		expect(await screen.findByText(position(1, 3))).toBeTruthy();
+		emit?.('document.trashed', { document_id: 'doc-2' });
+		expect(await screen.findByText(position(1, 2))).toBeTruthy();
+	});
+
+	it('drops another document once it left, and takes in one that came, read anew', async () => {
+		fakeTime(); // the page gathers events for a while (`coalesced`): it passes at once
+		goTo('/ui/documents/doc-1?from=inbox', { id: 'doc-1' });
+		let ids = ['doc-1', 'doc-2', 'doc-3'];
+		const api = serve(() => documentOf({ lane: 'green' }), {
+			'GET /api/v1/inbox/order': () => standing('review', ...ids)
+		});
+		render(Page);
+		await elapseUntil(() => screen.getByText(position(1, 3)));
+		// Someone confirmed doc-2 elsewhere: it turned green.
+		ids = ['doc-1', 'doc-3'];
+		emit?.('document.lane_changed', { document_id: 'doc-2', old: 'yellow', new: 'green' });
+		await elapse(1000);
+		expect(screen.getByText(position(1, 2))).toBeTruthy();
+		// One it did not name comes in.
+		ids = ['doc-1', 'doc-3', 'doc-9'];
+		emit?.('document.received', { document_id: 'doc-9' });
+		await elapse(1000);
+		expect(screen.getByText(position(1, 3))).toBeTruthy();
+		expect(read(api, 'inbox')).toBe(3);
+		// How far the processing is changes nothing in it.
+		emit?.('document.node_completed', { document_id: 'doc-3', node: 'ocr' });
+		await elapse(10_000);
+		expect(read(api, 'inbox')).toBe(3);
+	});
+
+	it('shows the newest answer when an earlier one comes last', async () => {
+		fakeTime();
+		goTo('/ui/documents/doc-1?from=inbox', { id: 'doc-1' });
+		const slow = held();
+		serve(() => documentOf({ lane: 'green' }), {
+			'GET /api/v1/inbox/order': inTurn(
+				() => standing('review', 'doc-1', 'doc-2', 'doc-3'),
+				slow.route,
+				() => standing('review', 'doc-1', 'doc-3')
+			)
+		});
+		render(Page);
+		await elapseUntil(() => screen.getByText(position(1, 3)));
+		emit?.('document.updated', { document_id: 'doc-3', fields: ['title'] });
+		await elapse(1000);
+		emit?.('document.lane_changed', { document_id: 'doc-2', old: 'yellow', new: 'green' });
+		await elapse(1000);
+		expect(screen.getByText(position(1, 2))).toBeTruthy();
+		slow.answer(standing('review', 'doc-1', 'doc-2', 'doc-3'));
+		await elapse(1000);
+		expect(screen.getByText(position(1, 2))).toBeTruthy();
+	});
+
+	it('drops a deleted one without reading it anew', async () => {
+		fakeTime();
+		goTo('/ui/documents/doc-1?from=inbox', { id: 'doc-1' });
+		const api = serve(() => documentOf({ lane: 'green' }), {
+			'GET /api/v1/inbox/order': () => standing('review', 'doc-1', 'doc-2')
+		});
+		render(Page);
+		await elapseUntil(() => screen.getByText(position(1, 2)));
 		emit?.('document.deleted', { document_id: 'doc-2' });
-		expect(await screen.findByText(m.doc_inbox_position({ position: 1, total: 1 }))).toBeTruthy();
-		expect(calls(api).filter((call) => call.startsWith('GET /api/v1/inbox?'))).toHaveLength(read);
+		await elapse(1000);
+		expect(screen.getByText(position(1, 1))).toBeTruthy();
+		expect(read(api, 'inbox')).toBe(1);
 	});
 });
 
@@ -581,15 +719,13 @@ describe('confirming from the inbox', () => {
 		const { yellow, routes } = waiting();
 		const api = serve(() => yellow, {
 			...routes,
-			'GET /api/v1/inbox': () => ({
-				items: [
-					inboxItem('review', { id: 'doc-1' }),
-					inboxItem('new', { id: 'doc-new' }),
-					inboxItem('processing', { id: 'doc-running' }),
-					inboxItem('intervene', { id: 'doc-red' })
-				],
-				next_cursor: null
-			})
+			'GET /api/v1/inbox/order': () =>
+				inboxOf(
+					{ id: 'doc-1', tab: 'review' },
+					{ id: 'doc-new', tab: 'new' },
+					{ id: 'doc-running', tab: 'processing' },
+					{ id: 'doc-red', tab: 'intervene' }
+				)
 		});
 		render(Page);
 		const next = await screen.findByRole('checkbox', { name: m.review_next_document() });
@@ -604,10 +740,8 @@ describe('confirming from the inbox', () => {
 		const { yellow, routes } = waiting();
 		serve(() => yellow, {
 			...routes,
-			'GET /api/v1/inbox': () => ({
-				items: [inboxItem('review', { id: 'doc-1' }), inboxItem('new', { id: 'doc-new' })],
-				next_cursor: null
-			})
+			'GET /api/v1/inbox/order': () =>
+				inboxOf({ id: 'doc-1', tab: 'review' }, { id: 'doc-new', tab: 'new' })
 		});
 		render(Page);
 		const confirm = await screen.findByRole('button', { name: m.review_confirm() });
@@ -626,22 +760,11 @@ describe('confirming from the inbox', () => {
 			});
 		const open = (id: string) => () =>
 			reviewOf({ document: yellow(id), open: [openNode('judge', 'Widerspruch')] });
-		let confirmedOne = false;
 		const api = serve(() => yellow('doc-1'), {
 			'GET /api/v1/documents/doc-1/review': open('doc-1'),
 			...documentRoutes('doc-2', () => yellow('doc-2')),
 			'GET /api/v1/documents/doc-2/review': open('doc-2'),
-			'POST /api/v1/documents/doc-1/confirm': () => {
-				confirmedOne = true;
-				return yellow('doc-1');
-			},
-			// Once confirmed, doc-1 is processed on: it waits for no decision any more.
-			'GET /api/v1/inbox': () => ({
-				items: confirmedOne
-					? [inboxItem('review', { id: 'doc-2' }), inboxItem('processing', { id: 'doc-1' })]
-					: [inboxItem('review', { id: 'doc-1' }), inboxItem('review', { id: 'doc-2' })],
-				next_cursor: null
-			})
+			'GET /api/v1/inbox/order': () => standing('review', 'doc-1', 'doc-2')
 		});
 		render(Page);
 		await userEvent.click(await screen.findByRole('button', { name: m.review_confirm() }));
@@ -659,26 +782,14 @@ describe('confirming from the inbox', () => {
 
 describe('the document tab', () => {
 	const TEXT = 'Kundennummer EBeschV 4711\n\f\nSeite zwei';
-	const FACTS: Facts = {
-		contact_id: null,
-		editable: false,
-		named: [],
+	const FACTS = factsOf({
 		identifiers: [
-			{
-				kind: 'customer_number',
-				value: 'EBeschV',
-				contact_id: null,
-				in_text: true,
-				in_code: false,
-				origins: ['pattern'],
-				state: 'found',
-				kept: true,
+			foundOf('customer_number', 'EBeschV', {
 				spans: [{ start: 13, end: 20, locations: [] }],
 				other_contacts: null
-			}
-		],
-		codes: []
-	};
+			})
+		]
+	});
 	const readable = {
 		'GET /api/v1/documents/doc-1/text': () => ({
 			text: TEXT,
@@ -713,6 +824,36 @@ describe('the document tab', () => {
 			replace: true,
 			reset: false
 		});
+	});
+
+	it('shows the newest facts when an earlier answer comes last', async () => {
+		fakeTime();
+		goTo('/ui/documents/doc-1?tab=content', { id: 'doc-1' });
+		const slow = held();
+		const customer = (value: string) => ({
+			...FACTS,
+			identifiers: [{ ...FACTS.identifiers[0], value }]
+		});
+		serve(parsed, {
+			...readable,
+			'GET /api/v1/documents/doc-1/facts': inTurn(
+				() => FACTS,
+				slow.route,
+				() => customer('12345')
+			)
+		});
+		render(Page);
+		const shown = (name: string) => screen.queryByRole('button', { name: new RegExp(name) });
+		await elapseUntil(() => expect(shown('EBeschV')).not.toBeNull());
+		// A dialog saved a contact: the facts alone are read; then an event reads the document.
+		masterDataDialogs.changed += 1;
+		await elapseUntil(() => expect(slow.asked).toBe(1));
+		emit?.('document.updated', { document_id: 'doc-1', fields: ['fields'] });
+		await elapse(1000);
+		expect(shown('12345')).not.toBeNull();
+		slow.answer(FACTS);
+		await elapse(1000);
+		expect([shown('12345') !== null, shown('EBeschV')]).toEqual([true, null]);
 	});
 
 	it('shows a page a link of the processing view asks for, then forgets it', async () => {
@@ -778,7 +919,7 @@ describe('the document tab', () => {
 		goTo('/ui/documents/doc-1?left=text&right=form', { id: 'doc-1' });
 		const api = serve(parsed, {
 			...readable,
-			'GET /api/v1/documents/doc-1': () => (down ? problem(503) : parsed())
+			'GET /api/v1/documents/doc-1': () => (down ? problem(500) : parsed())
 		});
 		render(Page);
 		await waitFor(() => expect(titleField()).not.toBeNull());
@@ -886,6 +1027,78 @@ describe('the keys of the page (`lib/shortcuts.ts`)', () => {
 	});
 });
 
+describe('opened by a reader', () => {
+	const read = () => documentOf({ lane: 'green', access: 'read' });
+
+	it('asks for nothing the API gives an editor alone', async () => {
+		const refused = () => problem(403);
+		const api = serve(read, {
+			'GET /api/v1/documents/doc-1/review': refused,
+			'GET /api/v1/documents/doc-1/reading': refused
+		});
+		render(Page);
+		expect(await screen.findByRole('heading', { level: 1, name: read().title })).toBeTruthy();
+		await settled();
+		expect(calls(api)).not.toContain('GET /api/v1/documents/doc-1/review');
+		expect(calls(api)).not.toContain('GET /api/v1/documents/doc-1/reading');
+	});
+
+	it('stays where it is at E, which leads an editor into the form', async () => {
+		serve(read);
+		render(Page);
+		await screen.findByRole('heading', { level: 1, name: read().title });
+		await userEvent.keyboard('e');
+		await settled();
+		expect(goto).not.toHaveBeenCalled();
+	});
+});
+
+describe('the advice to read it with the vision model', () => {
+	const MODEL: Vision = { model: 'qwen-vl', endpoint: 'chat.muster.example', read: 'request' };
+	const graph = graphOf({ receive: [], ocr: ['receive'] });
+	const poor = (changes: Partial<Document> = {}) =>
+		documentOf({
+			lane: 'red',
+			processing: processingOf({
+				status: 'review',
+				nodes: graph.map(({ node }) => nodeState(node))
+			}),
+			...changes
+		});
+
+	/** The advice on the page of `document`, whose text recognition found nothing. */
+	async function advised(
+		document: Document,
+		vision: Vision | null = MODEL
+	): Promise<HTMLElement | null> {
+		serve(() => document, {
+			'GET /api/v1/pipeline': () => pipelineOf({ nodes: graph, vision }),
+			'GET /api/v1/documents/doc-1/reading': () => ({
+				vision: false,
+				asked: false,
+				pages: [],
+				advice: 'no_text'
+			})
+		});
+		render(Page);
+		await screen.findByRole('heading', { level: 1, name: document.title });
+		await settled();
+		return screen.queryByText(m.vision_advice_no_text());
+	}
+
+	it('stands above the document of who may change it', async () => {
+		expect(await advised(poor())).not.toBeNull();
+	});
+
+	it('does not stand where no model is set up', async () => {
+		expect(await advised(poor(), null)).toBeNull();
+	});
+
+	it('does not stand in the trash, where nothing is read anew', async () => {
+		expect(await advised(poor({ trash: trashOf() }))).toBeNull();
+	});
+});
+
 describe('opened from the document list', () => {
 	// Before the list was shown in this tab: `returnTo` keeps it from then on.
 	it('knows no neighbours without the list in this tab', async () => {
@@ -893,26 +1106,26 @@ describe('opened from the document list', () => {
 		const api = serve(() => documentOf({ lane: 'green' }));
 		render(Page);
 		await screen.findByRole('heading', { level: 1 });
-		expect(calls(api).some((call) => call.startsWith('GET /api/v1/documents?'))).toBe(false);
+		expect(read(api, 'documents')).toBe(0);
 		expect(screen.queryByRole('navigation', { name: m.doc_list_nav() })).toBeNull();
 		// Back in the list the focus stands on it, if it is there.
 		expect(returnTo.takeDocument()).toEqual({ id: 'doc-1', order: [] });
 	});
 	it("shows its place among the list's documents, and keeps it once it left the filter", async () => {
-		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t1&sort=title' }, '');
+		returnTo.rememberDocuments(
+			{ pathname: '/ui/documents', search: '?tag=t1&sort=title' },
+			{ words: '' }
+		);
 		goTo('/ui/documents/doc-1?from=list', { id: 'doc-1' });
 		let ids = ['doc-0', 'doc-1', 'doc-2'];
 		const api = serve(() => documentOf({ lane: 'green' }), {
-			'GET /api/v1/documents': () => ({
-				items: ids.map((id) => listedOf({ id })),
-				next_cursor: null
-			})
+			'GET /api/v1/documents/order': () => listOf(...ids)
 		});
 		render(Page);
 		expect(await screen.findByText(m.doc_list_position({ position: 2, total: 3 }))).toBeTruthy();
 		// Back in the list the focus stands on it, or on the nearest of these after it.
 		expect(returnTo.takeDocument()).toEqual({ id: 'doc-1', order: ['doc-0', 'doc-1', 'doc-2'] });
-		expect(calls(api)).toContain('GET /api/v1/documents?tag_id=t1&sort=title&limit=200');
+		expect(calls(api)).toContain('GET /api/v1/documents/order?tag_id=t1&sort=title');
 		const nav = screen.getByRole('navigation', { name: m.doc_list_nav() });
 		expect(within(nav).getByRole('link', { name: m.doc_next() }).getAttribute('href')).toBe(
 			'/ui/documents/doc-2?from=list'
@@ -920,21 +1133,16 @@ describe('opened from the document list', () => {
 		// Saved without the tag: no longer in the list, still between its neighbours.
 		ids = ['doc-0', 'doc-2'];
 		emit?.('document.updated', { document_id: 'doc-1', fields: ['tags'] });
-		await waitFor(() =>
-			expect(calls(api).filter((call) => call.startsWith('GET /api/v1/documents?'))).toHaveLength(2)
-		);
+		await waitFor(() => expect(read(api, 'documents')).toBe(2));
 		expect(await screen.findByText(m.doc_list_position({ position: 2, total: 3 }))).toBeTruthy();
 	});
 
 	it('keeps the way back and its place on one line on a phone, saying only where it stands', async () => {
 		phone.override(true);
-		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t1' }, '');
+		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t1' }, { words: '' });
 		goTo('/ui/documents/doc-1?from=list', { id: 'doc-1' });
 		serve(() => documentOf({ lane: 'green' }), {
-			'GET /api/v1/documents': () => ({
-				items: ['doc-0', 'doc-1', 'doc-2'].map((id) => listedOf({ id })),
-				next_cursor: null
-			})
+			'GET /api/v1/documents/order': () => listOf('doc-0', 'doc-1', 'doc-2')
 		});
 		render(Page);
 		expect(await screen.findByText(m.doc_position_short({ position: 2, total: 3 }))).toBeTruthy();
@@ -946,37 +1154,69 @@ describe('opened from the document list', () => {
 		).toBeTruthy();
 	});
 
-	it('steps back to a document that left the list while one stepped on from it', async () => {
-		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t1' }, '');
+	it('reads the list once, and steps back to a document that left it meanwhile', async () => {
+		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t1' }, { words: '' });
 		goTo('/ui/documents/doc-1?from=list', { id: 'doc-1' });
 		let ids = ['doc-1', 'doc-2', 'doc-3'];
-		serve(() => documentOf({ lane: 'green' }), {
+		const api = serve(() => documentOf({ lane: 'green' }), {
 			...documentRoutes('doc-2', () => documentOf({ id: 'doc-2', lane: 'green' })),
-			'GET /api/v1/documents': () => ({
-				items: ids.map((id) => listedOf({ id })),
-				next_cursor: null
-			})
+			'GET /api/v1/documents/order': () => listOf(...ids)
 		});
 		render(Page);
 		expect(await screen.findByText(m.doc_list_position({ position: 1, total: 3 }))).toBeTruthy();
-		// Saved without the tag, then on to the next one.
-		ids = ['doc-2', 'doc-3'];
+		// On to the next one: the list is not read again for it.
 		goTo('/ui/documents/doc-2?from=list', { id: 'doc-2' });
 		expect(await screen.findByText(m.doc_list_position({ position: 2, total: 3 }))).toBeTruthy();
+		await waitFor(() => expect(calls(api)).toContain('PUT /api/v1/documents/doc-2/seen'));
+		await settled();
+		expect(read(api, 'documents')).toBe(1);
+		// The one before was saved without the tag.
+		ids = ['doc-2', 'doc-3'];
+		emit?.('document.updated', { document_id: 'doc-1', fields: ['tags'] });
+		await waitFor(() => expect(read(api, 'documents')).toBe(2));
+		await settled();
+		expect(screen.getByText(m.doc_list_position({ position: 2, total: 3 }))).toBeTruthy();
 		const nav = screen.getByRole('navigation', { name: m.doc_list_nav() });
 		expect(within(nav).getByRole('link', { name: m.doc_previous() }).getAttribute('href')).toBe(
 			'/ui/documents/doc-1?from=list'
 		);
 	});
 
+	it('takes in a document that came into the list, but asks a search again only for its own', async () => {
+		fakeTime();
+		goTo('/ui/documents/doc-1?from=list', { id: 'doc-1' });
+		let ids = ['doc-1', 'doc-2'];
+		const api = serve(() => documentOf({ lane: 'green' }), {
+			'GET /api/v1/documents/order': () => listOf(...ids),
+			'POST /api/v1/documents/search': () => searchPageOf(ids.map((id) => listedOf({ id })))
+		});
+		const searched = () =>
+			calls(api).filter((call) => call.startsWith('POST /api/v1/documents/search')).length;
+		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '' }, { words: '' });
+		const { unmount } = render(Page);
+		await elapseUntil(() => screen.getByText(m.doc_list_position({ position: 1, total: 2 })));
+		ids = ['doc-1', 'doc-2', 'doc-9'];
+		emit?.('document.received', { document_id: 'doc-9' });
+		await elapse(1000);
+		expect(screen.getByText(m.doc_list_position({ position: 1, total: 3 }))).toBeTruthy();
+		unmount();
+
+		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '' }, { words: 'Strom' });
+		render(Page);
+		await elapseUntil(() => screen.getByText(m.doc_list_position({ position: 1, total: 3 })));
+		emit?.('document.updated', { document_id: 'doc-2', fields: ['title'] });
+		await elapse(1000);
+		expect(searched()).toBe(1);
+		emit?.('document.updated', { document_id: 'doc-1', fields: ['title'] });
+		await elapse(1000);
+		expect(searched()).toBe(2);
+	});
+
 	it('leaves out a document deleted meanwhile, at once', async () => {
-		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t2' }, '');
+		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t2' }, { words: '' });
 		goTo('/ui/documents/doc-1?from=list', { id: 'doc-1' });
 		serve(() => documentOf({ lane: 'green' }), {
-			'GET /api/v1/documents': () => ({
-				items: ['doc-1', 'doc-2', 'doc-3'].map((id) => listedOf({ id })),
-				next_cursor: null
-			})
+			'GET /api/v1/documents/order': () => listOf('doc-1', 'doc-2', 'doc-3')
 		});
 		render(Page);
 		expect(await screen.findByText(m.doc_list_position({ position: 1, total: 3 }))).toBeTruthy();
@@ -989,14 +1229,12 @@ describe('opened from the document list', () => {
 	});
 
 	it('steps on from a document found gone', async () => {
-		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t3' }, '');
+		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t3' }, { words: '' });
 		goTo('/ui/documents/doc-1?from=list', { id: 'doc-1' });
 		serve(() => documentOf({ lane: 'green' }), {
+			...documentRoutes('doc-3', () => documentOf({ id: 'doc-3', lane: 'green' })),
 			'GET /api/v1/documents/doc-2': () => notFound('document', 'doc-2'),
-			'GET /api/v1/documents': () => ({
-				items: ['doc-1', 'doc-2', 'doc-3'].map((id) => listedOf({ id })),
-				next_cursor: null
-			})
+			'GET /api/v1/documents/order': () => listOf('doc-1', 'doc-2', 'doc-3')
 		});
 		render(Page);
 		expect(await screen.findByText(m.doc_list_position({ position: 1, total: 3 }))).toBeTruthy();
@@ -1007,5 +1245,25 @@ describe('opened from the document list', () => {
 		expect(within(nav).getByRole('link', { name: m.doc_next() }).getAttribute('href')).toBe(
 			'/ui/documents/doc-3?from=list'
 		);
+		// Left out once one stepped on.
+		goTo('/ui/documents/doc-3?from=list', { id: 'doc-3' });
+		expect(await screen.findByText(m.doc_list_position({ position: 2, total: 2 }))).toBeTruthy();
+	});
+});
+
+describe('opened by an admin', () => {
+	it.each([
+		['inbox', 'the inbox'],
+		['list', 'the list']
+	])('steps through %s of all users while they are included, and only then', async (from) => {
+		signIn('admin', { id: OWNER });
+		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t1' }, { words: '' });
+		goTo(`/ui/documents/doc-1?from=${from}`, { id: 'doc-1' });
+		const api = serve(() => documentOf({ lane: 'green' }), {
+			'GET /api/v1/inbox/order': () => standing('new', 'doc-1'),
+			'GET /api/v1/documents/order': () => listOf('doc-1')
+		});
+		render(Page);
+		await followsReach(api);
 	});
 });

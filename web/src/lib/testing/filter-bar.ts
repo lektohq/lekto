@@ -5,14 +5,18 @@
  */
 import { render, screen, within } from '@testing-library/svelte';
 import type { userEvent } from '@testing-library/user-event';
-import { vi } from 'vitest';
+import { tick } from 'svelte';
+import { vi, type Mock } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
+// The panel loads them when their dialog opens; no test waits for that.
+import '#lib/components/FilterConditions.svelte';
 import FilterPanel from '#lib/components/FilterPanel.svelte';
 import { NO_FILTERS, type Filters } from '#lib/filters.ts';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { fakeApi } from '#lib/testing/api.ts';
+import { fakeApi, type Route } from '#lib/testing/api.ts';
 import { fieldOf, lookupOf, tagAt } from '#lib/testing/master-data.ts';
+import { sealedAs } from '#lib/testing/refs.ts';
 import { choose } from '#lib/testing/select.ts';
 
 export type Facets = components['schemas']['DocumentFacetsOut'];
@@ -80,9 +84,24 @@ export function panel(
 		lenses?: { id: string; name: string }[];
 	} = {}
 ) {
-	const onchange = vi.fn<(filters: Filters) => void>();
+	const onchange = vi.fn<Change>();
 	const shown = render(FilterPanel, { filters, lookup, facets, showCounts, onchange, ...extra });
 	return { onchange, ...shown };
+}
+
+/** What a part of the bar tells its page: the filters changed. */
+export type Change = (filters: Filters) => unknown;
+
+/** From now on the page takes what `onchange` tells it: `rerender` (of `render`) brings the
+ * filters back a moment later, as a navigation does. */
+export function followed(
+	onchange: Mock<Change>,
+	rerender: (props: { filters: Filters }) => Promise<void>
+): void {
+	onchange.mockImplementation(async (filters) => {
+		await tick();
+		await rerender({ filters });
+	});
 }
 
 /** The master data with one field more, "Zähler", to ask for in a condition. */
@@ -91,29 +110,60 @@ export const withCounter = {
 	fields: [fieldOf({ id: 'f2', name: 'Zähler', key: 'zaehler' })]
 };
 
+/** The master data with three fields, `BETRAG`, `FAELLIG` and `ZAEHLER` the conditions that a
+ * document has a value for them. */
+export const withFields = {
+	...lookup,
+	fields: [
+		fieldOf({ id: 'f1', name: 'Betrag', data_type: 'amount' }),
+		fieldOf({ id: 'f3', name: 'Fällig', data_type: 'date' }),
+		...withCounter.fields
+	]
+};
+const present = (id: string) => ({
+	field: 'field' as const,
+	op: 'present' as const,
+	field_id: id,
+	value: null
+});
+export const BETRAG = present('f1');
+export const FAELLIG = present('f3');
+export const ZAEHLER = present('f2');
+
 /** Fills the empty condition of `conditions` (the dialog of the conditions): whether a document
  * has a value for "Zähler". */
 export async function completeCondition(
 	user: ReturnType<typeof userEvent.setup>,
 	conditions: HTMLElement
 ) {
-	await choose(user, within(conditions).getByLabelText(m.rule_condition_field()), 'Zähler');
+	await choose(user, await within(conditions).findByLabelText(m.rule_condition_field()), 'Zähler');
 	await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'present');
 }
 
 /** The API that seals conditions, by the references `r1`, `r2` and so on: gives what it was asked
  * to seal. `before` runs ahead of each answer, with how many were asked for (the `route` of `held`
- * keeps one back). */
-export function sealing(before: (asked: number) => unknown = () => null): unknown[] {
+ * keeps one back). `told` answers for the references the page has not met. */
+export function sealing(
+	before: (asked: number) => unknown = () => null,
+	told: Record<string, Route> = {}
+): unknown[] {
 	const sealed: unknown[] = [];
 	vi.stubGlobal(
 		'fetch',
 		fakeApi({
+			...Object.fromEntries(
+				Object.entries(told).map(([ref, route]) => [
+					`GET /api/v1/documents/conditions/${ref}`,
+					route
+				])
+			),
 			'POST /api/v1/documents/conditions': async (request) => {
-				const { conditions } = (await request.json()) as { conditions: unknown };
+				const { conditions } = (await request.json()) as {
+					conditions: Parameters<typeof sealedAs>[0];
+				};
 				const asked = sealed.push(conditions);
 				await before(asked);
-				return { ref: `r${asked}`, conditions };
+				return { ref: `r${asked}`, conditions: sealedAs(conditions) };
 			}
 		})
 	);

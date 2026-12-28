@@ -171,7 +171,8 @@ class TemplateFieldsService:
             values = await uow.documents.field_values(id)
             if not user.may(TokenRight.ADMIN_COUNT_ALL):
                 values = await _within_reach(uow, user.id, values)
-            documents = await uow.documents.find_many(list(values)[:MAX_PREVIEW])
+            # One in the trash is computed once it comes back.
+            documents = await uow.documents.find_many(list(values)[:MAX_PREVIEW], with_trash=True)
             names = await Names.load(uow)
             changed = emptied = by_person = 0
             for document in documents.values():
@@ -379,11 +380,11 @@ def _of_types(definition: FieldDefinition) -> DocumentFilter:
 async def _within_reach[V](
     uow: UnitOfWork, user: UserId, values: Mapping[DocumentId, V]
 ) -> dict[DocumentId, V]:
-    """`values` of the documents within `user`'s reach, in their order: their ids checked by
-    the database (`matching_ids`), however many, without reading the documents."""
+    """`values` of the documents within `user`'s reach, in the trash too, in their order: their
+    ids checked by the database (`matching_ids`), however many, without reading the documents."""
     if not values:
         return {}
-    kept = await uow.documents.matching_ids(DocumentFilter(), user, values.keys())
+    kept = await uow.documents.matching_ids(DocumentFilter(), user, values, with_trash=True)
     return {id: value for id, value in values.items() if id in kept}
 
 

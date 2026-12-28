@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
-import { fakeApi } from '#lib/testing/api.ts';
+import { fakeApi, inTurn, problem } from '#lib/testing/api.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { formatMoment } from '#lib/i18n.ts';
 import { SECRET_MASK, type Configuration, type ConfigSetting } from '#lib/configuration.ts';
@@ -10,7 +10,8 @@ const API = {
 	host: 'lekto-api',
 	version: '0.21.0',
 	config_file: '/config/lekto.yaml',
-	recorded_at: null
+	recorded_at: null,
+	time_zone: null
 };
 const DATES = { last_day: null, last_at: null, next_at: null };
 
@@ -95,6 +96,23 @@ describe('ConfigurationTab', () => {
 		expect(screen.queryByText('role')).toBeNull();
 		expect(screen.getByText(m.configuration_defaults_rest_one())).toBeTruthy();
 		expect(screen.queryByText(m.configuration_differs_title())).toBeNull();
+	});
+
+	it('says that the settings could not be read, and reads them on request', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/configuration': inTurn(
+					() => problem(500, { detail: 'boom' }),
+					() => configuration(true)
+				)
+			})
+		);
+		render(ConfigurationTab);
+		expect((await screen.findByRole('alert')).textContent).toContain('boom');
+		await fireEvent.click(screen.getByRole('button', { name: m.retry() }));
+		await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+		expect(screen.queryByText(m.loading())).toBeNull();
 	});
 
 	it('names the time zone and the runs of the rules by date', async () => {

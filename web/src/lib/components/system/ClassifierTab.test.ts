@@ -2,6 +2,7 @@
 // the hit rate of each signal; training on request for admins.
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { events } from '#lib/events.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -55,6 +56,7 @@ const signals = {
 	channels: ['api', 'web'],
 	period: '12m',
 	since: '2025-11-01T00:00:00Z',
+	via: null,
 	signals: [
 		{ field: 'contact', signal: 'signal_llm', hits: 2, misses: 1, decided: 4 },
 		{ field: 'contact', signal: 'signal_facts', hits: 1, misses: 0, decided: 4 },
@@ -68,7 +70,7 @@ function serve(status: Route = () => trained, more: Routes = {}) {
 		'GET /api/v1/classifier': status,
 		'GET /api/v1/classifier/models': () => models,
 		'GET /api/v1/automation/signals': () => signals,
-		'POST /api/v1/classifier/train': () => new Response(null, { status: 202 }),
+		'POST /api/v1/classifier/train': () => undefined,
 		...more
 	});
 	vi.stubGlobal('fetch', fetchMock);
@@ -92,6 +94,10 @@ describe('the classifier tab', () => {
 		).toBeTruthy();
 		expect(screen.getByText(m.classifier_class_identifiers())).toBeTruthy();
 		expect(screen.getByText('42')).toBeTruthy();
+		const accuracy = [m.field_contact(), m.field_document_type()].map((name) =>
+			screen.getByRole('meter', { name }).getAttribute('aria-valuenow')
+		);
+		expect(accuracy).toEqual(['91', '87']);
 		expect(screen.getByText(m.classifier_next_of({ needed: '25' }))).toBeTruthy();
 		expect(screen.getByText(m.classifier_next_text({ number: 2 }))).toBeTruthy();
 		expect(screen.getByText(m.classifier_thresholds())).toBeTruthy();
@@ -104,6 +110,26 @@ describe('the classifier tab', () => {
 		expect(screen.getByText(space)).toBeTruthy();
 		await userEvent.click(screen.getByRole('button', { name: m.classifier_train() }));
 		expect(calls(fetchMock)).toContain('POST /api/v1/classifier/train');
+	});
+
+	it('says why it cannot train now, and can be asked again', async () => {
+		const refused = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		const queued = vi.spyOn(toast, 'success').mockImplementation(() => '');
+		serve(undefined, {
+			'POST /api/v1/classifier/train': inTurn(
+				() => problem(500, { detail: 'boom' }),
+				() => undefined
+			)
+		});
+		render(Page);
+		const train = await screen.findByRole('button', { name: m.classifier_train() });
+		await userEvent.click(train);
+		await waitFor(() => expect(refused).toHaveBeenCalledExactlyOnceWith('boom'));
+		expect(queued).not.toHaveBeenCalled();
+		await userEvent.click(train);
+		await waitFor(() =>
+			expect(queued).toHaveBeenCalledExactlyOnceWith(m.classifier_train_queued())
+		);
 	});
 
 	it('asks the hit rates again, alone, for the decisions made over a token', async () => {
@@ -186,10 +212,76 @@ describe('the classifier tab', () => {
 		expect(model()).toBeTruthy();
 	});
 
-	it('draws the accuracy over the models', async () => {
+	it('shows the model where only the hit rates fail, and reads them again on request', async () => {
+		let down = true;
+		serve(undefined, {
+			'GET /api/v1/automation/signals': () => (down ? problem(500, { detail: 'boom' }) : signals)
+		});
 		render(Page);
-		expect(await screen.findByRole('img', { name: m.classifier_history_label() })).toBeTruthy();
+		const alert = await screen.findByRole('alert');
+		expect(alert.textContent).toContain('boom');
+		expect(
+			screen.getByRole('heading', { name: m.classifier_model_title({ number: 2 }) })
+		).toBeTruthy();
+		expect(screen.getByRole('button', { name: m.classifier_train() })).toBeTruthy();
+		// In the card of the hit rates.
+		const card = alert.closest('section') as HTMLElement;
+		expect(within(card).getByRole('heading', { name: m.classifier_signals_title() })).toBeTruthy();
+		expect(within(card).queryByText(m.classifier_signals_none())).toBeNull();
+
+		down = false;
+		fetchMock.mockClear();
+		await userEvent.click(within(alert).getByRole('button', { name: m.retry() }));
+		expect(await within(card).findByRole('table')).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
+		// The classifier is not asked again.
+		expect(calls(fetchMock)).toHaveLength(1);
+	});
+
+	it('draws the accuracy over the models, a line for each of the two', async () => {
+		render(Page);
+		const chart = await screen.findByRole('img', { name: m.classifier_history_label() });
 		expect(screen.queryByText(m.classifier_history_none())).toBeNull();
+		// Nothing is laid out here, so where they stand says little: each goes on from the first
+		// model to the second, and is not flat.
+		const lines = [...chart.querySelectorAll('path[stroke-width]')].map((line) =>
+			(line.getAttribute('d')?.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number)
+		);
+		expect(lines.map((line) => line.length)).toEqual([4, 4]);
+		for (const [x, y, nextX, nextY] of lines)
+			expect([x === nextX, y === nextY]).toEqual([false, false]);
+		const labels = [...chart.querySelectorAll('text')].map((label) => label.textContent?.trim());
+		expect(labels).toEqual(
+			expect.arrayContaining([0.7, 0.8, 0.9, 1].map((of) => formatPercent(of)))
+		);
+	});
+
+	it('names the hit rates of the newest model beside the lines', async () => {
+		render(Page);
+		await screen.findByRole('img', { name: m.classifier_history_label() });
+		const legend = (name: string) =>
+			screen
+				.getAllByText(name, { exact: false })
+				.map((element) => element.textContent?.replace(/\s+/g, ' ').trim());
+		expect(legend(m.field_contact())).toContain(`${m.field_contact()} ${formatPercent(0.91)}`);
+		expect(legend(m.field_document_type())).toContain(
+			`${m.field_document_type()} ${formatPercent(0.87)}`
+		);
+	});
+
+	it('draws no accuracy over time from one model', async () => {
+		serve(undefined, { 'GET /api/v1/classifier/models': () => [trained.model] });
+		render(Page);
+		expect(await screen.findByText(m.classifier_history_none())).toBeTruthy();
+		expect(screen.queryByRole('img', { name: m.classifier_history_label() })).toBeNull();
+	});
+
+	it('fills the way to the next model no further than to its end', async () => {
+		serve(() => ({ ...trained, since: 30 }));
+		render(Page);
+		const bar = await screen.findByRole('progressbar', { name: m.classifier_next_label() });
+		expect(bar.getAttribute('aria-valuenow')).toBe('25');
+		expect(screen.getByText('30')).toBeTruthy();
 	});
 
 	it('tells the hit rate of each signal and marks the best', async () => {
@@ -198,9 +290,11 @@ describe('the classifier tab', () => {
 		const rows = Array.from(table.querySelectorAll('tbody tr'));
 		const llm = rows.find((row) => row.textContent?.includes(m.node_signal_llm()))!;
 		expect(llm.textContent).toContain(m.classifier_signal_of({ count: '3', decided: '4' }));
-		expect(llm.textContent).toContain(m.classifier_signal_best()); // the date: it alone
+		const best = (row: Element) =>
+			within(row as HTMLElement).getAllByText(m.classifier_signal_best()).length;
+		expect(best(llm)).toBe(1); // the date, it alone; not the contact, where the facts hit more
 		const facts = rows.find((row) => row.textContent?.includes(m.node_signal_facts()))!;
-		expect(facts.textContent).toContain(m.classifier_signal_best()); // the contact: all hits
+		expect(best(facts)).toBe(1); // the contact: all hits
 		// A screen reader reads the words, not "–".
 		expect(within(facts as HTMLElement).getAllByText(m.classifier_signal_none())).toHaveLength(4);
 	});
@@ -209,8 +303,7 @@ describe('the classifier tab', () => {
 		const missing = () =>
 			problem(503, { detail: 'no classifier is configured', code: 'classifier_not_configured' });
 		serve(missing, {
-			'GET /api/v1/classifier/models': missing,
-			'GET /api/v1/automation/signals': missing
+			'GET /api/v1/classifier/models': missing
 		});
 		render(Page);
 		expect(await screen.findByText(m.classifier_not_configured())).toBeTruthy();
@@ -258,6 +351,40 @@ describe('the classifier tab', () => {
 	});
 });
 
+describe('the accuracy over the models', () => {
+	it('stands as text too, in a table below the chart, the latest first', async () => {
+		serve(undefined, {
+			'GET /api/v1/classifier/models': () => [
+				...models,
+				{
+					...trained.model,
+					number: 3,
+					accuracy: { tested: 303, contact: 0.95, document_type: null }
+				}
+			]
+		});
+		render(Page);
+		await userEvent.click(
+			await screen.findByRole('button', { name: new RegExp(m.chart_as_table()) })
+		);
+		const head = await screen.findByRole('columnheader', {
+			name: m.classifier_history_col_model()
+		});
+		const rows = within(head.closest('table')!).getAllByRole('row');
+		expect(rows.map((row) => [...row.children].map((cell) => cell.textContent))).toEqual([
+			[
+				m.classifier_history_col_model(),
+				m.classifier_history_col_examples(),
+				m.field_contact(),
+				m.field_document_type()
+			],
+			['Model 3', '1,515', '95%', '–'],
+			['Model 2', '1,515', '91%', '87%'],
+			['Model 1', '900', '80%', '70%']
+		]);
+	});
+});
+
 describe('the choice of decisions', () => {
 	/** Hit rates of `decided` decisions, one row. */
 	const rates = (decided: number) => ({
@@ -288,6 +415,18 @@ describe('the choice of decisions', () => {
 		expect(pressed(m.decided_by_token())).toBe('true');
 		expect(screen.getByText(counted(7))).toBeTruthy();
 		expect(screen.queryByText(counted(400))).toBeNull();
+	});
+
+	it('says in their card that they could not be read, where a choice overtook the first', async () => {
+		const first = held();
+		serve(undefined, {
+			'GET /api/v1/automation/signals': (_request, url) =>
+				url.searchParams.get('via') === 'token' ? problem(500, { detail: 'boom' }) : first.route()
+		});
+		render(Page);
+		await userEvent.click(await screen.findByRole('button', { name: m.decided_by_token() }));
+		expect((await screen.findByRole('alert')).textContent).toContain('boom');
+		expect(pressed(m.decided_by_all())).toBe('true');
 	});
 
 	it('goes back to the choice it shows when another could not be read', async () => {

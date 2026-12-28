@@ -34,15 +34,15 @@ export interface GroupContext {
 	sort: Sort;
 	/** The lens's deadline field. */
 	dueField: string | null;
-	today: Date;
+	/** An ISO day, the server's (`serverDay`). */
+	today: string;
 	lookup: Lookup | null;
 }
 
 function monthLabel(month: string | null): string | null {
 	if (month === null) return null;
 	if (month === '') return m.documents_no_date();
-	const [year, number] = month.split('-').map(Number);
-	return formatDate(new Date(year, number - 1, 1), { month: 'long', year: 'numeric' });
+	return formatDate(`${month}-01`, { month: 'long', year: 'numeric' });
 }
 
 /** The name of `key` in `list`; `…` while the list loads (not its id); null for none. */

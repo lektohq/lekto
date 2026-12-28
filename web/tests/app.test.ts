@@ -3,6 +3,7 @@
 // is held beside its module (`lib/app-cache.test.ts`).
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
+import { modeStorageKey } from 'mode-watcher';
 import { describe, expect, it } from 'vitest';
 import css from '../src/app.css?raw';
 import html from '../src/app.html?raw';
@@ -13,9 +14,9 @@ import { sharePath } from '#lib/app-cache.ts';
 import { BASE } from '#lib/base.ts';
 import { ACCEPT, skipReason } from '#lib/intake.ts';
 import { THEME_COLORS } from '#lib/theme-color.ts';
-import { components } from './sources.ts';
+import { classesOf, classRule, components, elementsOf, sets, tagOf } from './sources.ts';
 
-const icons = import.meta.glob<string>('/static/*.png', {
+const icons = import.meta.glob<string>('/static/*.{png,svg}', {
 	query: '?inline',
 	import: 'default',
 	eager: true
@@ -63,9 +64,10 @@ describe('the manifest', () => {
 		for (const icon of manifest.icons) {
 			expect(icon.src.startsWith(`${BASE}/`)).toBe(true);
 			const file = `/static/${icon.src.slice(BASE.length + 1)}`;
+			expect(icons[file], file).toBeDefined();
+			expect(icons[file].startsWith(`data:${icon.type}`), file).toBe(true);
 			if (icon.type === 'image/png') {
 				const [width, height] = icon.sizes.split('x').map(Number);
-				expect(icons[file], file).toBeDefined();
 				expect(pngSize(icons[file])).toEqual([width, height]);
 			}
 		}
@@ -81,30 +83,51 @@ describe('the manifest', () => {
 	});
 });
 
+/** `theme.js` run in a window with this storage, as the browser has it, on a system that is dark
+ * or not: the window, and the page as the script leaves it. */
+function start(storage: PropertyDescriptor, dark = false): { window: Window; page: Document } {
+	const matchMedia = (query: string) => ({
+		matches: query === '(prefers-color-scheme: dark)' && dark
+	});
+	const window = { matchMedia } as unknown as Window;
+	Object.defineProperty(window, 'localStorage', { ...storage, configurable: true });
+	const page = new DOMParser().parseFromString(html, 'text/html');
+	new Function('window', 'document', themeScript)(window, page);
+	return { window, page };
+}
+
 describe('the colour of the bars', () => {
 	it("is the header's ground, light and dark", () => {
 		expect([THEME_COLORS.light, THEME_COLORS.dark]).toEqual(token('card'));
 	});
+});
 
-	it('is set before the first paint with the same values', () => {
-		expect(themeScript).toContain(`'${THEME_COLORS.dark}'`);
-		expect(themeScript).toContain(`'${THEME_COLORS.light}'`);
+describe('light or dark before the first paint', () => {
+	it.each([
+		{ chosen: 'dark', system: false, shown: 'dark' as const },
+		{ chosen: 'dark', system: true, shown: 'dark' as const },
+		{ chosen: 'light', system: false, shown: 'light' as const },
+		{ chosen: 'light', system: true, shown: 'light' as const },
+		{ chosen: 'system', system: false, shown: 'light' as const },
+		{ chosen: 'system', system: true, shown: 'dark' as const },
+		{ chosen: null, system: false, shown: 'light' as const },
+		{ chosen: null, system: true, shown: 'dark' as const }
+	])('is $shown: chosen $chosen, a dark system $system', ({ chosen, system, shown }) => {
+		const getItem = (key: string) => (key === modeStorageKey.current ? chosen : null);
+		const { page } = start({ value: { getItem } }, system);
+		expect({
+			dark: page.documentElement.classList.contains('dark'),
+			scheme: page.documentElement.style.colorScheme,
+			bars: page.querySelector('meta[name="theme-color"]')?.getAttribute('content')
+		}).toEqual({ dark: shown === 'dark', scheme: shown, bars: THEME_COLORS[shown] });
+	});
+
+	it('is decided by a script the page loads after its head', () => {
+		expect(html).toMatch(/<script src="%sveltekit\.assets%\/theme\.js"><\/script>\s*<\/head>/);
 	});
 });
 
 describe('the start without browser storage', () => {
-	/** `theme.js` run in a window whose storage is the given property, as the browser has it. */
-	function start(storage: PropertyDescriptor): Window {
-		const window = { matchMedia: () => ({ matches: false }) } as unknown as Window;
-		Object.defineProperty(window, 'localStorage', { ...storage, configurable: true });
-		const document = {
-			documentElement: { classList: { toggle: () => true }, style: {} },
-			querySelector: () => null
-		};
-		new Function('window', 'document', themeScript)(window, document);
-		return window;
-	}
-
 	const BLOCKED = {
 		get() {
 			throw new DOMException('The operation is insecure.', 'SecurityError');
@@ -115,7 +138,7 @@ describe('the start without browser storage', () => {
 		['blocked site data', BLOCKED],
 		['no DOM storage', { value: null }]
 	])('finds one in memory with %s', (_, storage) => {
-		const { localStorage } = start(storage);
+		const { localStorage } = start(storage).window;
 		expect(localStorage.getItem('mode-watcher-mode')).toBeNull();
 		localStorage.setItem('PARAGLIDE_LOCALE', 'de');
 		localStorage.setItem('mode-watcher-mode', 'dark');
@@ -133,7 +156,7 @@ describe('the start without browser storage', () => {
 
 	it("keeps the browser's own storage", () => {
 		const own = { getItem: () => 'light' };
-		expect(start({ value: own }).localStorage).toBe(own);
+		expect(start({ value: own }).window.localStorage).toBe(own);
 	});
 });
 
@@ -149,10 +172,15 @@ describe('the safe areas of the installed app', () => {
 	// A surface that covers the whole phone screen or stands at its bottom edge keeps the insets
 	// free: full-screen editors, bars stuck to the bottom, sheets from below, fixed buttons, and
 	// a sheet from the right (the Beam, the template editor).
-	const EDGE =
-		/\bh-dvh max-h-dvh\b|\bsticky bottom-0\b|\bfixed\b[^'"]*\bbottom-|data-\[side=bottom\]:inset-x-0|data-\[side=right\]:w-full/;
+	const edge = classRule(
+		({ core, variants }, beside) =>
+			(core === 'h-dvh' && variants.length === 0) ||
+			(/^bottom-/.test(core) && (sets(beside, 'sticky') || sets(beside, 'fixed'))) ||
+			(core === 'inset-x-0' && variants.includes('data-[side=bottom]')) ||
+			(core === 'w-full' && variants.includes('data-[side=right]'))
+	);
 
-	const atEdge = Object.entries(components).filter(([, source]) => EDGE.test(source));
+	const atEdge = Object.entries(components).filter(([path, source]) => edge(source, path));
 
 	it('finds the surfaces at the edge at all: an each over none would test nothing', () => {
 		expect(atEdge.length).toBeGreaterThan(5);
@@ -182,11 +210,18 @@ describe('the safe areas beside the notch, a phone held sideways', () => {
 	});
 
 	it('gives a sheet its own padding at a side only by the side, which else loses to the sheet’s', () => {
-		const plain =
-			/<Sheet\.Content\b[^>]*\bside="right"[^>]*class="[^"]*(?<![\w\]:-])p[rx]?-(?:\d|\[)/;
+		const plain = (source: string) =>
+			elementsOf(source, 'Sheet.Content')
+				.filter((node) => /\sside="right"/.test(tagOf(node, source)))
+				.flatMap((node) => classesOf(node, source))
+				.some(
+					({ core, variants }) =>
+						/^p[xr]?-(?!0$)/.test(core) && !variants.includes('data-[side=right]')
+				);
+		expect(plain('<Sheet.Content side="right" class="gap-0 sm:pr-4">x</Sheet.Content>')).toBe(true);
 		expect(
 			Object.entries(components)
-				.filter(([, source]) => plain.test(source))
+				.filter(([, source]) => plain(source))
 				.map(([path]) => path)
 		).toEqual(['/src/lib/components/AppShell.svelte']);
 		// The menu's sheet pads all round (`p-4`) and says its right side by the side.

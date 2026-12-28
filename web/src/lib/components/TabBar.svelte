@@ -31,7 +31,8 @@
 	// show something) they lead somewhere. Where they are wider than the room (a phone) they
 	// scroll sideways in their own row, the current one in view, and the cut edge fades so that
 	// it shows there is more; with `fill` they share a phone's width equally instead. A tab with a
-	// shortcut names it beside its name in a tooltip, as a button with text does.
+	// shortcut names it beside its name in a tooltip, as a button with text does. A tab chosen
+	// keeps the focus: the row stands on the page it leads to.
 	let {
 		label,
 		tabs,
@@ -87,6 +88,7 @@
 	<a
 		{...props}
 		href={tab.href}
+		data-sveltekit-reset={false}
 		aria-current={tab.key === current ? 'page' : undefined}
 		class={cn(
 			'relative inline-flex h-11 shrink-0 items-center justify-center gap-1.5 px-3 text-sm whitespace-nowrap transition-colors max-sm:min-w-11',

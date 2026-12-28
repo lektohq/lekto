@@ -56,6 +56,18 @@ describe('the words of a notification', () => {
 		);
 	});
 
+	it('speaks English to a language it does not have', () => {
+		expect(pushText(payload('waiting', { count: 2 }, 'fr')).title).toBe(
+			m.push_waiting_many({ count: 2 }, { locale: 'en' })
+		);
+	});
+
+	it('takes a title that is no text as none, and a waiting without a count as one', () => {
+		const rule = { count: 1, rule: 'Fristen', title: 7 };
+		expect(pushText(payload('rule', rule)).title).not.toBe('7');
+		expect(pushText(payload('waiting', {})).title).toBe('Ein Dokument wartet auf Dich');
+	});
+
 	it('speaks the language the device subscribed in', () => {
 		const notice = payload('mailbox_failed', { name: 'Rechnungen' });
 		expect(pushText(notice).title).toBe('Postfach „Rechnungen“ meldet einen Fehler');
@@ -65,10 +77,18 @@ describe('the words of a notification', () => {
 	});
 
 	it('words the other notices and a test', () => {
-		expect(pushText(payload('webhook_disabled', { name: 'HA' })).title).toBe(
-			'Webhook „HA“ wurde pausiert'
-		);
-		expect(pushText(payload('job_failed', {})).title).toBe('Ein Job hat aufgegeben');
+		expect(pushText(payload('webhook_disabled', { name: 'HA' }))).toEqual({
+			title: 'Webhook „HA“ wurde pausiert',
+			body: 'Er ist zu oft gescheitert.'
+		});
+		expect(pushText(payload('mailbox_failed', { name: 'Rechnungen' }))).toEqual({
+			title: 'Postfach „Rechnungen“ meldet einen Fehler',
+			body: 'Lekto kann seine Mails nicht abrufen.'
+		});
+		expect(pushText(payload('job_failed', {}))).toEqual({
+			title: 'Ein Job hat aufgegeben',
+			body: 'Unter System › Jobs steht, welcher.'
+		});
 		const folder = payload('folder_failed', { name: 'Scanner', file: '' });
 		expect(pushText(folder)).toEqual({
 			title: 'Ordner „Scanner“ meldet einen Fehler',
@@ -77,8 +97,12 @@ describe('the words of a notification', () => {
 		expect(pushText(payload('folder_failed', { name: 'Scanner', file: 'scan.pdf' })).body).toBe(
 			'Lekto konnte „scan.pdf“ nicht übernehmen.'
 		);
-		expect(pushText(payload('test', {})).title).toBe('Benachrichtigungen funktionieren');
-		expect(pushText(payload('something new', {})).title).toBe('Benachrichtigungen funktionieren');
+		const test = {
+			title: 'Benachrichtigungen funktionieren',
+			body: 'So sieht eine Nachricht von Lekto aus.'
+		};
+		expect(pushText(payload('test', {}))).toEqual(test);
+		expect(pushText(payload('something new', {}))).toEqual(test);
 	});
 
 	it('words a new proposal: its kind and name, who proposed it and for how many documents', () => {

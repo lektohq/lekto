@@ -5,7 +5,7 @@
  * again, and no count, facet or lens number is asked for. Every other event (received, updated,
  * filed, lane changed, deleted) reads the numbers too.
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents-lists.md`.
  */
 import { NODE_EVENTS, type DocumentEvent } from '#lib/events.svelte.ts';
 

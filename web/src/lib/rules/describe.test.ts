@@ -4,14 +4,18 @@ import { formatList, formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import {
+	ACTION_LABELS,
 	actionTemplate,
+	CHANNEL_LABELS,
+	dateBaseLabel,
 	describeAction,
 	describeCondition,
 	describeDate,
 	describeTriggers,
 	operatorLabel,
 	pathOperatorLabel,
-	problemText
+	problemText,
+	TRIGGER_LABELS
 } from './describe.ts';
 import {
 	LIMITS,
@@ -102,6 +106,29 @@ describe('a fixed value of a field', () => {
 	});
 });
 
+describe('the words of a rule', () => {
+	it('name every action, occasion and channel by its own text', () => {
+		for (const [prefix, labels] of Object.entries({
+			rule_action: ACTION_LABELS,
+			rule_trigger: TRIGGER_LABELS,
+			rule_channel: CHANNEL_LABELS
+		})) {
+			const texts = Object.keys(labels).map((key) => [
+				key,
+				m[`${prefix}_${key}` as keyof typeof m]
+			]);
+			expect(labels).toStrictEqual(Object.fromEntries(texts));
+		}
+	});
+
+	it('tell more from less, and there from missing', () => {
+		expect(operatorLabel('field', 'gt', 'number')).toBe(m.rule_op_number_gt());
+		expect(operatorLabel('field', 'lt', 'number')).toBe(m.rule_op_number_lt());
+		expect(operatorLabel('contact', 'present')).toBe(m.rule_op_present());
+		expect(operatorLabel('contact', 'missing')).toBe(m.rule_op_missing());
+	});
+});
+
 describe('operators in the words of a period', () => {
 	it('starts after, ends before, overlaps', () => {
 		expect(operatorLabel('field', 'gt', 'period')).toBe(m.rule_op_period_gt());
@@ -161,6 +188,16 @@ describe('conditions on the intake folder', () => {
 		expect(pathOperatorLabel('matches')).toBe(m.rule_op_path_matches());
 		expect(pathOperatorLabel('contains')).toBe(m.rule_op_contains());
 		expect(operatorLabel('text', 'matches')).toBe(m.rule_op_matches());
+	});
+});
+
+describe('conditions on what a mail was marked with', () => {
+	it.each([
+		['mail_flag', 'red', m.mail_flag_red()],
+		['mail_importance', 'high', m.mail_importance_high()]
+	] as const)('name the value of %s in words', (field, value, said) => {
+		const condition = { ...newCondition(field), op: 'is' as const, value };
+		expect(describeCondition(condition, lookup).endsWith(said)).toBe(true);
 	});
 });
 
@@ -319,5 +356,32 @@ describe('what is wrong with a part of a rule', () => {
 		[{ code: 'shift', params: { max: 3650 } }, m.rule_error_shift({ max: formatNumber(3650) })]
 	])('names the limit: %o', (problem, text) => {
 		expect(problemText(problem)).toBe(text);
+	});
+});
+
+describe('what a date counts from and is compared with', () => {
+	it.each([
+		['resubmission', m.rule_date_base_resubmission],
+		['retention', m.rule_date_base_retention]
+	] as const)('names the %s by its own words, its operators those of a day', (field, words) => {
+		expect(dateBaseLabel({ base: field, fieldId: null, bound: null }, null)).toBe(words());
+		expect(operatorLabel(field, 'lt')).toBe(operatorLabel('field', 'lt', 'date'));
+		expect(operatorLabel(field, 'lt')).not.toBe(operatorLabel('field', 'lt'));
+	});
+});
+
+describe('a condition on what is chosen by name', () => {
+	const named = lookupOf({
+		...lookup,
+		mailboxes: [{ id: 'm1', name: 'Büro', keywords: [] }],
+		documentTypes: [{ id: 'dt1', name: 'Rechnung' }]
+	});
+
+	it.each([
+		['mail_mailbox', 'm1', 'Büro'],
+		['relation', 'dt1', 'Rechnung']
+	] as const)('names the %s', (field, id, name) => {
+		const node = { ...newCondition(field), op: 'is' as const, value: id };
+		expect(describeCondition(node, named).endsWith(name)).toBe(true);
 	});
 });

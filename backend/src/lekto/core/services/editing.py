@@ -23,7 +23,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-documents.md`.
 
 import asyncio
 import logging
-from collections.abc import Collection, Iterator, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -166,15 +166,19 @@ class EditingService:
         added: Sequence[AddedFile] = (),
         documents: Sequence[DocumentId] = (),
         target: DocumentId | None = None,
+        originals: Mapping[DocumentId, Sha256] | None = None,
     ) -> EditResult:
         """Editors and admins: make `parts` of the document's pages, the pages of `added`
         (sources 1, 2, … in their order) and those of `documents` (the sources after them),
         and store them (see the module). With `documents`, the part that replaces makes the
         next version of `target`, the document or one of them (the document by default).
+        `originals`: the file of each document whose pages the parts were made of, as the
+        caller read it; ConcurrencyError where one has another by now, so that no page is
+        taken for another.
         ValidationError for parts that do not fit the pages (`check_parts`; a merge needs a
         part that replaces and a page of every document), more than `MAX_ADDED` files or
         `MAX_MERGED` documents, a document twice (or the document among `documents`), or a
-        target that is none of them;
+        target or a document in `originals` that is none of them;
         UnsupportedMediaTypeError for an added file that is no PDF or image, and for a mail,
         whose pages are not a file; ValidationError also for a file whose pages cannot be read
         (`_readable`); InvalidTransitionError while one of them is processed; ConcurrencyError
@@ -190,23 +194,28 @@ class EditingService:
         goal = id if target is None else target
         if goal not in involved:
             raise ValidationError("target: the document edited or one of `documents`")
+        read = originals or {}
+        if not set(read) <= set(involved):
+            raise ValidationError("originals: only the document edited and `documents`")
         kinds = [await media_type_of(item.file.path, VERSION_MEDIA_TYPES) for item in added]
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             found = [await _editable(uow, user, each) for each in involved]
+        for document in found:
+            _require_file(document, read.get(document.id, document.sha256))
         async with work_directory() as work:
-            originals = []
+            stored = []
             for number, document in enumerate(found):
                 path = work / f"original-{number}"
                 await self._store.download(original_key(document.sha256), path)
-                originals.append(PageSource(path, document.media_type))
+                stored.append(PageSource(path, document.media_type))
             sources = [
-                originals[0],
+                stored[0],
                 *(
                     PageSource(item.file.path, kind)
                     for item, kind in zip(added, kinds, strict=True)
                 ),
-                *originals[1:],
+                *stored[1:],
             ]
             with _readable():
                 counts = [await self._composer.count_pages(source) for source in sources]
@@ -258,10 +267,7 @@ class EditingService:
             found = []
             for each, sha256 in files.items():
                 document, _ = await controllable_document(uow, user, each, Action.EDIT_PAGES)
-                if document.sha256 != sha256:
-                    raise ConcurrencyError(
-                        "the document's file changed while its pages were edited"
-                    )
+                _require_file(document, sha256)
                 _require_editable(document)
                 found.append(document)
             document = next(item for item in found if item.id == goal)
@@ -440,6 +446,12 @@ async def _move_relations(
         moved.append(replace(relation, newer=newer, older=older))
         await relations.put(moved[-1])
     return moved
+
+
+def _require_file(document: Document, sha256: Sha256) -> None:
+    """ConcurrencyError where the document has another file than `sha256` by now."""
+    if document.sha256 != sha256:
+        raise ConcurrencyError(because(ReasonCode.PAGES_CHANGED_MEANWHILE, document=document.title))
 
 
 def _require_editable(document: Document) -> None:

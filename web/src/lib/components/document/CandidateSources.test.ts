@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
-import { quoted } from '#lib/i18n.ts';
+import { formatPercent, quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { candidateOf, sourceOf } from '#lib/testing/documents.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
@@ -29,5 +29,14 @@ describe('what the signals said about a value, as chips', () => {
 		expect(model.closest('button')).toBeNull();
 		await user.tab();
 		expect(document.activeElement).toBe(numbers[0]);
+	});
+
+	it('says in words of a signal that it was not sure enough', () => {
+		const sources = [sourceOf('signal_llm'), sourceOf('signal_classifier', { names: false })];
+		render(CandidateSources, { candidate: candidateOf('contact-1', 'Muster', sources) });
+		const said = (text: string) => screen.getByText(text, { exact: false }).textContent;
+		expect(said(m.candidate_llm())).not.toContain(m.candidate_weak());
+		const score = formatPercent(0);
+		expect(said(m.candidate_classifier({ score }))).toContain(m.candidate_weak());
 	});
 });

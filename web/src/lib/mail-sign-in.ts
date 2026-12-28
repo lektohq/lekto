@@ -6,6 +6,7 @@ import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';
 import { httpUrl } from '#lib/http-url.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { unsaved } from '#lib/unsaved.svelte.ts';
 import { own } from '#lib/utils.ts';
 
 const TEXTS: Record<string, () => string> = {
@@ -24,13 +25,17 @@ export function mailSignInError(code: string | null | undefined): string | null 
 	return own(TEXTS, code ?? '')?.() ?? null;
 }
 
-/** Send the browser to the provider of the stored mailbox. */
-export async function signInAtProvider(id: string): Promise<void> {
+/** Send the browser to the provider of the stored mailbox; what its dialog holds is stored by
+ * then, so nothing asks. Nobody goes who went on while the address was asked for (`still`);
+ * resolves to whether the browser leaves. */
+export async function signInAtProvider(id: string, still: () => boolean): Promise<boolean> {
 	const { authorization_url } = await unwrap(
 		api.POST('/api/v1/mailboxes/{id}/oauth/sign-in', { params: { path: { id } } })
 	);
 	// Only a web address: the browser is never sent to another scheme from an answer.
 	const target = httpUrl(authorization_url, location.origin);
 	if (!target) throw new Error(m.mail_sign_in_bad_url());
-	window.location.assign(target);
+	if (!still()) return false;
+	void unsaved.pass(() => window.location.assign(target));
+	return true;
 }

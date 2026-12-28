@@ -12,6 +12,7 @@
 	import Upload from '@lucide/svelte/icons/upload';
 	import { toast } from 'svelte-sonner';
 	import ChangeDialog from '#lib/components/ChangeDialog.svelte';
+	import FieldShell from '#lib/components/document/FieldShell.svelte';
 	import HiddenBanner from '#lib/components/document/HiddenBanner.svelte';
 	import KeepingCard from '#lib/components/document/KeepingCard.svelte';
 	import ResubmitDialog from '#lib/components/document/ResubmitDialog.svelte';
@@ -19,6 +20,7 @@
 	import TrashTwin from '#lib/components/document/TrashTwin.svelte';
 	import CodeBlock from '#lib/components/CodeBlock.svelte';
 	import DateTrigger from '#lib/components/rules/DateTrigger.svelte';
+	import RuleChannelSelect from '#lib/components/rules/RuleChannelSelect.svelte';
 	import DocumentRowMenu from '#lib/components/DocumentRowMenu.svelte';
 	import DocumentStateMarks from '#lib/components/DocumentStateMarks.svelte';
 	import EditButton from '#lib/components/EditButton.svelte';
@@ -46,7 +48,11 @@
 	import BeamTitle from '#lib/components/BeamTitle.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
+	import LoadMore from '#lib/components/LoadMore.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
+	import OnDemand from '#lib/components/OnDemand.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
+	import { PartGone } from '#lib/errors.ts';
 	import MasterItemRow from '#lib/components/MasterItemRow.svelte';
 	import MasterRow from '#lib/components/MasterRow.svelte';
 	import TypeAvatar from '#lib/components/TypeAvatar.svelte';
@@ -96,6 +102,7 @@
 	import ConditionRow from '#lib/components/rules/ConditionRow.svelte';
 	import { dropChip, filterChips } from '#lib/filter-chips.ts';
 	import { asRule, FILTER_CONDITION_FIELDS, type FilterNode } from '#lib/filter-tree.ts';
+	import { PagedList } from '#lib/paging.svelte.ts';
 	import { newPeriod } from '#lib/resubmission.ts';
 	import { dateToApi, newCondition } from '#lib/rules/model.ts';
 	import { valuesByKind } from '#lib/filter-values.ts';
@@ -103,7 +110,9 @@
 	import type { FieldDefinition, Lookup } from '#lib/masterdata.svelte.ts';
 	import FormDialog from '#lib/components/FormDialog.svelte';
 	import PasswordDialog from '#lib/components/PasswordDialog.svelte';
+	import ChartTable from '#lib/components/system/ChartTable.svelte';
 	import DecidedViaChoice from '#lib/components/system/DecidedViaChoice.svelte';
+	import { monthLabel } from '#lib/system.ts';
 	import type { DecidedVia } from '#lib/decided-via.ts';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import IdentifiersEditor from '#lib/components/IdentifiersEditor.svelte';
@@ -175,6 +184,9 @@
 	// A page of a log and a question before deleting, to see them here.
 	let page = $state(2);
 	let size = $state(25);
+	// A list that always has another page.
+	const growing = new PagedList<number>(async (after) => ({ items: [1], next: after }));
+	growing.next = 1;
 	let confirming = $state(false);
 
 	const rows = [
@@ -370,7 +382,19 @@
 		needs: [{ kind: 'contact', name: 'Stadtwerke' }],
 		refused: { code: 'preset_unassigned', params: { kind: 'contact', name: 'Stadtwerke' } }
 	};
-	let presetDecisions = $state(new Decisions());
+	let presetDecisions = $state(
+		new Decisions([
+			{
+				kind: 'contact',
+				name: 'Stadtwerke',
+				target: 'map',
+				id: 's1',
+				overwrite: false,
+				enabled: true
+			}
+		])
+	);
+	let openDecisions = $state(new Decisions());
 	let presetTarget = $state('s2');
 	let importingPreset = $state(false);
 	// The editors of a type and a field an import makes, filled in from the preset.
@@ -669,7 +693,8 @@
 	];
 
 	// The bar of the inbox, idle: nothing starts here.
-	const bulkRun = new BulkRun(() => {});
+	const nothing = () => {};
+	const bulkRun = new BulkRun({ onended: nothing, onchanged: nothing, ondetails: nothing });
 </script>
 
 <svelte:head><title>{m.dev_components_title()} · {m.app_name()}</title></svelte:head>
@@ -975,6 +1000,27 @@
 			<Field.Label for="sample-text">{m.dev_sample_input()}</Field.Label>
 			<Textarea id="sample-text" />
 		</Field.Field>
+		<!-- The mailbox of a stored rule, which keeps it. -->
+		<RuleChannelSelect
+			id="sample-channel"
+			label={m.mail_rule_mailbox()}
+			hint={m.mail_rule_mailbox_hint()}
+			value="m1"
+			channels={[{ id: 'm1', name: 'Haushalt' }]}
+			stored
+		/>
+		<!-- A field of a document that got another value while the person typed theirs. -->
+		<FieldShell
+			key="title"
+			label={m.field_title()}
+			inputId="sample-meanwhile"
+			lookup={{ ...SEARCH_LOOKUP, tags: TAGS }}
+			meanwhile={m.dev_sample_document()}
+			onfocus={() => {}}
+			onjump={() => {}}
+		>
+			<Input id="sample-meanwhile" value={m.dev_sample_text()} />
+		</FieldShell>
 		<SearchField bind:value={words} label={m.dev_sample_search_select()}>
 			{#snippet end()}
 				<KeyHint key="/" />
@@ -1055,7 +1101,7 @@
 		/>
 		<!-- The date a retention period counts from, as a type, a type group or a tag has it. -->
 		<div class="max-w-2xl">
-			<DateTrigger date={keepingPeriod} lookup={{ fields: [] }} purpose="retention" />
+			<DateTrigger bind:date={keepingPeriod} lookup={{ fields: [] }} purpose="retention" />
 		</div>
 	</section>
 
@@ -1149,6 +1195,17 @@
 				<p class="text-sm">{m.dev_sample_text()}</p>
 			</Card.Root>
 		{/each}
+		<!-- The head brings the gap to the content below it. -->
+		<Card.Root class="max-w-xl">
+			<Card.Header>
+				<Card.Title level={3}>{m.dev_sample_document()}</Card.Title>
+				<Card.Description>{m.dev_sample_text()}</Card.Description>
+				<Card.Action><Button variant="outline">{m.edit_do()}</Button></Card.Action>
+			</Card.Header>
+			<Card.Content>
+				<p class="text-sm">{m.dev_sample_text()}</p>
+			</Card.Content>
+		</Card.Root>
 		<!-- What a machine reads or writes; a secret is selected by one click. -->
 		<div class="flex max-w-xl flex-col gap-3">
 			<CodeBlock label={m.dev_section_cards()} class="max-h-24">{SAMPLE_CODE}</CodeBlock>
@@ -1166,6 +1223,15 @@
 				<p class="py-1 text-sm text-muted-foreground">{m.dev_sample_text()}</p>
 				<p class="py-1 text-sm text-muted-foreground">{m.dev_sample_text()}</p>
 			</FoldedGroup>
+			<!-- The values of a chart. -->
+			<ChartTable
+				label={m.automation_months_label()}
+				columns={[m.date_part_month(), m.lane_green(), m.lane_yellow(), m.lane_red()]}
+				rows={[
+					{ key: 9, name: monthLabel('2026-09-01', false), values: ['30', '10', '5'] },
+					{ key: 10, name: monthLabel('2026-10-01', false), values: ['40', '14', '1'] }
+				]}
+			/>
 		</Card.Root>
 		{#snippet filterValuesSample()}
 			<FilterValues
@@ -1196,13 +1262,18 @@
 			{#each filterChips(chosenFilters, { ...SEARCH_LOOKUP, tags: TAGS }) as chip (chip.key)}
 				<ChosenFilterChip
 					{chip}
-					onremove={async () => (chosenFilters = await dropChip(chosenFilters, chip))}
+					onremove={() =>
+						dropChip(
+							chip,
+							() => chosenFilters,
+							(next) => (chosenFilters = next)
+						)}
 				/>
 			{/each}
 		</div>
 		<Card.Root size="sm" class="flex max-w-3xl flex-col gap-3">
 			<ConditionRow
-				condition={asRule(lensCondition)}
+				bind:condition={() => asRule(lensCondition), (next) => Object.assign(lensCondition, next)}
 				lookup={{ ...SEARCH_LOOKUP, tags: TAGS }}
 				subjects={FILTER_CONDITION_FIELDS}
 				lenses={SAMPLE_LENSES}
@@ -1394,6 +1465,15 @@
 		</SectionTitle>
 		<Loading />
 		<LoadProblem problem={m.error_network()} onretry={() => toast.info(m.dev_sample_button())} />
+		<!-- A failed reload, and a part of the app that did not arrive. -->
+		<PanelState
+			problem={m.dev_sample_text()}
+			loading={false}
+			onretry={() => toast.info(m.dev_sample_button())}
+		>
+			<DetailList class="max-w-md" rows={[[m.dev_sample_table_title(), m.dev_sample_document()]]} />
+		</PanelState>
+		<OnDemand wanted load={() => Promise.reject(new PartGone())} />
 		<span class="flex items-center gap-2 text-sm">
 			{m.dev_section_states()}
 			<AlertDot label={m.error_network()} />
@@ -1404,9 +1484,10 @@
 			total={240}
 			{size}
 			table="jobs"
-			onchange={(next) => (page = next)}
+			onchange={(next) => void (page = next)}
 			onsize={(next) => (size = next)}
 		/>
+		<LoadMore list={growing} />
 		<SortMenu
 			options={SORTS}
 			value={sort}
@@ -1719,16 +1800,16 @@
 				<PresetThingRow
 					thing={PRESET_REFUSED}
 					preview={PRESET_PREVIEW}
-					decisions={presetDecisions}
+					decisions={openDecisions}
 					lookup={PRESET_LOOKUP}
-					ondecide={(decision) => (presetDecisions = presetDecisions.with(decision))}
+					ondecide={(decision) => (openDecisions = openDecisions.with(decision))}
 				/>
 				<PresetReferenceRow
 					reference={{ ...PRESET_PREVIEW.references[0], target: null, id: null }}
 					preview={PRESET_PREVIEW}
-					decisions={presetDecisions}
+					decisions={openDecisions}
 					lookup={PRESET_LOOKUP}
-					ondecide={(decision) => (presetDecisions = presetDecisions.with(decision))}
+					ondecide={(decision) => (openDecisions = openDecisions.with(decision))}
 				/>
 			</Card.Root>
 			<div class="max-w-sm">

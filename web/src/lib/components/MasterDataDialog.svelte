@@ -30,7 +30,7 @@
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
-	import { describeError } from '#lib/errors.ts';
+	import { describeError, FormIncomplete } from '#lib/errors.ts';
 	import { changesOf, type IdentifierRow, refusedRow, rowsOf } from '#lib/identifiers.ts';
 	import { latest } from '#lib/latest.ts';
 	import {
@@ -166,6 +166,8 @@
 	let closed = $state(false);
 	let icon = $state<string | null>(null);
 	let color = $state<string | null>(null);
+	/** What stands in the field of an own colour is none. */
+	let colorUnreadable = $state(false);
 	let keeping = $state<Keeping>('none');
 	let period = $state(newPeriod());
 	// The kind of a new tag, chosen here; what the item is, once that is known.
@@ -337,6 +339,7 @@
 	/** Save; a refused identifier opens its tab and its line, the shell shows the error too. */
 	async function submit() {
 		identifierErrors = {};
+		if (colorUnreadable) throw new FormIncomplete();
 		try {
 			await onsubmit({
 				name: name.trim(),
@@ -474,12 +477,17 @@
 						offered={(tag) => !notParents.has(tag.id)}
 						creating={false}
 						single
+						disabled={readonly}
 					/>
 				</Field.Field>
 				{@render iconField()}
 				<Field.Field>
 					<Field.Label id="{uid}-color-label">{m.master_color()}</Field.Label>
-					<ColorPicker id="{uid}-color" bind:value={color} />
+					<ColorPicker
+						id="{uid}-color"
+						bind:value={color}
+						onunreadable={(is) => (colorUnreadable = is)}
+					/>
 				</Field.Field>
 				<!-- Settings that stay, as switch rows; they take effect with "Speichern". -->
 				{#if !isGroup}
@@ -563,6 +571,7 @@
 						onchange={(next) => (groupIds = next)}
 						oncreated={ontagcreated}
 						creating={draft === null}
+						disabled={readonly}
 					/>
 				</Field.Field>
 			{/if}
@@ -584,6 +593,7 @@
 							selected={topicIds}
 							onchange={(next) => (topicIds = next)}
 							oncreated={ontagcreated}
+							disabled={readonly}
 						/>
 					</Field.Field>
 				{/if}
@@ -596,6 +606,7 @@
 					/>
 					<ChipInput
 						bind:values={aliases}
+						disabled={readonly}
 						labelledby="{uid}-aliases-label"
 						describedby="{uid}-aliases-hint"
 						addLabel={m.alias_add()}
@@ -640,7 +651,6 @@
 							<a
 								href={ruleHref}
 								class="inline-flex items-center gap-1 self-start text-sm text-brand hover:underline"
-								onclick={() => (open = false)}
 							>
 								<Workflow class="size-3.5" aria-hidden="true" />
 								{m.master_title_rule()}
@@ -727,21 +737,21 @@
 			options={[
 				{ value: 'none', label: m.retention_none() },
 				{ value: 'period', label: m.retention_mode_period() },
-				{ value: 'never', label: m.retention_mode_never() }
+				{ value: 'never', label: m.retention_for_good_label() }
 			]}
 			labelledby="{uid}-retention-label"
 			onchange={(value) => (keeping = value as Keeping)}
 		/>
 		{#if keeping === 'period'}
 			<DateTrigger
-				date={period}
+				bind:date={period}
 				lookup={{ fields: fields ?? [] }}
 				purpose="retention"
 				error={periodProblem ? problemText(periodProblem) : undefined}
 				fault={periodProblem?.code === 'shift' ? 'shift' : 'field'}
 			/>
 		{:else if keeping === 'never'}
-			<p class="text-sm text-muted-foreground">{m.retention_never_line()}</p>
+			<p class="text-sm text-muted-foreground">{m.retention_for_good_line()}</p>
 		{:else if scope !== null}
 			<p class="text-sm text-muted-foreground">{m.retention_inherit_line()}</p>
 		{/if}

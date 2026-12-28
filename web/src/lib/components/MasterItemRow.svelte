@@ -78,7 +78,7 @@
 	{lead}
 >
 	{#if phone.current}
-		<span class="line-clamp-2 break-words">{name}</span>
+		<span class="line-clamp-2 max-w-full break-words">{name}</span>
 		{#if chips.length > 0 || about}
 			<span class="flex min-h-6 w-full min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
 				{@render inLine(1)}

@@ -1,8 +1,9 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PhoneSheet from './PhoneSheet.svelte';
 import { elapse, fakeTime } from '#lib/testing/time.ts';
+import { left } from '#lib/testing/layers.ts';
 
 const close = createRawSnippet(() => ({
 	render: () => '<button type="button">Schließen</button>'
@@ -32,7 +33,6 @@ function pull(target: Element, distance: number, ms = 400) {
 
 // Time as events see it is faked; timers run, so that the sheet can leave.
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date', 'performance'] }));
-afterEach(() => vi.useRealTimers());
 
 describe('PhoneSheet', () => {
 	it('stands 85 % high whatever it shows', () => {
@@ -47,6 +47,15 @@ describe('PhoneSheet', () => {
 		const classes = dialog.className.split(' ');
 		expect(classes).toContain('max-h-[85dvh]');
 		expect(classes).not.toContain('data-[side=bottom]:h-[85dvh]');
+	});
+
+	it.each([
+		['takes the whole of a low window', false],
+		['may take the whole of a low window where it fits', true]
+	])('%s', (_name, fit) => {
+		const classes = sheet(fit).dialog.className.split(' ');
+		expect(classes).toContain('low:max-h-dvh');
+		expect(classes.includes('low:data-[side=bottom]:h-dvh')).toBe(!fit);
 	});
 
 	it('takes the focus itself when it opens: no field, and not left behind it', async () => {
@@ -69,7 +78,7 @@ describe('PhoneSheet', () => {
 		// It slides out on its own; the closing animation is off.
 		await waitFor(() => expect(dialog.getAttribute('style')).toContain('animation: none'));
 		await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 	});
 
 	it('closes when flicked down, however short', async () => {

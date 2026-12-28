@@ -30,8 +30,7 @@
 	import ProcessingProgress from '#lib/components/ProcessingProgress.svelte';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
-	import { documentApi, tabHref, type Neighbours } from '#lib/document-view.ts';
+	import { documentApi, tabHref } from '#lib/document-view.ts';
 	import { reportError } from '#lib/errors.ts';
 	import { documentsLink } from '#lib/filters.ts';
 	import { hideDocument, showDocument } from '#lib/hiding.ts';
@@ -62,8 +61,12 @@
 	import HiddenBanner from '#lib/components/document/HiddenBanner.svelte';
 	import DocumentResubmitDialog from '#lib/components/document/DocumentResubmitDialog.svelte';
 	import { heldForTrash, trashDocument } from '#lib/trash.ts';
+	import type { Neighbours } from '#lib/step-places.svelte.ts';
+	import { stillHere } from '#lib/still-here.ts';
+	import { unsaved } from '#lib/unsaved.svelte.ts';
 	import PageEditor from '#lib/components/document/PageEditorOnDemand.svelte';
 	import VersionUpload from '#lib/components/document/VersionUpload.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 
 	type Document = components['schemas']['DocumentDetails'];
 
@@ -152,8 +155,7 @@
 	const replaceable = $derived(canReplaceFile(document, user));
 	const pagesEditable = $derived(canEditPages(document, user));
 
-	async function edited(result: components['schemas']['EditedDocuments'], target: string | null) {
-		toast.success(result.merged.length > 0 ? m.merge_done() : m.page_edit_done());
+	async function edited(target: string | null) {
 		if (target === null) {
 			await leave();
 		} else if (target !== document.id) {
@@ -224,8 +226,17 @@
 	// Out of lists, the search and the counts, at once; the banner shows it again.
 	const hide = () => act(() => hideDocument(document));
 	const unhide = () => act(() => showDocument(document));
-	// Into the trash without asking: the toast takes it back ("Rückgängig").
-	const remove = () => act(() => trashDocument(document), leave);
+	// Into the trash without asking: the toast takes it back ("Rückgängig"). What is typed in the
+	// form and not saved asks before.
+	const remove = () => {
+		const still = here();
+		return unsaved.before(() =>
+			act(
+				() => trashDocument(document),
+				() => still() && leave()
+			)
+		);
+	};
 
 	async function readWithVision() {
 		await readPagesAgain(document.id);
@@ -233,6 +244,7 @@
 		onchanged();
 	}
 
+	const here = stillHere(() => document.id);
 	async function leave() {
 		onleave?.();
 		await leaveDocument(Boolean(inbox));
@@ -260,7 +272,7 @@
 					<LaneBadge lane={document.lane} />
 				{/if}
 			</div>
-			<p class="text-sm text-muted-foreground">
+			<p class="text-sm break-words text-muted-foreground">
 				{document.original_filename} · {m.doc_received({ date: formatDate(document.created_at) })}
 				{#if space}
 					· {spaceLabel(space, users, user?.id)} ·
@@ -474,17 +486,11 @@
 	trigger: Snippet<[Record<string, unknown>]>,
 	shortcut: Shortcut | undefined = undefined
 )}
-	<Tooltip.Root disabled={!phone.current && !hinted(shortcut)}>
-		<Tooltip.Trigger>
-			{#snippet child({ props })}
-				{@render trigger({ ...props, 'aria-keyshortcuts': keyshortcuts(shortcut) })}
-			{/snippet}
-		</Tooltip.Trigger>
-		<Tooltip.Content>
-			{label}
-			<ShortcutKeys {shortcut} plain class="ml-1.5" />
-		</Tooltip.Content>
-	</Tooltip.Root>
+	<Tip text={phone.current || hinted(shortcut) ? label : null} {shortcut}>
+		{#snippet children(props)}
+			{@render trigger({ ...props, 'aria-keyshortcuts': keyshortcuts(shortcut) })}
+		{/snippet}
+	</Tip>
 {/snippet}
 
 <MoveDialog

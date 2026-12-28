@@ -8,8 +8,9 @@
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import { events } from '#lib/events.svelte.ts';
 	import { inbox } from '#lib/inbox.svelte.ts';
-	import { closeWaiting, endForeignSubscription } from '#lib/push-device.ts';
+	import { closeWaiting, settleSubscription } from '#lib/push-device.ts';
 	import { recheckSession, session } from '#lib/session.svelte.ts';
+	import { unsaved } from '#lib/unsaved.svelte.ts';
 	import { uploads } from '#lib/upload.svelte.ts';
 	import { whileVisible } from '#lib/visible.ts';
 
@@ -19,18 +20,19 @@
 	const userId = $derived(session.user?.id ?? null);
 
 	// The installed app's icon shows the caller's own inbox, also while the counter counts
-	// everyone's (web/DESIGN.md, "App"). With nothing waiting, the notification that said so
-	// closes.
+	// everyone's (web/DESIGN.md, "App"), as soon as it is read; until then it stays as a
+	// notification set it. With nothing waiting, the notification that said so closes.
 	$effect(() => {
-		if (!userId) return;
+		if (!userId || inbox.own === null) return;
 		setAppBadge(inbox.own);
 		if (inbox.own === 0) void closeWaiting();
 	});
 
 	// A push subscription this browser still has from someone else (their session ran out, they
-	// never signed out) ends when another user starts the app.
+	// never signed out) ends when another user starts the app; their own stays, also under
+	// another address.
 	$effect(() => {
-		if (userId) void endForeignSubscription();
+		if (userId) void settleSubscription(userId);
 	});
 
 	// After a reconnect the session is asked for anew and the counter read again.
@@ -42,14 +44,27 @@
 		void inbox.refresh();
 	});
 
-	// Back in front, the session is asked for anew.
+	// Back in front, the session is asked for anew; also where the browser brings the page back
+	// as it was left (its back button, from a page elsewhere).
 	$effect(() => {
 		if (!userId) return;
+		// Who sees the page again has not left it: what is unsaved asks as before.
+		const again = () => {
+			unsaved.arrived();
+			void recheckSession();
+		};
 		const seen = () => {
-			if (document.visibilityState === 'visible') void recheckSession();
+			if (document.visibilityState === 'visible') again();
+		};
+		const back = (event: PageTransitionEvent) => {
+			if (event.persisted) again();
 		};
 		document.addEventListener('visibilitychange', seen);
-		return () => document.removeEventListener('visibilitychange', seen);
+		window.addEventListener('pageshow', back);
+		return () => {
+			document.removeEventListener('visibilitychange', seen);
+			window.removeEventListener('pageshow', back);
+		};
 	});
 
 	// Attempts in a row that the API closed; the wait before the next one grows with them.
@@ -104,5 +119,6 @@
 	<OnDemand
 		load={() => import('#lib/components/MasterDataDialogHost.svelte')}
 		wanted={masterDataDialogs.request !== null || masterDataDialogs.nested.length > 0}
+		onfail={() => masterDataDialogs.closeAll()}
 	/>
 {/if}

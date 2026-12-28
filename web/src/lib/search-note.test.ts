@@ -1,10 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PENDING_FOR, SearchNote, SLOW_AFTER } from './search-note.svelte.ts';
 
 const timeout = { code: 'search_embed_timeout', params: { seconds: 5 } } as const;
 
 beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
 
 describe('search note', () => {
 	it('keeps a search by words while the meaning is being made, until asked for it', () => {
@@ -23,6 +22,21 @@ describe('search note', () => {
 		note.withMeaning();
 		expect(note.ratio('Weihnachten')).toBeUndefined();
 		expect(note.about('Weihnachten')).toBeNull();
+	});
+
+	it('asks with the meaning again after another search in between', () => {
+		const note = new SearchNote();
+		note.answered('Weihnachten', { mode: 'words', reason: timeout, meaning_pending: true });
+		note.answered('Gehalt', { mode: 'hybrid', reason: null, meaning_pending: false });
+		expect(note.ratio('Weihnachten')).toBeUndefined();
+	});
+
+	it('offers the meaning also where it is ready later than promised', () => {
+		const note = new SearchNote();
+		note.answered('Weihnachten', { mode: 'words', reason: timeout, meaning_pending: true });
+		vi.advanceTimersByTime(PENDING_FOR);
+		note.meaningReady('Weihnachten');
+		expect(note.about('Weihnachten')).toMatchObject({ pending: false, ready: true });
 	});
 
 	it('says why without promising the meaning, and nothing for a search with meaning', () => {

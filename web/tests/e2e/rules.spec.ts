@@ -1,11 +1,11 @@
 // The rule builder against a real API: a nested rule is built, checked before saving, saved
 // switched off, dry-run on an existing document, switched on and applied (the link keeps the
-// application), changed and left paused, read in an earlier version, opened and saved again
-// unchanged (no new version), and deleted.
+// application), changed and left paused, switched on by its switch, read in an earlier version,
+// opened and saved again unchanged (no new version), and deleted.
 //
-// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-e2e.md`.
 import { expect, type Locator, type Page } from '@playwright/test';
-import { signIn, test } from './fixtures.ts';
+import { expectDeleted, signIn, test } from './fixtures.ts';
 import { watch } from './watch.ts';
 
 const NAME = `e2e-rule-${Date.now()}`;
@@ -24,9 +24,12 @@ test.beforeAll(async ({ admin }) => {
 	await admin.call('patch', `/documents/${created.document}`, { contact_id: created.contact });
 });
 
+// The rule, where the test stopped before deleting it.
+test.afterEach(({ admin }, { status }) =>
+	admin.discard('/rules', created.rule, status === 'passed')
+);
+
 test.afterAll(async ({ admin }) => {
-	// The rule too, where the test stopped before deleting it.
-	await admin.discard('/rules', created.rule);
 	await admin.discardDocuments(created.document);
 	await admin.discard('/tags', created.tag);
 	await admin.discard('/contacts', created.contact);
@@ -64,12 +67,13 @@ test('a rule is built, dry-run, applied, changed and deleted', async ({ page, ad
 	await signIn(page);
 
 	await page.goto('/ui/rules');
-	// The one in the head: without rules the empty list offers a second one.
-	await page.getByRole('link', { name: 'New rule' }).first().click();
+	// By the menu in the head, which stands over an empty list and over a full one.
+	await page.getByRole('button', { name: 'New rule', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Create empty' }).click();
 	await expect(page.getByRole('heading', { name: 'New rule', level: 1 })).toBeVisible();
 
 	// Checked before saving: no name, no value, no action.
-	await page.getByRole('button', { name: 'Save and see what it does' }).click();
+	await page.getByRole('button', { name: 'Save and dry run' }).click();
 	await expect(page.getByText('Give the rule a name.')).toBeVisible();
 	await expect(page.getByText('Add at least one action.')).toBeVisible();
 
@@ -96,7 +100,7 @@ test('a rule is built, dry-run, applied, changed and deleted', async ({ page, ad
 	page.on('request', (request) => {
 		if (request.url().endsWith('/apply/preview')) previews++;
 	});
-	await page.getByRole('button', { name: 'Save and see what it does' }).click();
+	await page.getByRole('button', { name: 'Save and dry run' }).click();
 
 	// Saved switched off; the dry run shows the document, chosen.
 	await page.waitForURL(/\/ui\/rules\/[^/]+\/apply\?saved=1$/);
@@ -125,7 +129,7 @@ test('a rule is built, dry-run, applied, changed and deleted', async ({ page, ad
 	await expect(page.getByRole('link', { name: 'Dry run', exact: true })).toBeVisible();
 	await page.getByRole('link', { name: 'Edit' }).click();
 	await page.getByRole('textbox', { name: 'Name', exact: true }).fill(`${NAME} v2`);
-	await page.getByRole('button', { name: 'Save and see what it does' }).click();
+	await page.getByRole('button', { name: 'Save and dry run' }).click();
 	await page.waitForURL(/\/apply\?saved=1$/);
 	// Left paused: back to the rule without applying.
 	await page.getByRole('link', { name: `${NAME} v2`, exact: true }).click();
@@ -153,6 +157,10 @@ test('a rule is built, dry-run, applied, changed and deleted', async ({ page, ad
 	await expect(page.getByText(`Tag ${created.tag} was not found.`)).toBeVisible();
 	await expect(page.getByRole('switch', { name: `Activate ${NAME} v2` })).not.toBeChecked();
 	await page.unroute('**/api/v1/rules/*');
+	// Taken, it switches the rule on.
+	await page.getByRole('switch', { name: `Activate ${NAME} v2` }).click();
+	await expect(page.getByRole('switch', { name: `Pause ${NAME} v2` })).toBeChecked();
+	expect((await admin.call('get', `/rules/${created.rule}`)).enabled).toBe(true);
 
 	// Version 1 reads as it was.
 	await page.getByRole('link', { name: 'Version 1' }).click();
@@ -161,7 +169,7 @@ test('a rule is built, dry-run, applied, changed and deleted', async ({ page, ad
 
 	// The builder gives an unchanged rule back unchanged: saving makes no version.
 	await page.goto(`${ruleUrl}/edit`);
-	await page.getByRole('button', { name: 'Save and see what it does' }).click();
+	await page.getByRole('button', { name: 'Save and dry run' }).click();
 	await page.waitForURL(ruleUrl);
 	await expect(page.getByRole('link', { name: 'Version 3' })).toHaveCount(0);
 
@@ -169,7 +177,7 @@ test('a rule is built, dry-run, applied, changed and deleted', async ({ page, ad
 	await page.getByRole('button', { name: `Delete “${NAME} v2”` }).click();
 	await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
 	await page.waitForURL('**/ui/rules');
-	await expect(page.getByText(`${NAME} v2`)).toHaveCount(0);
+	await expectDeleted(page, admin, '/rules?include_disabled=true', `${NAME} v2`);
 
 	expect(problems).toEqual([]);
 });

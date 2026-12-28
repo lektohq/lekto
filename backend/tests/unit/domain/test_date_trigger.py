@@ -122,8 +122,8 @@ def test_the_bases_of_a_window_at_the_end_of_the_calendar() -> None:
     ("rule", "language", "label"),
     [
         (DateTrigger(base=DateBase.DOCUMENT_DATE), "de", "Dokumentdatum"),
-        (DateTrigger(base=DateBase.ADDED), "en", "Added"),
-        (DateTrigger(base=DateBase.ADDED), "fr", "Added"),
+        (DateTrigger(base=DateBase.ADDED), "en", "Received"),
+        (DateTrigger(base=DateBase.ADDED), "fr", "Received"),
         (DateTrigger(base=DateBase.FIELD, field_id=FIELD), "de", "Kündbar bis"),
         (
             DateTrigger(base=DateBase.FIELD, field_id=FIELD, bound=Bound.END),

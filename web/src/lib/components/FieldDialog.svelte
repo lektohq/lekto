@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-master-data.md`.
+	import { untrack } from 'svelte';
 	import Braces from '@lucide/svelte/icons/braces';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
@@ -30,7 +31,7 @@
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
-	import { FIELD_TYPES, fieldTypeLabel } from '#lib/fields.ts';
+	import { ASSIGNMENT_LABELS, FIELD_TYPES, fieldTypeLabel } from '#lib/fields.ts';
 	import type { DocumentType, FieldDefinition } from '#lib/masterdata.svelte.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -41,19 +42,13 @@
 	type DataType = components['schemas']['FieldType'];
 	type Assignment = components['schemas']['Assignment'];
 	type Switched = components['schemas']['FieldSwitchOut'];
-
-	/** The longest template of a field (the API's). */
+	type Valued = components['schemas']['FieldDocumentCountOut'];
 
 	/** Where a field's value comes from, as the choice offers it. */
 	const ORIGINS = [
-		{ value: 'auto', icon: ScanText, label: m.field_def_auto, line: m.field_def_auto_line },
-		{ value: 'manual', icon: Pencil, label: m.field_def_manual, line: m.field_def_manual_line },
-		{
-			value: 'template',
-			icon: Braces,
-			label: m.field_def_template,
-			line: m.field_def_template_line
-		}
+		{ value: 'auto', icon: ScanText, line: m.field_def_auto_line },
+		{ value: 'manual', icon: Pencil, line: m.field_def_manual_line },
+		{ value: 'template', icon: Braces, line: m.field_def_template_line }
 	] as const;
 
 	// Add a field definition (`initial` null) or change one: name, description, position, choices,
@@ -106,9 +101,15 @@
 			: ORIGINS.filter((origin) => origin.value !== 'template')
 	);
 	let template = $state('');
-	// A saved template field's: the documents with a value, and those it applies to.
-	let counts = $state<{ valued: number; applies: number } | null>(null);
-	// Saving a template asks first with what it would do to the values (`switched`).
+	// A saved template field's, null while not known: the documents with a value, whoever may read
+	// them, for who may delete the field; and those it applies to, of every user, for an admin.
+	let valued = $state<Valued | null>(null);
+	let applies = $state<number | null>(null);
+	// Those with a value beside those of its types, which leave the trash out.
+	const inUse = $derived(valued && valued.total - valued.trashed);
+	// Saving a template asks first: how many documents have a value it replaces, whoever may read
+	// them (`replaced`), and what becomes of those the person may read (`switched`).
+	let replaced = $state<Valued>({ total: 0, trashed: 0 });
 	let switched = $state<Switched | null>(null);
 	let asking = $state(false);
 	let recomputing = $state(false);
@@ -130,28 +131,48 @@
 		},
 		// A template field's: what Lekto computed, from the start.
 		...(initial?.assignment === 'template'
-			? [{ value: 'values', label: m.master_tab_values(), count: counts?.valued }]
+			? [{ value: 'values', label: m.master_tab_values(), count: inUse ?? undefined }]
 			: counted > 0
 				? [{ value: 'values', label: m.master_tab_values(), count: counted }]
 				: [])
 	]);
 
-	// How many documents have a value and how many it applies to, of every user (admins only).
-	async function loadCounts(field: FieldDefinition) {
-		const count = async (query: { field_id?: string; document_type_id?: string[] }) =>
-			(
-				await unwrap(
-					api.GET('/api/v1/documents/count', { params: { query: { ...query, all_users: true } } })
-				)
-			).total;
+	const countValued = (id: string): Promise<Valued> =>
+		unwrap(api.GET('/api/v1/fields/{id}/documents/count', { params: { path: { id } } }));
+
+	/** `one` or `many` of the documents with a value, and how many of them lie in the trash,
+	 * where no list shows them. */
+	function told(
+		{ total, trashed }: Valued,
+		one: () => string,
+		many: (inputs: { count: string }) => string
+	): string {
+		const text = total === 1 ? one() : many({ count: formatNumber(total) });
+		if (trashed === 0) return text;
+		return `${text} ${m.field_valued_trash({ count: formatNumber(trashed) })}`;
+	}
+
+	async function loadValued({ id }: FieldDefinition) {
 		try {
-			const [valued, applies] = await Promise.all([
-				count({ field_id: field.id }),
-				count({ document_type_id: field.document_type_ids ?? undefined })
-			]);
-			if (open && initial?.id === field.id) counts = { valued, applies };
+			const found = await countValued(id);
+			if (open && initial?.id === id) valued = found;
 		} catch {
-			// The editor stands without the figures.
+			// The questions say that the number is not known.
+		}
+	}
+
+	async function loadApplies({ id, document_type_ids }: FieldDefinition) {
+		try {
+			const { total } = await unwrap(
+				api.GET('/api/v1/documents/count', {
+					params: {
+						query: { document_type_id: document_type_ids ?? undefined, all_users: true }
+					}
+				})
+			);
+			if (open && initial?.id === id) applies = total;
+		} catch {
+			// The editor stands without the figure.
 		}
 	}
 
@@ -166,9 +187,17 @@
 		}
 	}
 
+	// The form starts from the field, or the draft of one, when the dialog opens or shows another
+	// one, never again while it is open; what the person typed and chose stays.
+	let filledFor: string | null = null;
 	$effect(() => {
-		if (!open) return;
-		// What the form starts from: the field, or the draft of one.
+		const key = open ? (initial?.id ?? (draft ? `draft:${draft.field.name}` : 'new')) : null;
+		if (key === filledFor) return;
+		filledFor = key;
+		if (key !== null) untrack(fill);
+	});
+
+	function fill() {
 		const base = initial ?? draft?.field ?? null;
 		tab = 'general';
 		name = base?.name ?? '';
@@ -183,22 +212,52 @@
 		template = base?.template ?? '';
 		position = base?.position ?? 0;
 		values = null;
-		counts = null;
+		valued = null;
+		applies = null;
 		switched = null;
 		if (initial) void loadValues(initial.id);
-		if (initial?.assignment === 'template') void loadCounts(initial);
-	});
+		if (initial?.assignment === 'template') {
+			if (session.may('manage:fields')) void loadValued(initial);
+			if (session.isAdmin) void loadApplies(initial);
+		}
+	}
 
 	const isChoice = $derived((initial?.data_type ?? dataType) === 'choice');
+	// The options as they are typed, one per line.
+	const options = $derived(
+		choices
+			.split('\n')
+			.map((line) => line.trim())
+			.filter(Boolean)
+	);
+	// A saved one is gone or renamed: saving pauses the rules that name it.
+	const optionGone = $derived(
+		initial?.choices.some((choice) => !options.includes(choice)) ?? false
+	);
 	const wasTemplate = $derived(initial?.assignment === 'template');
-	// The documents with a value: counted of every user, else as the list counted them.
-	const valued = $derived(counts?.valued ?? initial?.document_count ?? 0);
 	// A saved field switched to a template, or its template changed: saving asks first.
 	const switching = $derived(
 		initial !== null &&
 			assignment === 'template' &&
 			(!wasTemplate || template.trim() !== (initial.template ?? '').trim())
 	);
+	// On how many of the documents with a value the question counts, where not on all: on those the
+	// person may read, and on the first ones of very many.
+	const countedOn = $derived.by(() => {
+		if (switched === null || switched.checked >= replaced.total) return null;
+		const { checked, documents } = switched;
+		const all = documents >= replaced.total;
+		if (all || checked < documents) {
+			return (all ? m.field_switch_checked : m.field_switch_read_first)({
+				checked: formatNumber(checked),
+				count: formatNumber(all ? replaced.total : documents)
+			});
+		}
+		if (checked === 0) return m.field_switch_unread();
+		return checked === 1
+			? m.field_switch_read_one()
+			: m.field_switch_read({ count: formatNumber(checked) });
+	});
 	// What the template computes and previews with: the field as it is typed (one not saved yet
 	// has no id).
 	const target = $derived<FieldDefinition>({
@@ -214,10 +273,7 @@
 		}),
 		data_type: initial?.data_type ?? dataType,
 		document_type_ids: global ? null : scope,
-		choices: choices
-			.split('\n')
-			.map((line) => line.trim())
-			.filter(Boolean),
+		choices: options,
 		assignment: 'template'
 	});
 	const typeKeys = $derived(
@@ -231,14 +287,19 @@
 
 	async function save() {
 		if (switching && initial) {
-			const found = await unwrap(
-				api.POST('/api/v1/fields/{id}/switch-preview', {
-					params: { path: { id: initial.id } },
-					body: { template: template.trim() }
-				})
-			);
-			if (found.documents > 0) {
+			const { id } = initial;
+			const [all, found] = await Promise.all([
+				countValued(id),
+				unwrap(
+					api.POST('/api/v1/fields/{id}/switch-preview', {
+						params: { path: { id } },
+						body: { template: template.trim() }
+					})
+				)
+			]);
+			if (all.total > 0) {
 				// The editor stays (`stay`); the question saves and closes it.
+				replaced = all;
 				switched = found;
 				asking = true;
 				return;
@@ -249,10 +310,6 @@
 	}
 
 	async function store() {
-		const list = choices
-			.split('\n')
-			.map((line) => line.trim())
-			.filter(Boolean);
 		const document_type_ids = global ? null : scope;
 		const computed = assignment === 'template' ? { template: template.trim() } : {};
 		const requirement = {
@@ -268,7 +325,7 @@
 				position: position ?? 0,
 				document_type_ids,
 				...requirement,
-				...(dataType === 'choice' ? { choices: list } : {})
+				...(dataType === 'choice' ? { choices: options } : {})
 			});
 			return;
 		}
@@ -284,7 +341,7 @@
 						position: position ?? 0,
 						document_type_ids,
 						...requirement,
-						...(dataType === 'choice' ? { choices: list } : {})
+						...(dataType === 'choice' ? { choices: options } : {})
 					}
 				})
 			);
@@ -300,7 +357,7 @@
 						position: position ?? 0,
 						document_type_ids,
 						...requirement,
-						...(initial.data_type === 'choice' ? { choices: list } : {})
+						...(initial.data_type === 'choice' ? { choices: options } : {})
 					}
 				})
 			);
@@ -320,13 +377,7 @@
 				? m.field_recompute_started_one({ name })
 				: m.field_recompute_started({ name, count: formatNumber(documents) });
 		toast.success(said, {
-			action: {
-				label: m.rule_apply_jobs(),
-				onClick: () => {
-					open = false;
-					void goto(systemHref('jobs'));
-				}
-			}
+			action: { label: m.rule_apply_jobs(), onClick: () => void goto(systemHref('jobs')) }
 		});
 	}
 
@@ -342,7 +393,11 @@
 
 <EditorShell
 	bind:open
-	title={initial === null ? m.master_add_field() : readonly ? initial.name : m.field_def_edit()}
+	title={initial === null
+		? m.master_add_field()
+		: readonly
+			? initial.name
+			: m.master_edit({ name: initial.name })}
 	shortTitle={initial === null ? m.master_add_field() : m.master_field()}
 	description={readonly ? readOnlyNote('fields') : draft ? m.preset_draft_hint() : undefined}
 	submitLabel={draft ? m.preset_draft_take() : initial ? m.save() : m.create()}
@@ -351,11 +406,11 @@
 	stay={switching}
 	ondelete={initial && !readonly ? remove : undefined}
 	deleteTitle={m.master_delete({ name: initial?.name ?? '' })}
-	deleteDescription={wasTemplate
-		? valued === 1
-			? m.field_delete_computed_one()
-			: m.field_delete_computed({ count: formatNumber(valued) })
-		: m.master_delete_confirm()}
+	deleteDescription={!wasTemplate
+		? m.master_delete_confirm()
+		: valued === null
+			? m.field_delete_computed_some()
+			: told(valued, m.field_delete_computed_one, m.field_delete_computed)}
 	{tabs}
 	bind:tab
 	fixed
@@ -409,7 +464,7 @@
 						<ChoiceCard name="field-def-assignment" value={origin.value} bind:group={assignment}>
 							<span class="flex items-center gap-1.5 text-sm font-medium">
 								<origin.icon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-								{origin.label()}
+								{ASSIGNMENT_LABELS[origin.value]()}
 							</span>
 							<span class="text-meta text-muted-foreground">{origin.line()}</span>
 						</ChoiceCard>
@@ -444,11 +499,11 @@
 							<RefreshCw aria-hidden="true" />
 							{m.field_recompute()}
 						</Button>
-						{#if counts}
+						{#if applies !== null}
 							<span class="text-meta text-muted-foreground">
-								{counts.applies === 1
+								{applies === 1
 									? m.field_recompute_line_one()
-									: m.field_recompute_line({ count: formatNumber(counts.applies) })}
+									: m.field_recompute_line({ count: formatNumber(applies) })}
 							</span>
 						{/if}
 					</div>
@@ -478,9 +533,9 @@
 			{#if wasTemplate && assignment !== 'template'}
 				<Alert.Root variant="note">
 					<Alert.Description>
-						{valued === 1
-							? m.field_left_template_one()
-							: m.field_left_template({ count: formatNumber(valued) })}
+						{valued === null
+							? m.field_left_template_some()
+							: told(valued, m.field_left_template_one, m.field_left_template)}
 					</Alert.Description>
 				</Alert.Root>
 			{/if}
@@ -510,6 +565,11 @@
 					/>
 					<Textarea id="field-def-choices" bind:value={choices} rows={4} />
 				</Field.Field>
+				{#if optionGone}
+					<Alert.Root variant="note">
+						<Alert.Description>{m.field_def_choices_removed()}</Alert.Description>
+					</Alert.Root>
+				{/if}
 			{/if}
 		{:else if tab === 'types'}
 			<fieldset class="flex flex-col gap-2" aria-labelledby="field-def-scope-label">
@@ -557,7 +617,7 @@
 		{/if}
 	</fieldset>
 	{#if tab === 'values' && initial?.assignment === 'template'}
-		<ComputedValuesTab field={initial} {counts} />
+		<ComputedValuesTab field={initial} valued={inUse} {applies} />
 	{:else if tab === 'values' && values && initial}
 		<FieldValuesTab field={initial} {values} />
 	{/if}
@@ -572,12 +632,11 @@
 <ConfirmDialog
 	bind:open={asking}
 	title={wasTemplate ? m.field_switch_changed_title() : m.field_switch_title()}
-	description={switched?.documents === 1
-		? m.field_switch_text_one({ name: initial?.name ?? '' })
-		: m.field_switch_text({
-				name: initial?.name ?? '',
-				count: formatNumber(switched?.documents ?? 0)
-			})}
+	description={told(
+		replaced,
+		() => m.field_switch_text_one({ name: initial?.name ?? '' }),
+		(inputs) => m.field_switch_text({ name: initial?.name ?? '', ...inputs })
+	)}
 	confirmLabel={wasTemplate ? m.field_switch_changed_confirm() : m.field_switch_confirm()}
 	destructive={false}
 	onconfirm={async () => {
@@ -586,24 +645,22 @@
 	}}
 >
 	{#if switched}
-		<!-- What the job does to the values, counted on those it computed. -->
-		<ul class="flex flex-col text-sm">
-			{#each [{ count: switched.changed, text: m.field_switch_changed() }, { count: switched.emptied, text: m.field_switch_emptied() }, { count: switched.by_person, text: m.field_switch_by_person() }] as row (row.text)}
-				<li class="flex items-baseline gap-3 border-t py-1.5">
-					<span class="min-w-9 text-right text-base font-semibold tabular-nums">
-						{formatNumber(row.count)}
-					</span>
-					<span>{row.text}</span>
-				</li>
-			{/each}
-		</ul>
+		<!-- What the job does to the values, counted on those computed for it: none where the person
+		     may read none of the documents. -->
+		{#if switched.checked > 0}
+			<ul class="flex flex-col text-sm">
+				{#each [{ count: switched.changed, text: m.field_switch_changed() }, { count: switched.emptied, text: m.field_switch_emptied() }, { count: switched.by_person, text: m.field_switch_by_person() }] as row (row.text)}
+					<li class="flex items-baseline gap-3 border-t py-1.5">
+						<span class="min-w-9 text-right text-base font-semibold tabular-nums">
+							{formatNumber(row.count)}
+						</span>
+						<span>{row.text}</span>
+					</li>
+				{/each}
+			</ul>
+		{/if}
 		<p class="text-meta text-muted-foreground">
-			{#if switched.checked < switched.documents}
-				{m.field_switch_checked({
-					checked: formatNumber(switched.checked),
-					count: formatNumber(switched.documents)
-				})}
-			{/if}
+			{countedOn}
 			{m.field_switch_after()}
 		</p>
 	{/if}
@@ -613,11 +670,11 @@
 	<ConfirmDialog
 		bind:open={recomputing}
 		title={m.field_recompute_title({ name: initial.name })}
-		description={counts === null
+		description={applies === null
 			? m.field_recompute_text_some()
-			: counts.applies === 1
+			: applies === 1
 				? m.field_recompute_text_one()
-				: m.field_recompute_text({ count: formatNumber(counts.applies) })}
+				: m.field_recompute_text({ count: formatNumber(applies) })}
 		detail={m.field_recompute_detail()}
 		confirmLabel={m.field_recompute_confirm()}
 		destructive={false}

@@ -1,5 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fakeApi, problem, sentTo, calls } from '#lib/testing/api.ts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeApi, held, problem, sentTo, calls } from '#lib/testing/api.ts';
+import { listedOf, searchPageOf } from '#lib/testing/documents.ts';
+import { elapseUntil } from '#lib/testing/time.ts';
 import { TYPING_PAUSE_MS } from './coalesce.ts';
 import { searchTyped } from './document-search.ts';
 
@@ -19,23 +21,23 @@ function picker() {
 }
 
 beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
 
 describe('the documents a picker finds for what was typed', () => {
 	it('asks after a pause and shows the hits', async () => {
 		const fetchMock = fakeApi({
-			'POST /api/v1/documents/search': () => ({
-				items: [{ document: doc('c', 'Stromrechnung April') }]
-			})
+			'POST /api/v1/documents/search': () =>
+				searchPageOf([listedOf({ id: 'c', title: 'Stromrechnung April' })])
 		});
 		vi.stubGlobal('fetch', fetchMock);
 		const { shown, to } = picker();
 		searchTyped(' Strom ', to);
 		expect(fetchMock).not.toHaveBeenCalled();
 		await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS);
-		await vi.waitFor(() => expect(shown).toEqual([[doc('c', 'Stromrechnung April')]]));
+		await elapseUntil(() => expect(shown).toEqual([[doc('c', 'Stromrechnung April')]]));
 		expect(await sentTo(fetchMock, 'POST /api/v1/documents/search')).toEqual({ q: 'Strom' });
 		expect(calls(fetchMock)[0]).toContain('semantic_ratio=0');
+		// Enough to choose from.
+		expect(calls(fetchMock)[0]).toContain('limit=20');
 	});
 
 	it('falls back on the newest ones by their title where the search does not answer', async () => {
@@ -48,11 +50,33 @@ describe('the documents a picker finds for what was typed', () => {
 		const { shown, to } = picker();
 		searchTyped('miet', to);
 		await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS);
-		await vi.waitFor(() => expect(shown).toEqual([[doc('b', 'Mietvertrag')]]));
+		await elapseUntil(() => expect(shown).toEqual([[doc('b', 'Mietvertrag')]]));
+	});
+
+	it('finds nothing where neither the search answers nor the newest ones are read', async () => {
+		vi.stubGlobal('fetch', fakeApi({ 'POST /api/v1/documents/search': () => problem(503) }));
+		const { shown, to } = picker();
+		searchTyped('miet', { ...to, recent: () => null });
+		await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS);
+		await elapseUntil(() => expect(shown).toEqual([null]));
+	});
+
+	it('shows nothing of a search that fails after the text was changed', async () => {
+		const late = held();
+		const fetchMock = fakeApi({ 'POST /api/v1/documents/search': late.route });
+		vi.stubGlobal('fetch', fetchMock);
+		const { shown, to } = picker();
+		const stop = searchTyped('miet', to);
+		await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS);
+		await elapseUntil(() => expect(late.asked).toBe(1));
+		stop?.();
+		late.answer(problem(503));
+		await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS);
+		expect(shown).toEqual([]);
 	});
 
 	it('keeps what was found until the answer, and shows nothing found without a text', async () => {
-		const fetchMock = fakeApi({ 'POST /api/v1/documents/search': () => ({ items: [] }) });
+		const fetchMock = fakeApi({ 'POST /api/v1/documents/search': () => searchPageOf() });
 		vi.stubGlobal('fetch', fetchMock);
 		const { shown, to } = picker();
 		// Typing on: nothing is shown anew before the answer, and the earlier key asks nothing.
@@ -61,7 +85,7 @@ describe('the documents a picker finds for what was typed', () => {
 		searchTyped('st', to);
 		expect(shown).toEqual([]);
 		await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS);
-		await vi.waitFor(() => expect(shown).toEqual([[]]));
+		await elapseUntil(() => expect(shown).toEqual([[]]));
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		expect(searchTyped('  ', to)).toBeUndefined();
 		expect(shown).toEqual([[], null]);

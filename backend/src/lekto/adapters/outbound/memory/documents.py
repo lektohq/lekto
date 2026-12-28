@@ -138,9 +138,15 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
             ordered = [row for row in ordered if (_trashed_at(row), row.id) < (after.at, after.id)]
         return ordered[offset : offset + limit]
 
-    async def count_trash(self, user: UserId | None, *, space: SpaceId | None = None) -> int:
+    async def count_trash(
+        self, user: UserId | None, *, space: SpaceId | None = None, field: FieldId | None = None
+    ) -> int:
         rows = await self._trash_of(user)
-        return sum(space is None or row.space_id == space for row in rows)
+        return sum(
+            (space is None or row.space_id == space)
+            and (field is None or row.fields.get(field) is not None)
+            for row in rows
+        )
 
     async def dated(
         self,
@@ -261,6 +267,17 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
             offset=offset,
         )
 
+    async def ids(
+        self,
+        filter: DocumentFilter,
+        user: UserId | None,
+        *,
+        order: DocumentOrder = NEWEST_FIRST,
+        limit: int,
+    ) -> list[DocumentId]:
+        found = await self._matching(filter, user)
+        return [item.id for item in sorted(found, key=lambda item: _rank(item, order))[:limit]]
+
     async def ages(
         self, filter: DocumentFilter, *, limit: int
     ) -> list[tuple[DocumentId, date | None, datetime]]:
@@ -292,10 +309,14 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
             if after is None or item.id > after
         ][:limit]
 
-    async def _matching(self, filter: DocumentFilter, user: UserId | None) -> list[Document]:
+    async def _matching(
+        self, filter: DocumentFilter, user: UserId | None, *, with_trash: bool = False
+    ) -> list[Document]:
         documents = (
             [_copy(row) for row in self._all()] if user is None else await self._visible_to(user)
         )
+        if with_trash:
+            documents += await self._trash_of(user)
         groups = await self._groups(filter, user)
         return [document for document in documents if filter.matches(groups.view(document))]
 
@@ -303,10 +324,16 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
         return len(await self._matching(filter, user))
 
     async def matching_ids(
-        self, filter: DocumentFilter, user: UserId | None, among: Collection[DocumentId]
+        self,
+        filter: DocumentFilter,
+        user: UserId | None,
+        among: Collection[DocumentId],
+        *,
+        with_trash: bool = False,
     ) -> set[DocumentId]:
         wanted = set(among)
-        return {item.id for item in await self._matching(filter, user) if item.id in wanted}
+        found = await self._matching(filter, user, with_trash=with_trash)
+        return {item.id for item in found if item.id in wanted}
 
     async def count_grouped(
         self, filter: DocumentFilter, user: UserId | None, by: FacetBy

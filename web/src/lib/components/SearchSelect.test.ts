@@ -3,10 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import { left } from '#lib/testing/layers.ts';
 import { choose, selectedValue } from '#lib/testing/select.ts';
 import SearchSelect from './SearchSelect.svelte';
-import { elapse, fakeTime } from '#lib/testing/time.ts';
+import { elapse, elapseUntil, fakeTime, settled } from '#lib/testing/time.ts';
 
 const OPTIONS = [
 	{ value: 'c1', label: 'Stadtwerke', keywords: 'SWM Energie' },
@@ -40,7 +41,7 @@ describe('SearchSelect', () => {
 		await user.type(within(sheet).getByLabelText(m.assignment_search()), 'stadt');
 		await user.click(within(sheet).getByRole('option', { name: 'Stadtwerke' }));
 		expect(onchange).toHaveBeenLastCalledWith('c1');
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		expect(trigger.textContent).toContain('Stadtwerke');
 	});
 
@@ -102,7 +103,7 @@ describe('SearchSelect', () => {
 		const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
 		const { trigger } = field();
 		await fireEvent.click(trigger);
-		await vi.waitFor(() => screen.getByLabelText(m.assignment_search()));
+		await elapseUntil(() => screen.getByLabelText(m.assignment_search()));
 		await elapse(1000);
 		expect(scroll).not.toHaveBeenCalled();
 		scroll.mockRestore();
@@ -124,6 +125,26 @@ describe('SearchSelect', () => {
 		expect(create).toHaveBeenCalledTimes(1);
 		expect(create).toHaveBeenCalledWith('Bäckerei Muster');
 		expect(trigger.textContent).toContain('Bäckerei Muster');
+	});
+
+	it('offers to make only a name no option has, however it is cased or spaced', async () => {
+		const user = userEvent.setup();
+		const { trigger } = field({ create: vi.fn() });
+		await fireEvent.click(trigger);
+		const search = await screen.findByLabelText(m.assignment_search());
+		await user.type(search, ' stadtwerke ');
+		expect(screen.queryByText(m.create_named({ name: 'stadtwerke' }))).toBeNull();
+		await user.type(search, 'Süd');
+		expect(screen.getByText(m.create_named({ name: 'stadtwerke Süd' }))).toBeTruthy();
+	});
+
+	it('does not open while it is disabled', async () => {
+		const user = userEvent.setup();
+		const { trigger } = field({ disabled: true });
+		expect(isOff(trigger)).toBe(true);
+		await user.click(trigger);
+		await settled();
+		expect(screen.queryByLabelText(m.assignment_search())).toBeNull();
 	});
 
 	it('keeps the value when what was to be made was not', async () => {

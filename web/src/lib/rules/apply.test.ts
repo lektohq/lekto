@@ -1,5 +1,5 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '#lib/api/problem.ts';
 import type { JobKind } from '#lib/jobs.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -27,7 +27,7 @@ const item = (id: string, conflict = false): PreviewItem => ({
 	document_date: null,
 	created_at: '2026-10-08T10:00:00Z',
 	page_count: 1,
-	changes: [{ field: 'tags', old: [], new: ['t'] }],
+	changes: [{ field: 'tags', old: null, new: 't' }],
 	conflicts: conflict
 		? [{ field: 'contact', kind: 'conflict', reason: 'has another contact', reasons: [] }]
 		: [],
@@ -131,6 +131,12 @@ describe('applying a rule', () => {
 			async () => undefined
 		);
 		expect(last.done).toBe(2);
+		// Also while it waits to ask again: then it asks no more, and the page it left stays.
+		const [asked, told] = [vi.fn(async () => application('running', 2)), vi.fn()];
+		const gone = new AbortController();
+		const wait = async () => gone.abort();
+		await follow(application('running', 1), asked, told, gone.signal, wait);
+		expect([asked, told].map((mock) => mock.mock.calls.length)).toEqual([0, 0]);
 	});
 
 	it('counts what a queued application waits for: the pipeline and the other applications', () => {
@@ -208,7 +214,7 @@ describe('the chain of a rule applied to a document', () => {
 				chain: [
 					{
 						space_id: 'house',
-						rules: [report('Rechnungen', [{ field: 'tags', old: [], new: 't1' }])],
+						rules: [report('Rechnungen', [{ field: 'tags', old: null, new: 't1' }])],
 						moved_to: null,
 						looped_to: null,
 						problem: null
@@ -288,13 +294,13 @@ describe('the groups of a dry run', () => {
 
 	it('puts documents the rule changes in the same fields together and says once what is alike', () => {
 		const groups = groupPreview([
+			changing('d', [topic], true),
 			changing('a', [topic, { field: 'title', old: 'x', new: 'A 2026' }]),
 			changing('b', [topic]),
 			changing('c', [
 				{ ...topic, old: 'giro' },
 				{ field: 'title', old: 'y', new: 'C 2026' }
-			]),
-			changing('d', [topic], true)
+			])
 		]);
 		expect(groups.map((group) => group.items.map((entry) => entry.document_id))).toEqual([
 			['a', 'c'],
@@ -310,5 +316,32 @@ describe('the groups of a dry run', () => {
 		// Those with a conflict come last, the conflict said once where it reads the same.
 		expect(groups[2].conflict).toBe(true);
 		expect(groups[2].conflicts.map((note) => note.field)).toEqual(['contact']);
+	});
+
+	it('says every tag a rule adds or removes, in the head or at the document', () => {
+		const added = (tag: string) => ({ field: 'tags', old: null, new: tag });
+		const removed = (tag: string) => ({ field: 'tags', old: tag, new: null });
+		const said = (items: PreviewItem[]) => {
+			const [group, ...others] = groupPreview(items);
+			expect(others).toEqual([]);
+			return [group.shared, ...group.items.map((entry) => ownEffects(entry, group))];
+		};
+		expect(
+			said([changing('a', [added('x'), added('y')]), changing('b', [added('x'), added('y')])])
+		).toEqual([[added('x'), added('y')], [], []]);
+		expect(
+			said([changing('a', [added('x'), added('y')]), changing('b', [added('z'), added('x')])])
+		).toEqual([[added('x')], [added('y')], [added('z')]]);
+		expect(said([changing('a', [removed('x')]), changing('b', [removed('y')])])).toEqual([
+			[],
+			[removed('x')],
+			[removed('y')]
+		]);
+		expect(
+			said([
+				changing('a', [removed('x'), removed('y')]),
+				changing('b', [removed('x'), removed('z')])
+			])
+		).toEqual([[removed('x')], [removed('y')], [removed('z')]]);
 	});
 });

@@ -51,6 +51,17 @@ describe('the shortcuts of every page', () => {
 		expect(actions.go).toHaveBeenCalledTimes(2);
 	});
 
+	it.each([
+		['d', 'documents'],
+		['s', 'spaces'],
+		['r', 'rules'],
+		['w', 'webhooks']
+	])('lead by G and %s to the %s', (letter, area) => {
+		press('g');
+		press(letter);
+		expect(actions.go).toHaveBeenCalledExactlyOnceWith(`/ui/${area}`);
+	});
+
 	it('take the key after G, also where it leads nowhere for the user', () => {
 		press('g');
 		expect(press('u').defaultPrevented).toBe(true);
@@ -95,10 +106,16 @@ describe('the shortcuts of every page', () => {
 		expect(actions.go).not.toHaveBeenCalled();
 		session.characterKeys = true;
 		document.body.innerHTML = '<input />';
-		document
-			.querySelector('input')!
-			.dispatchEvent(new KeyboardEvent('keydown', { key: 'u', bubbles: true, cancelable: true }));
+		const type = (key: string) =>
+			document
+				.querySelector('input')!
+				.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+		type('u');
 		expect(actions.upload).not.toHaveBeenCalled();
+		// The field took the focus after the G.
+		press('g');
+		type('i');
+		expect(actions.go).not.toHaveBeenCalled();
 		document.body.innerHTML = '';
 	});
 });

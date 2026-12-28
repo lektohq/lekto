@@ -38,6 +38,14 @@ describe('TabBar', () => {
 		expect(within(links[2]).getByText('needs a look').className).toContain('sr-only');
 	});
 
+	it('keeps the focus and the place of the page as another tab is chosen', () => {
+		const { nav } = bar('');
+		for (const link of within(nav).getAllByRole('link')) {
+			// SvelteKit's word for it; `focus.spec.ts` presses Enter on each.
+			expect(link.getAttribute('data-sveltekit-reset')).toBe('false');
+		}
+	});
+
 	it('writes a count as the app writes numbers', () => {
 		render(TabBar, {
 			label: 'Tabs',

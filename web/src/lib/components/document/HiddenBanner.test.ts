@@ -1,9 +1,20 @@
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDate, quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { fakeApi, noContent, notFound, recording, type Sent, held } from '#lib/testing/api.ts';
+import {
+	fakeApi,
+	noContent,
+	notFound,
+	problem,
+	recording,
+	type Sent,
+	held
+} from '#lib/testing/api.ts';
+import { isOff } from '#lib/testing/greyed.ts';
+import { ruleOf } from '#lib/testing/rules.ts';
 import { settled } from '#lib/testing/time.ts';
 import HiddenBanner from './HiddenBanner.svelte';
 
@@ -18,7 +29,7 @@ beforeEach(() => {
 		fakeApi(
 			recording(
 				{
-					'GET /api/v1/rules/old': () => ({ id: 'old', name: 'Alte Belege' }),
+					'GET /api/v1/rules/old': () => ruleOf({ id: 'old', name: 'Alte Belege' }),
 					'GET /api/v1/rules/other': () => notFound('rule', 'other'),
 					'DELETE /api/v1/documents/doc-1/hidden': () => noContent()
 				},
@@ -44,10 +55,28 @@ describe('HiddenBanner', () => {
 		expect(screen.getByText(m.hidden_banner_title({ date: formatDate(since) }))).toBeTruthy();
 		expect(screen.getByText(m.hidden_by({ name: 'Erika' }), { exact: false })).toBeTruthy();
 		await userEvent.click(screen.getByRole('button', { name: m.document_unhide() }));
-		await vi.waitFor(() => expect(given.onshown).toHaveBeenCalled());
+		await waitFor(() => expect(given.onshown).toHaveBeenCalled());
 		expect(sent.map((call) => `${call.method} ${call.path}`)).toContain(
 			'DELETE /api/v1/documents/doc-1/hidden'
 		);
+	});
+
+	it('stays hidden, with the reason, when showing it again fails', async () => {
+		const failure = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'DELETE /api/v1/documents/doc-1/hidden': () =>
+					problem(409, { detail: 'It is in the trash.' })
+			})
+		);
+		const given = props({ by: 'erika' });
+		render(HiddenBanner, given);
+		const show = screen.getByRole('button', { name: m.document_unhide() });
+		await userEvent.click(show);
+		await waitFor(() => expect(failure).toHaveBeenCalledExactlyOnceWith('It is in the trash.'));
+		await waitFor(() => expect(isOff(show)).toBe(false));
+		expect(given.onshown).not.toHaveBeenCalled();
 	});
 
 	it('names the rule that hid it, or a rule the caller may not read', async () => {
@@ -56,7 +85,9 @@ describe('HiddenBanner', () => {
 			await screen.findByText(m.hidden_by_rule({ rule: quoted('Alte Belege') }), { exact: false })
 		).toBeTruthy();
 		render(HiddenBanner, props({ rule_id: 'other', rule_version: 1 }));
-		expect(await screen.findByText(m.hidden_by_some_rule(), { exact: false })).toBeTruthy();
+		await waitFor(() => expect(sent.at(-1)?.path).toBe('/api/v1/rules/other'));
+		await settled();
+		expect(screen.getByText(m.hidden_by_some_rule(), { exact: false })).toBeTruthy();
 	});
 
 	it('keeps the rule by its name, asked once, while the view reads the document anew', async () => {
@@ -78,7 +109,7 @@ describe('HiddenBanner', () => {
 			'fetch',
 			fakeApi({
 				'GET /api/v1/rules/old': late.route,
-				'GET /api/v1/rules/new': () => ({ id: 'new', name: 'Neue Belege' })
+				'GET /api/v1/rules/new': () => ruleOf({ id: 'new', name: 'Neue Belege' })
 			})
 		);
 		const given = props({ rule_id: 'old', rule_version: 2 });
@@ -86,7 +117,7 @@ describe('HiddenBanner', () => {
 		await rerender({ ...given, hidden: { ...given.hidden, rule_id: 'new', rule_version: 1 } });
 		const named = m.hidden_by_rule({ rule: quoted('Neue Belege') });
 		expect(await screen.findByText(named, { exact: false })).toBeTruthy();
-		late.answer({ id: 'old', name: 'Alte Belege' });
+		late.answer(ruleOf({ id: 'old', name: 'Alte Belege' }));
 		await settled();
 		expect(screen.getByText(named, { exact: false })).toBeTruthy();
 	});
@@ -96,7 +127,7 @@ describe('HiddenBanner', () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				'GET /api/v1/rules/old': () => ({ id: 'old', name: 'Alte Belege' }),
+				'GET /api/v1/rules/old': () => ruleOf({ id: 'old', name: 'Alte Belege' }),
 				'GET /api/v1/rules/new': next.route
 			})
 		);
@@ -106,7 +137,7 @@ describe('HiddenBanner', () => {
 			await screen.findByText(m.hidden_by_rule({ rule: quoted('Alte Belege') }), { exact: false })
 		).toBeTruthy();
 		await rerender({ ...given, hidden: { ...given.hidden, rule_id: 'new', rule_version: 1 } });
-		await vi.waitFor(() => expect(next.asked).toBe(1));
+		await waitFor(() => expect(next.asked).toBe(1));
 		expect(screen.queryByText(quoted('Alte Belege'), { exact: false })).toBeNull();
 		expect(screen.getByText(m.hidden_by_some_rule(), { exact: false })).toBeTruthy();
 	});

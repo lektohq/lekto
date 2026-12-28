@@ -24,7 +24,7 @@
 	<CommandPrimitive.Input
 		data-slot="command-input"
 		class={cn(
-			'flex h-10 w-full rounded-md bg-transparent py-3 text-sm outline-hidden placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 max-sm:text-base',
+			'flex h-10 w-full rounded-md bg-transparent py-3 text-field outline-hidden placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50',
 			className
 		)}
 		bind:ref

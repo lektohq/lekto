@@ -5,7 +5,8 @@ its MCP server without signing in. It belongs to one user and carries rights: wh
 area by area. It never may more than its user.
 
 Create and revoke tokens in **Settings › API tokens**. A token is shown only once, when it is
-created. Every request sends it as `Authorization: Bearer lekto_…`.
+created; closed before you copied it, Lekto asks first. Every request sends it as
+`Authorization: Bearer lekto_…`.
 
 ## Scopes
 
@@ -23,7 +24,7 @@ Each area has a right to read and one to change (`…:read`, `…:write`).
 
 | Area | What it covers |
 | --- | --- |
-| `documents` | documents with their files, text, facts and relations; the inbox, search, expected documents, events (`GET /events`). Besides `documents:read` and `documents:write`: `documents:count`, the numbers alone (`GET /inbox/summary`, `GET /documents/count`), which reading includes; `documents:upload`, uploading |
+| `documents` | documents with their files, text, facts and relations; the inbox, search, expected documents, events (`GET /events`). Besides `documents:read` and `documents:write`: `documents:count`, the numbers alone (`GET /inbox/summary`, `GET /documents/count`; for who maintains the fields also `GET /fields/{id}/documents/count`), which reading includes; `documents:upload`, uploading |
 | `master_data` | contacts, document types, tags, fields, identifiers |
 | `rules` | rules, their applications, the preview of templates |
 | `spaces` | spaces and their members, the list of users with their state (also deactivated and deleted ones, by name) |
@@ -34,7 +35,7 @@ Each area has a right to read and one to change (`…:read`, `…:write`).
 
 Each operation of the REST API names the right it needs as `x-right` in the OpenAPI document
 (`/api/v1/openapi.json`): a right, `any` (every token, such as `GET /auth/me`) or `session`
-(signing in, the own profile, passwords, two-factor, tokens: never a token). A token without
+(signing in, the own profile, passwords, the second factor, tokens: never a token). A token without
 the right gets `403` with the reason `token_lacks_right` and the right it lacks; a token of a
 scope gets the reasons it always got (`read_only_token`, `upload_only_token`). The MCP server
 shows a token the tools its rights open.
@@ -86,8 +87,8 @@ fetches the mailboxes and keeps its own webhook at Home Assistant's address take
 ## Revoking
 
 Revoking a token in **Settings › API tokens** ends it at once, and deletes the webhooks created
-through it. Changing the password may revoke every token as well. A deactivated user's tokens
-are refused.
+through it; rules that use them are paused. Changing the password may revoke every token as well.
+A deactivated user's tokens are refused.
 
 ## Over the API
 

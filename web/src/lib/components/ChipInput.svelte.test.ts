@@ -35,6 +35,24 @@ describe('ChipInput', () => {
 		expect(props.values).toEqual(['Muster KV']);
 	});
 
+	it('removes the one whose cross is taken, not the first', async () => {
+		const props = field(['Muster AG', 'Muster KV', 'Muster SE']);
+		await userEvent.click(
+			screen.getByRole('button', { name: m.alias_remove({ name: 'Muster KV' }) })
+		);
+		expect(props.values).toEqual(['Muster AG', 'Muster SE']);
+	});
+
+	it('puts what is pasted in lines after what was typed already', async () => {
+		const user = userEvent.setup();
+		const props = field([]);
+		await user.click(screen.getByRole('button', { name: 'Schreibweise' }));
+		const input = screen.getByLabelText('Neue Schreibweise');
+		await user.type(input, 'Muster ');
+		await fireEvent.paste(input, { clipboardData: { getData: () => 'Leben AG\nMuster KV' } });
+		expect(props.values).toEqual(['Muster Leben AG', 'Muster KV']);
+	});
+
 	it('adds what was typed on leaving, each pasted line apart, and leaves on Escape alone', async () => {
 		const user = userEvent.setup();
 		const props = field([]);

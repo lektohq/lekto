@@ -1,27 +1,31 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/plans/trash.md`.
+	// Why it is built so: `.knowledge/plans/trash.md`,
+	// `.knowledge/architecture/lekto-reasons-web-routes-documents.md`.
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import X from '@lucide/svelte/icons/x';
 	import { onMount, type Snippet } from 'svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { toast } from 'svelte-sonner';
 	import { PAGES, documentHref } from '#lib/addresses.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import { bulkDocuments } from '#lib/bulk.ts';
-	import { BulkRun } from '#lib/bulk.svelte.ts';
+	import { BulkRun, type BulkOperation } from '#lib/bulk.svelte.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
 	import { Chosen } from '#lib/chosen.svelte.ts';
 	import BulkHint from '#lib/components/BulkHint.svelte';
 	import BulkSkipped from '#lib/components/BulkSkipped.svelte';
 	import DocumentLink from '#lib/components/DocumentLink.svelte';
 	import { coalesced, LIST_PAUSE_MS } from '#lib/coalesce.ts';
+	import { desktop } from '#lib/desktop.svelte.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import Loading from '#lib/components/Loading.svelte';
+	import LoadMore from '#lib/components/LoadMore.svelte';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import SelectionMode from '#lib/components/SelectionMode.svelte';
 	import SelectionBar from '#lib/components/SelectionBar.svelte';
@@ -34,6 +38,7 @@
 	import { describeError, reportError } from '#lib/errors.ts';
 	import { events } from '#lib/events.svelte.ts';
 	import { formatDate, formatMoment, formatNumber, quoted } from '#lib/i18n.ts';
+	import { latest } from '#lib/latest.ts';
 	import { PageLookup } from '#lib/lookup.svelte.ts';
 	import { spaceLabel } from '#lib/masterdata.svelte.ts';
 	import { PagedList } from '#lib/paging.svelte.ts';
@@ -56,7 +61,7 @@
 	// turns on the selection mode, whose bar restores the chosen ones (on the right, the primary
 	// action; of them the editors', the API skips the others) and, for admins, deletes them for
 	// good after asking (on the left). A reader is offered neither: no selection mode without an
-	// action. On a desktop a table, on a phone rows.
+	// action. On a desktop a table, on a phone and a tablet rows.
 	const list = new PagedList<Document>(async (cursor) => {
 		const page = await unwrap(
 			api.GET('/api/v1/documents/trash', {
@@ -69,19 +74,27 @@
 			})
 		);
 		return { items: page.items, next: page.next_cursor };
-	});
+	}, follow);
 	const lookup = new PageLookup(reportError);
 	const uid = $props.id();
 	let total = $state<number | null>(null);
 	let selectionMode = $state(false);
 	const chosen = new Chosen();
-	let restoring = $state<string | null>(null);
+	// The documents being restored, whose buttons wait: for the API (`false`), then (`true`) for the
+	// list, until it is read again, or could not be: nothing reads it again then before the next
+	// event.
+	const restoring = new SvelteMap<string, boolean>();
 	let asking = $state(false);
-	const run = new BulkRun((taken) => {
+	const run = new BulkRun({
 		// What was chosen while the action ran stays.
-		if (taken) chosen.drop(taken);
-		void refresh();
+		onended: (taken) => chosen.drop(taken ?? []),
+		onchanged: () => refreshSoon(),
+		ondetails: (operation) => (skipped = operation)
 	});
+	// The action whose skipped documents are shown ("Details"), and the titles of all the page
+	// ran actions on: a skipped one may have left the list since.
+	let skipped = $state<BulkOperation | null>(null);
+	let titles = $state.raw<Record<string, string>>({});
 
 	const users = $derived(lookup.value?.users ?? []);
 	const admin = $derived(session.isAdmin);
@@ -106,27 +119,42 @@
 			: undefined
 	);
 
+	const beginCount = latest();
 	async function count() {
+		const current = beginCount();
 		try {
 			const counted = await unwrap(
 				api.GET('/api/v1/documents/trash/count', {
 					params: { query: { all_users: scope.query } }
 				})
 			);
-			total = counted.total;
+			if (current()) total = counted.total;
 		} catch (error) {
-			reportError(error);
+			if (current()) reportError(error);
 		}
 	}
 
-	async function refresh() {
-		await Promise.all([list.refresh(), count()]);
-		chosen.keep(list.items.map((item) => item.id));
+	const beginFollow = latest();
+	/** Let go of what has left the list, once `reading` is through: whether it was read again. */
+	async function follow(reading: Promise<boolean>) {
+		const current = beginFollow();
+		const restored = [...restoring.keys()].filter((id) => restoring.get(id));
+		const read = await reading;
+		if (!current()) return; // the newer read tells what has left
+		if (read) chosen.keep(list.items.map((item) => item.id));
+		for (const id of restored) restoring.delete(id);
 	}
+	function refresh() {
+		void list.refresh();
+		void count();
+	}
+	// An event reads the list again where it stands, at most once in a while; so do an action of
+	// the page, whose own event comes with it, and a reconnect of the event stream.
+	const refreshSoon = coalesced(refresh, LIST_PAUSE_MS);
+	onChange(() => events.generation, refreshSoon);
 
 	$effect(() => {
 		void scope.allUsers;
-		void events.generation;
 		chosen.clear();
 		void list.reload();
 		void count();
@@ -140,17 +168,16 @@
 	onMount(() => {
 		void lookup.load();
 		// A document put there, back or gone for good, here or elsewhere.
-		const reload = coalesced(() => void refresh(), LIST_PAUSE_MS);
 		const stop = events.subscribe((event) => {
 			if (
 				event.type === 'document.trashed' ||
 				event.type === 'document.restored' ||
 				event.type === 'document.deleted'
 			)
-				reload();
+				refreshSoon();
 		});
 		return () => {
-			reload.cancel();
+			refreshSoon.cancel();
 			stop();
 			run.stop();
 		};
@@ -175,28 +202,30 @@
 	}
 
 	async function restore(document: Document) {
-		restoring = document.id;
+		restoring.set(document.id, false);
 		try {
 			await restoreDocument(document.id);
 			toast.success(m.trash_restored_one({ title: quoted(document.title) }));
-			await refresh();
+			restoring.set(document.id, true);
+			refreshSoon();
 		} catch (error) {
+			restoring.delete(document.id);
 			reportError(error);
-		} finally {
-			restoring = null;
 		}
+	}
+
+	/** Run an action on the chosen ones. */
+	function start(kind: 'restore' | 'purge') {
+		titles = { ...titles, ...Object.fromEntries(list.items.map((item) => [item.id, item.title])) };
+		return run.start({ ids: selection, query: {} }, { kind });
 	}
 
 	async function restoreChosen() {
 		try {
-			await run.start({ ids: selection, query: {} }, { kind: 'restore' });
+			await start('restore');
 		} catch (error) {
 			reportError(error);
 		}
-	}
-
-	async function purgeChosen() {
-		await run.start({ ids: selection, query: {} }, { kind: 'purge' });
 	}
 
 	const purgeText = $derived.by(() => {
@@ -261,6 +290,7 @@ Before the count on a desktop, after it on a phone. -->
 			size="sm"
 			class="text-destructive"
 			disabled={selection.length === 0}
+			{busy}
 			onclick={() => (asking = true)}
 		>
 			<Trash2 aria-hidden="true" />
@@ -268,7 +298,7 @@ Before the count on a desktop, after it on a phone. -->
 		</Button>
 	{/if}
 	{#if restorableAny}
-		<Button size="sm" disabled={!restorableChosen} onclick={restoreChosen}>
+		<Button size="sm" disabled={!restorableChosen} {busy} onclick={restoreChosen}>
 			<RotateCcw aria-hidden="true" />
 			{m.trash_restore()}
 		</Button>
@@ -280,21 +310,22 @@ Before the count on a desktop, after it on a phone. -->
 		count={m.selection_selected({ count: formatNumber(selection.length) })}
 		{busy}
 		{lead}
-		trail={phone.current && !busy ? chooser : undefined}
-		hint={busy || run.last || selection.length === 0 ? hint : undefined}
-		actions={busy || !selectable ? undefined : actions}
+		trail={phone.current && !run.operation ? chooser : undefined}
+		hint={run.operation || run.last || selection.length === 0 ? hint : undefined}
+		actions={run.operation || !selectable ? undefined : actions}
 	/>
 {/snippet}
 
 <!-- A list of documents (web/DESIGN.md, "Beam"): the title with the lines below it is the link,
-named by the title, without the eye; a click shows the document in the Beam, a double click or a
-long press opens it. In the selection mode it is the label of the row's box instead, which starts
-it: a tap chooses it. -->
+named by the title, without the eye, and described by the lines; a click shows the document in the
+Beam, a double click or a long press opens it. In the selection mode it is the label of the row's
+box instead, which starts it: a tap chooses it. -->
 {#snippet title(document: Document, below: Snippet<[Document]>, className: string)}
 	<DocumentLink
 		href={documentHref(document.id)}
 		choosing={selecting}
 		labelledby="{uid}-{document.id}"
+		describedby="{uid}-{document.id}-more"
 		onview={() =>
 			openBeam(
 				list.items.map((item) => item.id),
@@ -304,13 +335,13 @@ it: a tap chooses it. -->
 		class={selecting
 			? cn(
 					'flex min-w-0 flex-1 gap-3 rounded-lg',
-					phone.current ? 'items-start' : 'min-h-10 items-center'
+					desktop.current ? 'min-h-10 items-center' : 'items-start'
 				)
 			: cn('group flex min-w-0 flex-col rounded-lg', className)}
 	>
 		{#if selecting}
 			<ChoiceBox
-				class={cn('shrink-0', phone.current && 'mt-0.5')}
+				class={cn('shrink-0', !desktop.current && 'mt-0.5')}
 				checked={chosen.has(document.id)}
 				aria-label={m.bulk_select_document({ title: document.title })}
 				onchange={(event) => chosen.turn(document.id, event.currentTarget.checked)}
@@ -332,11 +363,11 @@ it: a tap chooses it. -->
 	>
 		{document.title}
 	</span>
-	{@render below(document)}
+	<span id="{uid}-{document.id}-more" class="contents">{@render below(document)}</span>
 {/snippet}
 
-<!-- Below the title of a row on a phone: contact · type · space, why and since when, until when. -->
-{#snippet phoneLines(document: Document)}
+<!-- Below the title of a row: contact · type · space, why and since when, until when. -->
+{#snippet rowLines(document: Document)}
 	<span class="truncate text-meta text-muted-foreground">
 		{[metaOf(document), spaceOf(document)].filter(Boolean).join(' · ')}
 	</span>
@@ -365,8 +396,7 @@ it: a tap chooses it. -->
 			variant="outline"
 			size="sm-phone-icon"
 			class="shrink-0"
-			busy={restoring === document.id}
-			disabled={restoring !== null && restoring !== document.id}
+			busy={restoring.has(document.id)}
 			aria-label={m.trash_restore_named({ title: document.title })}
 			onclick={() => restore(document)}
 		>
@@ -401,7 +431,7 @@ it: a tap chooses it. -->
 	{:else if list.empty}
 		<EmptyNote>{m.trash_empty()}</EmptyNote>
 	{:else}
-		{#if phone.current}
+		{#if !desktop.current}
 			<Card.Root size="flush" class="overflow-hidden">
 				<ul class="divide-y" aria-label={m.trash_title()}>
 					{#each list.items as document (document.id)}
@@ -415,7 +445,7 @@ it: a tap chooses it. -->
 							)}
 							onclick={selecting ? (event) => chooseRow(event, document.id) : undefined}
 						>
-							{@render title(document, phoneLines, 'flex-1 gap-0.5')}
+							{@render title(document, rowLines, 'flex-1 gap-0.5')}
 							{#if !selecting}{@render restoreButton(document)}{/if}
 						</li>
 					{/each}
@@ -477,13 +507,7 @@ it: a tap chooses it. -->
 				</Table.Root>
 			</Card.Root>
 		{/if}
-		{#if list.hasMore}
-			<div class="flex justify-center">
-				<Button variant="outline" disabled={list.loading} onclick={() => list.more()}>
-					{m.load_more()}
-				</Button>
-			</div>
-		{/if}
+		<LoadMore {list} />
 	{/if}
 
 	{#if selecting && phone.current}{@render bar()}{/if}
@@ -494,7 +518,7 @@ it: a tap chooses it. -->
 	title={m.trash_purge_title()}
 	description={purgeText}
 	confirmLabel={m.trash_purge()}
-	onconfirm={purgeChosen}
+	onconfirm={() => start('purge')}
 />
 
-<BulkSkipped operation={run.skipped} known={list.items} onclose={() => (run.skipped = null)} />
+<BulkSkipped operation={skipped} lookup={lookup.value} {titles} onclose={() => (skipped = null)} />

@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-pages.md`.
 	import { scrollBehavior } from '#lib/motion.ts';
 	import { formatNumber, formatPercent } from '#lib/i18n.ts';
 	import { cardVariants } from '#lib/components/ui/card/index.ts';
@@ -8,10 +8,12 @@
 	import LayoutGrid from '@lucide/svelte/icons/layout-grid';
 	import Minus from '@lucide/svelte/icons/minus';
 	import Plus from '@lucide/svelte/icons/plus';
+	import { mergeProps } from 'bits-ui';
 	import { getContext, onMount, tick, type Snippet } from 'svelte';
 	import Segmented from '#lib/components/Segmented.svelte';
 	import type { Mark, Place } from '#lib/document-view.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { scrollerOf } from '#lib/scroller.ts';
 	import { cn } from '#lib/utils.ts';
 	import { zoomGestures } from '#lib/viewer/gestures.ts';
 	import {
@@ -32,11 +34,10 @@
 	import IconButton from '#lib/components/IconButton.svelte';
 	import { isKey, SHORTCUTS, wayOf } from '#lib/shortcuts.ts';
 	import { keyshortcuts } from '#lib/shortcut-hints.svelte.ts';
-	import ShortcutKeys from '#lib/components/ShortcutKeys.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import Loading from '#lib/components/Loading.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 
 	// The pages of a document side by side, wrapping into rows: the zoom decides how many stand
 	// in a row (`viewer/zoom.ts`). Ctrl or ⌘ with the wheel, a pinch, the buttons and the keys
@@ -53,6 +54,7 @@
 
 	let {
 		sizes,
+		missing,
 		label,
 		marks = [],
 		loading = false,
@@ -69,6 +71,8 @@
 	}: {
 		/** Each page's size at 100 %, in CSS pixels. */
 		sizes: readonly { width: number; height: number }[];
+		/** The pages that cannot be shown, by their numbers: each says so in its place. */
+		missing?: ReadonlySet<number>;
 		label: string;
 		marks?: readonly Mark[];
 		loading?: boolean;
@@ -204,18 +208,8 @@
 		if (!container) return;
 		const behavior = smooth ? scrollBehavior() : 'auto';
 		const dialog = container.closest('[role="dialog"]');
-		if (!dialog) {
-			window.scrollBy({ top, behavior });
-			return;
-		}
-		for (let node = container.parentElement; node; node = node.parentElement) {
-			const scrolls = ['auto', 'scroll'].includes(getComputedStyle(node).overflowY);
-			if (scrolls && node.scrollHeight > node.clientHeight + 1) {
-				node.scrollBy({ top, behavior });
-				return;
-			}
-			if (node === dialog) return;
-		}
+		if (dialog) scrollerOf(container, dialog)?.scrollBy({ top, behavior });
+		else window.scrollBy({ top, behavior });
 	}
 
 	function choose(next: Layout) {
@@ -382,26 +376,19 @@
 		</IconButton>
 		<!-- The zoom as a button that resets it: what it does as tooltip, the percent as its face
 		     and first in its name. -->
-		<Tooltip.Root>
-			<Tooltip.Trigger>
-				{#snippet child({ props })}
-					<Button
-						{...props}
-						variant="ghost"
-						class="min-w-14 px-2 tabular-nums"
-						aria-label={m.pdf_zoom_reset_at({ percent: formatPercent(zoom) })}
-						aria-keyshortcuts={keyshortcuts(SHORTCUTS.twoPages)}
-						onclick={() => choose('two')}
-					>
-						{formatPercent(zoom)}
-					</Button>
-				{/snippet}
-			</Tooltip.Trigger>
-			<Tooltip.Content>
-				{m.pdf_zoom_reset()}
-				<ShortcutKeys shortcut={SHORTCUTS.twoPages} plain class="ml-1.5" />
-			</Tooltip.Content>
-		</Tooltip.Root>
+		<Tip text={m.pdf_zoom_reset()} shortcut={SHORTCUTS.twoPages}>
+			{#snippet children(props)}
+				<Button
+					{...mergeProps(props, { onclick: () => choose('two') })}
+					variant="ghost"
+					class="min-w-14 px-2 tabular-nums"
+					aria-label={m.pdf_zoom_reset_at({ percent: formatPercent(zoom) })}
+					aria-keyshortcuts={keyshortcuts(SHORTCUTS.twoPages)}
+				>
+					{formatPercent(zoom)}
+				</Button>
+			{/snippet}
+		</Tip>
 		<IconButton
 			onclick={() => zoomTo(zoom * 1.25, center())}
 			label={m.pdf_zoom_in()}
@@ -455,19 +442,23 @@
 			<div class="w-full p-6"><LoadProblem {problem} {onretry} /></div>
 		{:else}
 			{#each sizes as size, index (index)}
-				<!-- A page is an image of the document; its name says which one. -->
+				{@const lost = missing?.has(index + 1)}
+				{@const place = { current: formatNumber(index + 1), total: formatNumber(sizes.length) }}
+				<!-- A page is an image of the document; its name says which one, or that it is missing. -->
 				<div
 					use:watch={index + 1}
 					role="img"
-					aria-label={m.pdf_page({
-						current: formatNumber(index + 1),
-						total: formatNumber(sizes.length)
-					})}
-					class="relative shrink-0 bg-white shadow-sm select-none"
+					aria-label={lost ? m.pdf_page_unreadable(place) : m.pdf_page(place)}
+					class={cn('relative shrink-0 shadow-sm select-none', lost ? 'bg-secondary' : 'bg-white')}
 					style:width={`${size.width * zoom}px`}
 					style:height={`${size.height * zoom}px`}
 				>
 					{@render page(index + 1)}
+					{#if lost}
+						<p class="absolute inset-x-0 top-1/4 px-3 text-center text-sm text-muted-foreground">
+							{m.pdf_page_unreadable(place)}
+						</p>
+					{/if}
 					{#each marks.filter((mark) => mark.page === index + 1) as mark, markIndex (`${mark.key}-${markIndex}`)}
 						{#each mark.boxes as box, boxIndex (boxIndex)}
 							<div

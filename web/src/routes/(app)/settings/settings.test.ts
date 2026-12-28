@@ -3,35 +3,29 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, holdReads, masterData, noContent, problem } from '#lib/testing/api.ts';
+import { calls, fakeApi, held, holdReads, masterData, problem } from '#lib/testing/api.ts';
+import { left } from '#lib/testing/layers.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { shortcutsDialog } from '#lib/shortcuts-dialog.svelte.ts';
 import Page from './+page.svelte';
 import { meOf, sessionOf } from '#lib/testing/session.ts';
 import { settled } from '#lib/testing/time.ts';
+import { linkOf, profileOf } from '#lib/testing/users.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
-const USER = { id: 'u1', username: 'jane' };
-const ME = meOf({ user: { ...USER, display_name: 'Jane Doe', role: 'user', active: true } });
-const PROFILE = {
-	user_id: 'u1',
-	display_name: 'Jane Doe',
-	aliases: [],
-	birth_date: null,
-	email: null,
-	identifiers: [],
-	numbers: []
-};
+const ME = meOf({ user: { username: 'jane', display_name: 'Jane Doe' } });
+const PROFILE = profileOf({ display_name: 'Jane Doe' });
 
 describe('the settings', () => {
 	beforeEach(() => {
-		session.start(sessionOf(USER));
+		session.start(sessionOf(ME.user));
 		goTo('/ui/settings');
 	});
 
@@ -48,7 +42,7 @@ describe('the settings', () => {
 				'GET /api/v1/auth/me': () => ME,
 				'GET /api/v1/auth/me/profile': () => PROFILE,
 				'GET /api/v1/auth/oidc': () =>
-					down ? problem(503, { detail: 'boom' }) : { enabled: false, display_name: null }
+					down ? problem(500, { detail: 'boom' }) : { enabled: false, display_name: null }
 			})
 		);
 		render(Page);
@@ -58,6 +52,42 @@ describe('the settings', () => {
 		expect(await screen.findByRole('navigation', { name: m.settings_tabs() })).toBeTruthy();
 		expect(screen.queryByRole('alert')).toBeNull();
 		expect(screen.queryByText('boom')).toBeNull();
+	});
+
+	it('keeps the recovery codes, shown once, when the account cannot be read anew', async () => {
+		let down = false;
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData(),
+				'GET /api/v1/auth/me': () => ME,
+				'GET /api/v1/auth/me/profile': () => PROFILE,
+				'GET /api/v1/auth/oidc': () =>
+					down ? problem(500) : { enabled: false, display_name: null },
+				'POST /api/v1/auth/totp': () => ({
+					secret: 'ABC',
+					otpauth_uri: 'otpauth://totp/x?secret=ABC'
+				}),
+				'POST /api/v1/auth/totp/confirm': () => {
+					down = true;
+					return { recovery_codes: ['code-one', 'code-two'] };
+				}
+			})
+		);
+		goTo('/ui/settings?tab=sign-in');
+		const user = userEvent.setup();
+		render(Page);
+		await user.click(await screen.findByRole('button', { name: m.totp_setup() }));
+		let dialog = await screen.findByRole('dialog');
+		await user.type(within(dialog).getByLabelText(m.password_current()), 'pw');
+		await user.click(within(dialog).getByRole('button', { name: m.totp_setup() }));
+		await left(dialog);
+		await user.click(await screen.findByRole('button', { name: m.totp_confirm() }));
+		dialog = await screen.findByRole('dialog', { name: m.totp_confirm() });
+		await user.type(within(dialog).getByRole('textbox'), '123456');
+		await user.click(within(dialog).getByRole('button', { name: m.totp_turn_on() }));
+		expect(await screen.findByRole('alert')).toBeTruthy();
+		expect(screen.getByText(/code-one/)).toBeTruthy();
 	});
 
 	it('reads the account once after the profile was saved', async () => {
@@ -108,13 +138,35 @@ describe('the settings', () => {
 		).toBeTruthy();
 	});
 
+	it('ends the other sessions after a question, and says how many', async () => {
+		const said = vi.spyOn(toast, 'success');
+		const end = 'DELETE /api/v1/auth/sessions';
+		const api = fakeApi({
+			...masterData(),
+			'GET /api/v1/auth/me': () => ME,
+			'GET /api/v1/auth/me/profile': () => PROFILE,
+			'GET /api/v1/auth/oidc': () => ({ enabled: false, display_name: null }),
+			[end]: () => ({ ended: 2 })
+		});
+		vi.stubGlobal('fetch', api);
+		goTo('/ui/settings?tab=sign-in');
+		render(Page);
+		const user = userEvent.setup();
+		await user.click(await screen.findByRole('button', { name: m.sessions_end_others() }));
+		const ask = await screen.findByRole('alertdialog');
+		expect(calls(api)).not.toContain(end);
+		await user.click(within(ask).getByRole('button', { name: m.sessions_end_others() }));
+		await waitFor(() => expect(said).toHaveBeenCalledWith(m.sessions_ended({ count: '2' })));
+		expect(calls(api)).toContain(end);
+	});
+
 	it('shows at once that the link to the provider is removed, before the account is read anew', async () => {
 		const api = fakeApi({
 			...masterData(),
-			'GET /api/v1/auth/me': () => ({ ...ME, linked_accounts: [{ issuer: 'i' }] }),
+			'GET /api/v1/auth/me': () => ({ ...ME, linked_accounts: [linkOf()] }),
 			'GET /api/v1/auth/me/profile': () => PROFILE,
 			'GET /api/v1/auth/oidc': () => ({ enabled: true, display_name: 'Muster ID' }),
-			'DELETE /api/v1/auth/oidc/link': () => noContent()
+			'DELETE /api/v1/auth/oidc/link': () => ({ removed: 1 })
 		});
 		vi.stubGlobal('fetch', api);
 		goTo('/ui/settings?tab=sign-in');
@@ -124,7 +176,7 @@ describe('the settings', () => {
 		const ask = await screen.findByRole('alertdialog');
 		holdReads(api);
 		await user.click(within(ask).getByRole('button', { name: m.oidc_unlink() }));
-		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		await left('alertdialog');
 		expect(screen.getByText(m.oidc_not_linked())).toBeTruthy();
 		expect(screen.queryByRole('button', { name: m.oidc_unlink() })).toBeNull();
 	});
@@ -158,7 +210,7 @@ describe('the settings', () => {
 		expect((submit as HTMLButtonElement).disabled).toBe(true);
 		await user.type(within(dialog).getByLabelText(m.password_current()), 'wrong');
 		await user.click(submit);
-		await vi.waitFor(() => expect(dialog.textContent).toContain(m.reason_wrong_password()));
+		await waitFor(() => expect(dialog.textContent).toContain(m.reason_wrong_password()));
 		expect(assign).not.toHaveBeenCalled();
 		const password = within(dialog).getByLabelText(m.password_current());
 		await user.clear(password);
@@ -169,11 +221,79 @@ describe('the settings', () => {
 		);
 		expect(sent).toEqual([{ password: 'wrong' }, { password: 'right' }]);
 	});
+
+	it('sends nobody to the identity provider who left the tab while it was asked for', async () => {
+		const assign = vi.fn();
+		vi.stubGlobal('location', { ...window.location, assign });
+		const linking = held();
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData(),
+				'GET /api/v1/auth/me': () => ME,
+				'GET /api/v1/auth/me/profile': () => PROFILE,
+				'GET /api/v1/auth/oidc': () => ({ enabled: true, display_name: 'Muster ID' }),
+				'POST /api/v1/auth/oidc/link': linking.route
+			})
+		);
+		goTo('/ui/settings?tab=sign-in');
+		render(Page);
+		await userEvent.click(await screen.findByRole('button', { name: m.oidc_link() }));
+		const dialog = await screen.findByRole('dialog');
+		await userEvent.type(within(dialog).getByLabelText(m.password_current()), 'right');
+		await userEvent.click(within(dialog).getByRole('button', { name: m.oidc_link() }));
+		await waitFor(() => expect(linking.asked).toBe(1));
+		goTo('/ui/settings');
+		linking.answer({ authorization_url: 'https://idp.example/authorize?state=s' });
+		await settled();
+		expect(assign).not.toHaveBeenCalled();
+	});
+
+	it('sends the browser to no address of the provider that is no web address', async () => {
+		const assign = vi.fn();
+		vi.stubGlobal('location', { ...window.location, assign });
+		const said = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData(),
+				'GET /api/v1/auth/me': () => ME,
+				'GET /api/v1/auth/me/profile': () => PROFILE,
+				'GET /api/v1/auth/oidc': () => ({ enabled: true, display_name: 'Muster ID' }),
+				'POST /api/v1/auth/oidc/link': () => ({ authorization_url: 'javascript:alert(1)' })
+			})
+		);
+		goTo('/ui/settings?tab=sign-in');
+		render(Page);
+		await userEvent.click(await screen.findByRole('button', { name: m.oidc_link() }));
+		const dialog = await screen.findByRole('dialog');
+		await userEvent.type(within(dialog).getByLabelText(m.password_current()), 'right');
+		await userEvent.click(within(dialog).getByRole('button', { name: m.oidc_link() }));
+		await waitFor(() => expect(said).toHaveBeenCalledExactlyOnceWith(m.oidc_link_bad_url()));
+		expect(assign).not.toHaveBeenCalled();
+	});
+
+	it('neither links nor unlinks an account without a password, and says why', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData(),
+				'GET /api/v1/auth/me': () => ({ ...ME, has_password: false, linked_accounts: [linkOf()] }),
+				'GET /api/v1/auth/me/profile': () => PROFILE,
+				'GET /api/v1/auth/oidc': () => ({ enabled: true, display_name: 'Muster ID' })
+			})
+		);
+		goTo('/ui/settings?tab=sign-in');
+		render(Page);
+		expect(await screen.findByText(m.oidc_unlink_needs_password())).toBeTruthy();
+		expect(screen.queryByRole('button', { name: m.oidc_link() })).toBeNull();
+		expect(screen.queryByRole('button', { name: m.oidc_unlink() })).toBeNull();
+	});
 });
 
 describe('the switch of the shortcuts of one key', () => {
 	beforeEach(() => {
-		session.start(sessionOf(USER));
+		session.start(sessionOf(ME.user));
 		goTo('/ui/settings?tab=profile');
 	});
 

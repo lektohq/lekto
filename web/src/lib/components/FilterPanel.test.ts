@@ -5,23 +5,30 @@ import { describe, expect, it, vi } from 'vitest';
 import { NO_FILTERS, type Filters } from '#lib/filters.ts';
 import { formatList } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { lookupOf } from '#lib/testing/master-data.ts';
+import { lookupOf, spaceOf } from '#lib/testing/master-data.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
-import { knowConditions } from '#lib/testing/refs.ts';
+import { knowConditions, sealedAs } from '#lib/testing/refs.ts';
 import { fakeApi, problem, held, offline, type Route } from '#lib/testing/api.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import {
+	BETRAG,
 	dialog,
+	FAELLIG,
 	facets,
+	followed,
 	lookup,
 	panel,
 	row,
 	rows,
 	sealing,
 	withCounter,
+	withFields,
+	ZAEHLER,
 	completeCondition
 } from '#lib/testing/filter-bar.ts';
 import { choose, optionsOf } from '#lib/testing/select.ts';
 import { settled } from '#lib/testing/time.ts';
+import { left } from '#lib/testing/layers.ts';
 
 describe('FilterPanel', () => {
 	it('shows a row for each kind with what is chosen as chips that let it go', async () => {
@@ -50,8 +57,16 @@ describe('FilterPanel', () => {
 		expect(row(m.facet_type()).textContent).toContain(m.facet_all());
 		expect(row(m.facet_status()).textContent).toContain(m.facet_all());
 		expect(row(m.facet_conditions()).textContent).toContain(m.filter_conditions_hint());
-		// One space: no row of it.
-		expect(screen.queryByRole('group', { name: m.field_space() })).toBeNull();
+	});
+
+	it('has a row for the space only where there are several', async () => {
+		const home = spaceOf({ id: 's1', name: 'Haushalt' });
+		const club = spaceOf({ id: 's2', name: 'Musterverein' });
+		const { rerender } = panel(NO_FILTERS, true, { lookup: { ...lookup, spaces: [home] } });
+		const space = () => screen.queryByRole('group', { name: m.field_space() });
+		expect(space()).toBeNull();
+		await rerender({ lookup: { ...lookup, spaces: [home, club] } });
+		expect(space()).not.toBeNull();
 	});
 
 	it('opens every contact in a dialog, most first, those without documents folded', async () => {
@@ -229,7 +244,7 @@ describe('FilterPanel', () => {
 		await rerender({ filters: { ...NO_FILTERS, contacts: ['mitte', 'süd'] } });
 		expect(rows(list())).toEqual(before);
 		await user.click(within(contacts).getByRole('button', { name: m.facet_done() }));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		contacts = await dialog(user, m.facet_contact());
 		expect(rows(list())).toEqual([
 			'S Süd Wasser 3',
@@ -405,7 +420,7 @@ describe('FilterPanel', () => {
 			inbox: false
 		});
 		await user.click(within(spaces).getByRole('button', { name: m.facet_done() }));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await left('dialog');
 		// Not in the inbox: the chip says so; a tap in the dialog lets it go.
 		expect(
 			within(row(m.facet_status())).getByRole('button', {
@@ -455,7 +470,7 @@ describe('FilterPanel', () => {
 		const { onchange } = panel(NO_FILTERS, true, { lookup: withCounter });
 		const conditions = await dialog(user, m.facet_conditions());
 		// A condition without its field waits.
-		expect(within(conditions).getByText(m.filter_conditions_waiting())).toBeTruthy();
+		expect(await within(conditions).findByText(m.filter_conditions_waiting())).toBeTruthy();
 		await completeCondition(user, conditions);
 		await waitFor(() =>
 			expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r1' })
@@ -489,7 +504,22 @@ describe('FilterPanel', () => {
 		await waitFor(() =>
 			expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r1' })
 		);
-		expect(sealed).toEqual([{ all: [{ ...fact, value: null }], not: false }]);
+		expect(sealed).toEqual([{ all: [fact], not: false }]);
+	});
+
+	it('lets a condition go though its sheet closes before the rest is sealed', async () => {
+		const user = userEvent.setup();
+		const seal = held();
+		sealing(seal.route);
+		await knowConditions('r0', { all: [BETRAG, FAELLIG], not: false });
+		const filters = { ...NO_FILTERS, conditions: 'r0' };
+		const { onchange, unmount } = panel(filters, true, { lookup: withFields });
+		await user.click(within(row(m.facet_conditions())).getByRole('button', { name: /Betrag/ }));
+		await waitFor(() => expect(seal.asked).toBe(1));
+		unmount();
+		seal.answer();
+		await settled();
+		expect(onchange.mock.calls).toEqual([[{ ...filters, conditions: 'r1' }]]);
 	});
 
 	it('shows the field of an older address among the conditions, to let it go', async () => {
@@ -536,6 +566,41 @@ describe('FilterPanel', () => {
 		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r2' });
 	});
 
+	it('opens the conditions once the API has told them', async () => {
+		const user = userEvent.setup();
+		const told = held();
+		sealing(undefined, { told: told.route });
+		panel({ ...NO_FILTERS, conditions: 'told' }, true, { lookup: withFields });
+		const conditions = await dialog(user, m.facet_conditions());
+		expect(within(conditions).getByRole('status').textContent).toBe(m.loading());
+		expect(within(conditions).queryByLabelText(m.rule_condition_field())).toBeNull();
+		told.answer({ ref: 'told', conditions: sealedAs({ all: [BETRAG, FAELLIG] }) });
+		await waitFor(() =>
+			expect(
+				within(conditions)
+					.getAllByLabelText(m.rule_condition_field())
+					.map((each) => each.textContent?.trim())
+			).toEqual(['Betrag', 'Fällig'])
+		);
+		expect(within(conditions).queryByText(m.loading())).toBeNull();
+	});
+
+	it('says of conditions that cannot be read that new ones replace them', async () => {
+		const user = userEvent.setup();
+		const sealed = sealing(undefined, { unread: () => problem(422) });
+		const { onchange, rerender } = panel({ ...NO_FILTERS, conditions: 'unread' }, true, {
+			lookup: withCounter
+		});
+		followed(onchange, rerender);
+		const conditions = await dialog(user, m.facet_conditions());
+		expect(await within(conditions).findByText(m.filter_conditions_unreadable())).toBeTruthy();
+		await completeCondition(user, conditions);
+		await waitFor(() => expect(sealed).toEqual([{ all: [ZAEHLER], not: false }]));
+		await waitFor(() =>
+			expect(within(conditions).queryByText(m.filter_conditions_unreadable())).toBeNull()
+		);
+	});
+
 	describe('clearing the conditions', () => {
 		const fact = { field: 'fact' as const, op: 'present' as const, fact_kind: 'iban' as const };
 
@@ -543,16 +608,19 @@ describe('FilterPanel', () => {
 			const user = userEvent.setup();
 			const sealed = sealing(seal);
 			await knowConditions('r0', { all: [fact], not: false });
-			const { onchange } = panel({ ...NO_FILTERS, conditions: 'r0' });
+			const { onchange, rerender } = panel({ ...NO_FILTERS, conditions: 'r0' }, true, {
+				lookup: withCounter
+			});
 			const conditions = await dialog(user, m.facet_conditions());
 			await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'missing');
-			return { user, sealed, onchange, conditions };
+			return { user, sealed, onchange, rerender, conditions };
 		}
 
 		it('stays cleared when a change still waited for its seal', async () => {
 			const { user, sealed, onchange, conditions } = await changedThenCleared();
 			await user.click(within(conditions).getByRole('button', { name: m.filter_dialog_clear() }));
-			await settled();
+			await user.keyboard('{Escape}'); // seals at once what still waits
+			await left('dialog');
 			await settled();
 			expect(sealed).toEqual([]);
 			expect(onchange.mock.calls.map(([filters]) => filters.conditions)).toEqual([null]);
@@ -567,6 +635,45 @@ describe('FilterPanel', () => {
 			await settled();
 			await settled();
 			expect(onchange.mock.calls.map(([filters]) => filters.conditions)).toEqual([null]);
+		});
+
+		it('says no more why a change of them did not apply', async () => {
+			const { user, conditions } = await changedThenCleared(() => {
+				throw new TypeError('Failed to fetch');
+			});
+			expect(await within(conditions).findByText(m.error_network())).toBeTruthy();
+			await user.click(within(conditions).getByRole('button', { name: m.filter_dialog_clear() }));
+			expect(within(conditions).queryByText(m.error_network())).toBeNull();
+		});
+
+		it('takes a condition completed before the filters follow', async () => {
+			const seal = held();
+			const { user, onchange, rerender, conditions } = await changedThenCleared(seal.route);
+			await user.click(within(conditions).getByRole('button', { name: m.filter_dialog_clear() }));
+			await completeCondition(user, conditions);
+			await waitFor(() => expect(seal.asked).toBe(1));
+			await rerender({ filters: NO_FILTERS });
+			seal.answer();
+			await waitFor(() =>
+				expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r1' })
+			);
+		});
+
+		it('starts the dialog anew, and none of them comes back with the next change', async () => {
+			const user = userEvent.setup();
+			const sealed = sealing();
+			await knowConditions('r0', { all: [BETRAG, FAELLIG], not: false });
+			const { onchange, rerender } = panel({ ...NO_FILTERS, conditions: 'r0' }, true, {
+				lookup: withFields
+			});
+			followed(onchange, rerender);
+			const conditions = await dialog(user, m.facet_conditions());
+			const clear = within(conditions).getByRole('button', { name: m.filter_dialog_clear() });
+			await user.click(clear);
+			await waitFor(() => expect(isOff(clear)).toBe(true)); // the filters hold none
+			expect(await within(conditions).findByText(m.filter_conditions_waiting())).toBeTruthy();
+			await completeCondition(user, conditions);
+			await waitFor(() => expect(sealed).toEqual([{ all: [ZAEHLER], not: false }]));
 		});
 	});
 
@@ -620,6 +727,82 @@ describe('FilterPanel', () => {
 		});
 	});
 
+	describe('changing one condition while another change is being sealed', () => {
+		/** The panel of three conditions, its page following, the answers held. */
+		async function three() {
+			const user = userEvent.setup();
+			const seal = held();
+			const sealed = sealing(seal.route);
+			await knowConditions('r0', { all: [BETRAG, FAELLIG, ZAEHLER], not: false });
+			const { onchange, rerender } = panel({ ...NO_FILTERS, conditions: 'r0' }, true, {
+				lookup: withFields
+			});
+			followed(onchange, rerender);
+			const letGo = (name: RegExp) =>
+				user.click(within(row(m.facet_conditions())).getByRole('button', { name }));
+			return { user, seal, sealed, onchange, letGo };
+		}
+
+		it('lets one go by its chip after what the closed dialog changed', async () => {
+			const { user, seal, sealed, onchange, letGo } = await three();
+			const conditions = await dialog(user, m.facet_conditions());
+			const [first] = within(conditions).getAllByLabelText(m.rule_condition_operator());
+			await choose(user, first, 'missing');
+			await user.keyboard('{Escape}');
+			await waitFor(() => expect(seal.asked).toBe(1));
+			await letGo(/Fällig/);
+			seal.answer();
+			await waitFor(() => expect(seal.asked).toBe(2));
+			seal.answer(undefined, 1);
+			await waitFor(() =>
+				expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r2' })
+			);
+			const missing = { ...BETRAG, op: 'missing' as const };
+			expect(sealed).toEqual([
+				{ all: [missing, FAELLIG, ZAEHLER], not: false },
+				// The rest of what the API answered to the first.
+				sealedAs({ all: [missing, ZAEHLER] })
+			]);
+		});
+
+		it('opens the dialog without one let go by its chip, once that is through', async () => {
+			const { user, seal, letGo } = await three();
+			await letGo(/Betrag/);
+			await waitFor(() => expect(seal.asked).toBe(1));
+			const conditions = await dialog(user, m.facet_conditions());
+			expect(within(conditions).queryByLabelText(m.rule_condition_operator())).toBeNull();
+			seal.answer();
+			await waitFor(() =>
+				expect(within(conditions).getAllByLabelText(m.rule_condition_operator())).toHaveLength(2)
+			);
+		});
+	});
+
+	it('takes the problem under the tree back once a condition is sealed', async () => {
+		const user = userEvent.setup();
+		let refuse = true;
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'POST /api/v1/documents/conditions': async (request) => {
+					if (refuse) return problem(422, { code: 'conditions_too_long', detail: 'too long' });
+					const { conditions } = (await request.json()) as {
+						conditions: Parameters<typeof sealedAs>[0];
+					};
+					return { ref: 'r1', conditions: sealedAs(conditions) };
+				}
+			})
+		);
+		const { onchange } = panel(NO_FILTERS, true, { lookup: withCounter });
+		const conditions = await dialog(user, m.facet_conditions());
+		await completeCondition(user, conditions);
+		await within(conditions).findByText(m.reason_conditions_too_long());
+		refuse = false;
+		await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'missing');
+		await waitFor(() => expect(onchange).toHaveBeenCalled());
+		expect(within(conditions).queryByText(m.reason_conditions_too_long())).toBeNull();
+	});
+
 	describe('closing the dialog of the conditions before a seal is done', () => {
 		async function closedAfterCompleting(answer: Route) {
 			const user = userEvent.setup();
@@ -629,7 +812,7 @@ describe('FilterPanel', () => {
 			const conditions = await dialog(user, m.facet_conditions());
 			await completeCondition(user, conditions);
 			await user.keyboard('{Escape}'); // closes before the moment of the seal is up
-			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			await left('dialog');
 			await settled();
 			await settled();
 			return { told, onchange };

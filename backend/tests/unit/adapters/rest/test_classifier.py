@@ -32,7 +32,7 @@ async def test_status_and_training(api: Api) -> None:
     too_few = await api.client.post(train, headers=auth(admin))
     assert too_few.status_code == 409
     assert too_few.json()["detail"] == (
-        f"0 confirmed documents or decided spaces; training needs {policy.min_examples}"
+        f"training needs {policy.min_examples} confirmed documents or decided spaces; so far: 0"
     )
 
 

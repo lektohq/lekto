@@ -4,8 +4,9 @@
  * (`#lib/mail-rules.ts`), with the conditions on a file and no steps afterwards.
  */
 import type { components } from '#lib/api/schema.ts';
+import { tooLong } from '#lib/characters.ts';
 import { formatNumber, quoted } from '#lib/i18n.ts';
-import type { Space } from '#lib/masterdata.svelte.ts';
+import type { IntakeSpace } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import {
 	fileTypeLabel,
@@ -126,12 +127,15 @@ export function formOf(rule: FolderRule | null, folderId = ''): FolderRuleForm {
 
 /** The problems of the form in words, by key: `name`, `priority`, `folder`, `user`, `space`,
  * and the key of a condition or an empty group (as the document rules' `validate`). */
-export function validate(form: FolderRuleForm, spaces?: readonly Space[]): Record<string, string> {
+export function validate(
+	form: FolderRuleForm,
+	spaces?: readonly IntakeSpace[]
+): Record<string, string> {
 	const problems = headProblems(form, headOf(form), spaces);
 	for (const item of conditionsOf(form.conditions)) {
 		const value = item.value.trim();
 		if (value === '') problems[item.key] = m.rule_error_value();
-		else if (value.length > FOLDER_VALUE_MAX) {
+		else if (tooLong(value, FOLDER_VALUE_MAX)) {
 			problems[item.key] = m.rule_error_text_long({ max: formatNumber(FOLDER_VALUE_MAX) });
 		} else if (item.op === 'matches' && !isPathPattern(value)) {
 			problems[item.key] = m.rule_error_pattern({ max: formatNumber(LIMITS.stars) });

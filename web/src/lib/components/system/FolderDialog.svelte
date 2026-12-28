@@ -70,9 +70,7 @@
 	];
 
 	const creating = $derived(folder === null);
-	const title = $derived(
-		folder ? m.folder_edit_title({ name: folder.name }) : m.folder_new_title()
-	);
+	const title = $derived(folder ? m.folder_edit_title({ name: folder.name }) : m.folder_new());
 
 	// The form, the check of its paths, "Jetzt einlesen", saving and deleting. What the check
 	// found says nothing of other paths: a change of one of them forgets it.
@@ -203,14 +201,15 @@
 			<Button
 				type="button"
 				variant="outline"
-				disabled={!dialog.form.path.trim() || dialog.testing}
+				busy={dialog.testing}
+				disabled={!dialog.form.path.trim()}
 				onclick={dialog.test}
 			>
 				<FolderSearch aria-hidden="true" />
 				{m.folder_check()}
 			</Button>
 			{#if folder?.enabled}
-				<Button type="button" variant="outline" disabled={dialog.running} onclick={dialog.runNow}>
+				<Button type="button" variant="outline" busy={dialog.running} onclick={dialog.runNow}>
 					<RefreshCw aria-hidden="true" />
 					{m.folder_scan()}
 				</Button>

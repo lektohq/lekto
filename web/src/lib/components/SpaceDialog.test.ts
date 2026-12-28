@@ -7,10 +7,18 @@ import SpaceDialog from './SpaceDialog.svelte';
 describe('SpaceDialog', () => {
 	it('fills its fields when it opens, not again while one types', async () => {
 		const user = userEvent.setup();
-		const props = { open: true, title: 'Space', initialName: 'Haushalt', onsubmit: vi.fn() };
+		const props = {
+			open: true,
+			title: 'Space',
+			initialName: 'Haushalt',
+			initialDescription: 'Miete und Strom',
+			onsubmit: vi.fn()
+		};
 		const shown = render(SpaceDialog, props);
 		const name = (await screen.findByLabelText(m.field_name())) as HTMLInputElement;
 		expect(name.value).toBe('Haushalt');
+		const described = screen.getByLabelText(m.space_description()) as HTMLTextAreaElement;
+		expect(described.value).toBe('Miete und Strom');
 		await user.clear(name);
 		await user.type(name, 'Familie');
 		await shown.rerender({ ...props, initialName: 'Haushalt neu' });

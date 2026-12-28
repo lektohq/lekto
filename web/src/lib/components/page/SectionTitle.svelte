@@ -27,7 +27,11 @@
 {#snippet title()}
 	<svelte:element
 		this={`h${level}`}
-		class={cn('font-semibold', size === 'section' ? 'text-lg' : 'text-md leading-tight', className)}
+		class={cn(
+			'font-semibold wrap-anywhere hyphens-auto',
+			size === 'section' ? 'text-lg' : 'text-md leading-tight',
+			className
+		)}
 		{...rest}
 	>
 		{@render children()}

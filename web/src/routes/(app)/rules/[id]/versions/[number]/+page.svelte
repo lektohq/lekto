@@ -12,9 +12,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { RuleLoader } from '#lib/rules/page.svelte.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import * as Card from '#lib/components/ui/card/index.ts';
-	import Loading from '#lib/components/Loading.svelte';
 
 	// One saved version of a rule, to read; it offers no restoring.
 	const id = $derived(page.params.id ?? '');
@@ -24,6 +23,9 @@
 	// An address without a number names no version: no "Version NaN" as the title.
 	const heading = $derived(
 		Number.isInteger(number) ? m.rule_version_n({ number }) : m.thing_rule_version()
+	);
+	const title = $derived(
+		version ? m.rule_version_title({ name: version.name, number: version.version }) : heading
 	);
 	const lookup = $derived(loader.lookup);
 	const problem = $derived(loader.problem);
@@ -48,16 +50,11 @@
 </script>
 
 <svelte:head>
-	<title>{heading} · {m.app_name()}</title>
+	<title>{title} · {m.app_name()}</title>
 </svelte:head>
 
 <div class="flex flex-col gap-6">
-	<PageHeader
-		title={version
-			? m.rule_version_title({ name: version.name, number: version.version })
-			: heading}
-		back={{ href: ruleHref(id), label: version?.name ?? m.nav_rules() }}
-	>
+	<PageHeader {title} back={{ href: ruleHref(id), label: version?.name ?? m.nav_rules() }}>
 		{#snippet below()}
 			{#if version}
 				<span class="text-sm text-muted-foreground">
@@ -69,11 +66,8 @@
 			{/if}
 		{/snippet}
 	</PageHeader>
-	{#if problem}
-		<LoadProblem {problem} onretry={loader.onretry} />
-	{:else if !version}
-		<Loading />
-	{:else}
+	<PanelState {problem} loading={!version} onretry={loader.onretry} />
+	{#if version}
 		<p class="text-sm text-muted-foreground">{m.rule_version_hint()}</p>
 		<Card.Root as="section">
 			<RuleView definition={version} {lookup} />

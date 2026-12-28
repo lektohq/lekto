@@ -36,5 +36,9 @@ describe('the place in a list', () => {
 		returnTo.rememberPlace('inbox', { y: 900, loaded: 60 });
 		expect(returnTo.state.place).toEqual({ y: 1500 });
 		expect(returnTo.inboxState).toEqual({ place: { y: 900, loaded: 60 } });
+		const list = { pathname: '/ui/documents', search: '?tag=t1' };
+		returnTo.rememberDocuments(list, { words: 'Strom', sort: 'title' });
+		expect(returnTo.documents).toBe('/ui/documents?tag=t1');
+		expect(returnTo.state).toEqual({ words: 'Strom', sort: 'title', place: { y: 1500 } });
 	});
 });

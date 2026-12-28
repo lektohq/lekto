@@ -1,18 +1,20 @@
 <script lang="ts" module>
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-ui.md`.
 	import type { VariantProps } from 'tailwind-variants';
+	import { disabledWhen } from '#lib/disabled-when.ts';
 	import { tv } from '#lib/tailwind.ts';
 	import { cn, type WithElementRef } from '#lib/utils.ts';
 	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
 
 	const SM =
-		"relative h-8 gap-1 rounded-lg px-2.5 text-meta max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-1.5 in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3.5";
+		"relative h-8 gap-1 rounded-lg px-2.5 text-meta max-sm:hit-area in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3.5";
 
 	export const buttonVariants = tv({
-		base: "focus-visible:border-ring aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 rounded-xl border border-transparent bg-clip-padding text-sm font-medium aria-invalid:ring-3 active:not-aria-[haspopup]:translate-y-px [&_svg:not([class*='size-'])]:size-4 group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all select-none disabled:pointer-events-none disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+		base: "focus-visible:border-ring aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 rounded-xl border border-transparent bg-clip-padding text-sm font-medium aria-invalid:ring-3 active:not-aria-[haspopup]:translate-y-px [&_svg:not([class*='size-'])]:size-4 group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all select-none motion-reduce:transition-colors disabled:pointer-events-none disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
 		variants: {
 			variant: {
-				default: 'bg-primary text-primary-foreground hover:bg-primary/80',
+				default:
+					'bg-primary text-primary-foreground hover:bg-[color-mix(in_oklch,var(--primary),var(--foreground)_15%)]',
 				outline:
 					'border-border bg-background hover:bg-muted hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 aria-expanded:bg-muted aria-expanded:text-foreground',
 				secondary:
@@ -20,7 +22,7 @@
 				ghost:
 					'hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
 				destructive:
-					'bg-destructive/10 hover:bg-destructive/20 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/20 text-destructive focus-visible:border-destructive/40 dark:hover:bg-destructive/30',
+					'bg-destructive/10 hover:bg-destructive/20 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 text-destructive focus-visible:border-destructive/40',
 				link: 'font-medium text-brand underline-offset-4 hover:underline'
 			},
 			size: {
@@ -34,7 +36,7 @@
 				lg: 'h-12 gap-2 px-5 text-md font-semibold',
 				icon: 'size-10 max-sm:size-11',
 				'icon-sm':
-					'relative size-8 rounded-lg max-sm:after:absolute max-sm:after:-inset-1.5 in-data-[slot=button-group]:rounded-lg',
+					'relative size-8 rounded-lg max-sm:hit-area in-data-[slot=button-group]:rounded-lg',
 				/** An action of a phone's selection bar of four or more: its icon over its word. */
 				stack: "h-14 flex-col gap-1 px-1 text-xs [&_svg:not([class*='size-'])]:size-4.5",
 				/** A text action beside a value, outside running text (`link`): no padding, 24 px high and
@@ -78,16 +80,13 @@
 		...restProps
 	}: ButtonProps = $props();
 
-	// While its action runs a button is held with `aria-disabled`, not `disabled`, and keeps the
-	// focus; the click is swallowed here, the submit of a form with it.
-	function click(event: MouseEvent & { currentTarget: EventTarget & HTMLButtonElement }) {
-		if (busy) {
-			event.preventDefault();
-			event.stopPropagation();
-			return;
-		}
-		(onclick as ((event: MouseEvent) => void) | null | undefined)?.(event);
-	}
+	// While its action runs, and while it is disabled with the focus on it, a button is held with
+	// `aria-disabled`, not `disabled`, and keeps the focus (`disabledWhen`); the click is swallowed,
+	// the submit of a form with it. A link without its `href` is held by its `tabindex`.
+	const swallow = (event: MouseEvent) => {
+		event.preventDefault();
+		event.stopPropagation();
+	};
 </script>
 
 {#if href}
@@ -99,8 +98,8 @@
 		href={disabled || busy ? undefined : href}
 		aria-disabled={disabled || busy}
 		role={disabled || busy ? 'link' : undefined}
-		tabindex={disabled ? -1 : undefined}
-		onclick={onclick as HTMLAnchorAttributes['onclick']}
+		tabindex={disabled ? -1 : busy ? 0 : undefined}
+		onclick={disabled || busy ? swallow : (onclick as HTMLAnchorAttributes['onclick'])}
 		{...restProps}
 	>
 		{@render children?.()}
@@ -112,10 +111,9 @@
 		data-inline={size === 'inline' || undefined}
 		class={cn(buttonVariants({ variant, size }), className)}
 		{type}
-		{disabled}
-		aria-disabled={busy || undefined}
-		onclick={click}
+		{onclick}
 		{...restProps}
+		{@attach disabledWhen(disabled, busy)}
 	>
 		{@render children?.()}
 	</button>

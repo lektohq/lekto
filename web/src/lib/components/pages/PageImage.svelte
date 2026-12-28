@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-pages.md`.
 	import { cn } from '#lib/utils.ts';
 
 	// The image of a page: a page image of the API as an `<img>`; the page of a file about to be

@@ -31,7 +31,7 @@ describe('U, the upload', () => {
 		render(GlobalShortcuts);
 		upload();
 		expect(goto).toHaveBeenCalledWith('/ui/inbox', {
-			state: { upload: true },
+			state: { upload: true, by: 'u1' },
 			persistState: true
 		});
 		expect(uploadDialog.open).toBe(false);

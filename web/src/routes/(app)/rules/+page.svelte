@@ -29,18 +29,15 @@
 	} from '#lib/mail-rule-lookup.ts';
 	import { summaryOf as mailSummary, type MailRule } from '#lib/mail-rules.ts';
 	import { untrack } from 'svelte';
-	import { latest } from '#lib/latest.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import TitlePatternBadge from '#lib/components/rules/TitlePatternBadge.svelte';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { buttonVariants } from '#lib/components/ui/button/index.ts';
-	import { withChanged } from '#lib/entries.ts';
-	import { describeError } from '#lib/errors.ts';
 	import {
 		NO_LOOKUP,
 		type FieldDefinition,
@@ -56,10 +53,10 @@
 	import { switchFolderRule, switchMailRule, switchRule } from '#lib/rules/switch.ts';
 	import { placeLabel, placeOf } from '#lib/rules/places.ts';
 	import { session } from '#lib/session.svelte.ts';
+	import { SwitchList } from '#lib/switch-list.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import PresetNewMenu from '#lib/components/presets/PresetNewMenu.svelte';
-	import Loading from '#lib/components/Loading.svelte';
 
 	type Rule = components['schemas']['RuleOut'];
 
@@ -69,90 +66,71 @@
 	const kind = $derived(
 		(session.may('manage:intake') && ruleChannelOf(page.url.searchParams)) || 'documents'
 	);
-	let mailRules = $state<MailRule[] | null>(null);
-	// What a mail rule names (every space).
+	// What a mail rule names (every space), and what a folder rule does.
 	let mailLookup = $state<MailRuleLookup | null>(null);
-	let folderRules = $state<FolderRule[] | null>(null);
 	let folderLookup = $state<FolderRuleLookup | null>(null);
 
-	// On its own, beside `load`: an answer overtaken by a later load is dropped.
-	const nextChannels = latest();
+	// Each list on its own, its problem too: that stands in its tab alone.
+	const mailRules = new SwitchList<MailRule>(async (current) => {
+		const [found, lookup] = await Promise.all([
+			unwrap(api.GET('/api/v1/mail-rules')),
+			loadMailRuleLookup()
+		]);
+		if (current()) mailLookup = lookup;
+		return found;
+	});
+	const folderRules = new SwitchList<FolderRule>(async (current) => {
+		const [found, lookup] = await Promise.all([
+			unwrap(api.GET('/api/v1/folder-rules')),
+			loadFolderRuleLookup()
+		]);
+		if (current()) folderLookup = lookup;
+		return found;
+	});
 
-	async function loadChannels() {
-		if (!session.may('manage:intake')) return;
-		const current = nextChannels();
-		try {
-			const found = await Promise.all([
-				unwrap(api.GET('/api/v1/mail-rules')),
-				loadMailRuleLookup(),
-				unwrap(api.GET('/api/v1/folder-rules')),
-				loadFolderRuleLookup()
-			]);
-			if (current()) [mailRules, mailLookup, folderRules, folderLookup] = found;
-		} catch (error) {
-			if (current()) problem = describeError(error);
-		}
-	}
-
+	/** Reads again what could not be read, for the other tabs too: their counts stand beside. */
 	function retry() {
-		problem = null;
-		void load();
-		void loadChannels();
+		for (const list of [rules, mailRules, folderRules]) if (list.problem) void list.load();
 	}
 
 	$effect(() => {
-		void session.may('manage:intake');
-		untrack(() => void loadChannels());
+		if (!session.may('manage:intake')) return;
+		untrack(() => {
+			void mailRules.load();
+			void folderRules.load();
+		});
 	});
 
-	let rules = $state<Rule[] | null>(null);
 	let users = $state<UserName[]>([]);
 	let spaces = $state<Space[]>([]);
 	// The fields, for the names of the dates rules run on.
 	let fields = $state<FieldDefinition[]>([]);
 	const lookup = $derived({ ...NO_LOOKUP, fields });
-	let problem = $state<string | null>(null);
-	let busy = $state<string | null>(null);
 
 	const placeName = (rule: Rule) =>
 		placeLabel(placeOf(rule), spaces, users, session.user?.id, m.rule_global);
 
-	const nextRules = latest();
-
-	async function load() {
-		const current = nextRules();
-		try {
-			const [found, names, known, defined] = await Promise.all([
-				unwrap(
-					api.GET('/api/v1/rules', {
-						params: { query: { include_disabled: true, all_users: scope.query } }
-					})
-				),
-				users.length > 0 ? users : unwrap(api.GET('/api/v1/users')),
-				unwrap(api.GET('/api/v1/spaces', { params: { query: { all_users: scope.query } } })),
-				unwrap(api.GET('/api/v1/fields'))
-			]);
-			// An earlier answer arriving late (the toggle switched twice) is dropped.
-			if (!current()) return;
-			[rules, users, spaces, fields, problem] = [found, names, known, defined, null];
-		} catch (error) {
-			if (current()) problem = describeError(error);
-		}
-	}
+	const rules = new SwitchList<Rule>(async (current) => {
+		const [found, names, known, defined] = await Promise.all([
+			unwrap(
+				api.GET('/api/v1/rules', {
+					params: { query: { include_disabled: true, all_users: scope.query } }
+				})
+			),
+			users.length > 0 ? users : unwrap(api.GET('/api/v1/users')),
+			unwrap(api.GET('/api/v1/spaces', { params: { query: { all_users: scope.query } } })),
+			unwrap(api.GET('/api/v1/fields'))
+		]);
+		if (current()) [users, spaces, fields] = [names, known, defined];
+		return found;
+	});
 
 	// Again after a master data dialog saved, and when the scope setting changes.
 	$effect(() => {
 		void masterDataDialogs.changed;
 		void scope.allUsers;
-		untrack(() => void load());
+		untrack(() => void rules.load());
 	});
-
-	async function switchOne(rule: Rule, enabled: boolean) {
-		busy = rule.id;
-		const changed = await switchRule(rule.id, enabled);
-		if (changed && rules) rules = withChanged(rules, changed);
-		busy = null;
-	}
 </script>
 
 <svelte:head><title>{m.nav_rules()} · {m.app_name()}</title></svelte:head>
@@ -168,7 +146,7 @@
 					href={newRuleHref()}
 					kind="rule"
 					title={m.preset_import_rules()}
-					onimported={() => void load()}
+					onimported={() => void rules.load()}
 				/>
 			{:else}
 				<a href={newRuleHref(kind)} class={cn(buttonVariants())}>
@@ -184,25 +162,26 @@
 			label={m.rules_kind()}
 			value={kind}
 			options={[
-				{ value: 'documents', label: m.rules_kind_documents(), count: rules?.length },
-				{ value: 'mail', label: m.rules_kind_mail(), count: mailRules?.length },
-				{ value: 'folder', label: m.rules_kind_folder(), count: folderRules?.length }
+				{ value: 'documents', label: m.rules_kind_documents(), count: rules.items?.length },
+				{ value: 'mail', label: m.rules_kind_mail(), count: mailRules.items?.length },
+				{ value: 'folder', label: m.rules_kind_folder(), count: folderRules.items?.length }
 			]}
 			onchange={(value) =>
-				goto(rulesHref(value === 'documents' ? null : (value as RuleChannelKind)))}
+				goto(rulesHref(value === 'documents' ? null : (value as RuleChannelKind)), {
+					reset: false
+				})}
 			class="self-start"
 		/>
 	{/if}
 
-	{#if problem}
-		<LoadProblem {problem} onretry={retry} />
-	{:else if kind === 'mail'}
-		{#if mailRules && mailLookup}
+	{#if kind === 'mail'}
+		<PanelState problem={mailRules.problem} loading={!mailRules.items} onretry={retry} />
+		{#if mailRules.items && mailLookup}
 			{@const names = mailNames(mailLookup)}
 			<ChannelRulesList
 				kind="mail"
 				channels={mailLookup.mailboxes}
-				bind:rules={mailRules}
+				list={mailRules}
 				channelOf={(rule) => rule.mailbox_id}
 				channelHref={(mailbox) => mailboxHref(mailbox.id)}
 				summaryOf={(rule) => mailSummary(rule, names)}
@@ -217,16 +196,15 @@
 				}}
 				onswitch={(id, enabled) => switchMailRule(id, enabled)}
 			/>
-		{:else}
-			<Loading />
 		{/if}
 	{:else if kind === 'folder'}
-		{#if folderRules && folderLookup}
+		<PanelState problem={folderRules.problem} loading={!folderRules.items} onretry={retry} />
+		{#if folderRules.items && folderLookup}
 			{@const names = folderNames(folderLookup)}
 			<ChannelRulesList
 				kind="folder"
 				channels={folderLookup.folders}
-				bind:rules={folderRules}
+				list={folderRules}
 				channelOf={(rule) => rule.folder_id}
 				channelHref={(folder) => intakeFolderHref(folder.id)}
 				summaryOf={(rule) => folderSummary(rule, names)}
@@ -241,50 +219,49 @@
 				}}
 				onswitch={(id, enabled) => switchFolderRule(id, enabled)}
 			/>
-		{:else}
-			<Loading />
 		{/if}
-	{:else if !rules}
-		<Loading />
-	{:else if rules.length === 0}
-		<EmptyNote>
-			{m.rules_none()}
-			{#snippet action()}
-				<a href={newRuleHref()} class={cn(buttonVariants({ variant: 'outline' }))}>
-					<Plus aria-hidden="true" />
-					{m.rules_new()}
-				</a>
-			{/snippet}
-		</EmptyNote>
 	{:else}
-		<ul class="flex flex-col gap-2">
-			{#each rules as rule (rule.id)}
-				<RuleListRow
-					href={ruleHref(rule.id)}
-					editHref={ruleEditHref(rule.id)}
-					name={rule.name}
-					enabled={rule.enabled}
-					canChange={canChangeRule(rule, session.user, spaces)}
-					busy={busy === rule.id}
-					disabledReason={rule.disabled_reason ? reasonText(rule.disabled_reason) : null}
-					onswitch={(enabled) => switchOne(rule, enabled)}
-				>
-					{#snippet badges()}
-						<Badge variant="note">{placeName(rule)}</Badge>
-						{#if rule.managed_by_document_type_id}
-							<TitlePatternBadge
-								documentTypeId={rule.managed_by_document_type_id}
-								name={rule.name}
-								ruleId={rule.id}
-							/>
-						{/if}
-					{/snippet}
-					{#snippet summary()}
-						{m.rule_priority_short({ priority: rule.priority })} ·
-						{describeTriggers(rule.triggers, rule.date ? dateFromApi(rule.date) : null, lookup)}
-					{/snippet}
-				</RuleListRow>
-			{/each}
-		</ul>
+		<PanelState problem={rules.problem} loading={!rules.items} onretry={retry} />
+		{#if rules.items?.length === 0}
+			<EmptyNote>
+				{m.rules_none()}
+				{#snippet action()}
+					<a href={newRuleHref()} class={cn(buttonVariants({ variant: 'outline' }))}>
+						<Plus aria-hidden="true" />
+						{m.rules_new()}
+					</a>
+				{/snippet}
+			</EmptyNote>
+		{:else if rules.items}
+			<ul class="flex flex-col gap-2">
+				{#each rules.items as rule (rule.id)}
+					<RuleListRow
+						href={ruleHref(rule.id)}
+						editHref={ruleEditHref(rule.id)}
+						name={rule.name}
+						enabled={rule.enabled}
+						canChange={canChangeRule(rule, session.user, spaces)}
+						busy={rules.busy.has(rule.id)}
+						disabledReason={rule.disabled_reason ? reasonText(rule.disabled_reason) : null}
+						onswitch={(enabled) => void rules.switch(rule.id, () => switchRule(rule.id, enabled))}
+					>
+						{#snippet badges()}
+							<Badge variant="note">{placeName(rule)}</Badge>
+							{#if rule.managed_by_document_type_id}
+								<TitlePatternBadge
+									documentTypeId={rule.managed_by_document_type_id}
+									name={rule.name}
+									ruleId={rule.id}
+								/>
+							{/if}
+						{/snippet}
+						{#snippet summary()}
+							{m.rule_priority_short({ priority: rule.priority })} ·
+							{describeTriggers(rule.triggers, rule.date ? dateFromApi(rule.date) : null, lookup)}
+						{/snippet}
+					</RuleListRow>
+				{/each}
+			</ul>
+		{/if}
 	{/if}
 </div>

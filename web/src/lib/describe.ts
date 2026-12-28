@@ -22,6 +22,8 @@ const FIELD_LABELS: Record<string, () => string> = {
 	tags: m.field_tags,
 	document_date: m.field_date,
 	space: m.field_space,
+	// A review a rule asks for, no field of the document.
+	review: m.field_review,
 	correspondent: m.field_contact,
 	// A person's verdict on a document's facts.
 	facts: m.facts_title,

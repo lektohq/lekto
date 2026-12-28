@@ -3,25 +3,38 @@
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
  */
-import { vi } from 'vitest';
+import { expect, vi } from 'vitest';
 import { ApiError } from '#lib/api/problem.ts';
 import type { components } from '#lib/api/schema.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
+import { answerAt } from './answers.ts';
 
 type Schemas = components['schemas'];
 type Problem = Schemas['Problem'];
 type ReasonCode = Schemas['ReasonCode'];
 
-/** A JSON answer; from 400 on a problem (`application/problem+json`), as the API sends it. */
-export function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
-	return new Response(JSON.stringify(body), {
+type Made = { body: unknown; status?: number; headers?: Record<string, string> };
+/** What `json` and `noContent` made a response of: `fakeApi` holds it against the API. */
+const made = new WeakMap<Response, Made>();
+
+/** A JSON answer; from 400 on a problem (`application/problem+json`), as the API sends it. Without
+ * a status a fake API gives it that of the API's success. */
+export function json(body: unknown, status?: number, headers?: Record<string, string>): Response {
+	const response = new Response(JSON.stringify(body), {
 		status,
 		headers: {
-			'content-type': status < 400 ? 'application/json' : 'application/problem+json',
+			'content-type': (status ?? 200) < 400 ? 'application/json' : 'application/problem+json',
 			...headers
 		}
 	});
+	made.set(response, { body, status, headers });
+	return response;
 }
+
+/** What an API newer than this build answers: a value its description does not know yet, so
+ * nothing holds it against that. */
+export const newer = (body: unknown): Response =>
+	new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
 
 /** The titles the API gives its problems (`PROBLEMS` in `adapters/inbound/problems.py`). */
 const TITLES: Record<number, string> = {
@@ -117,7 +130,9 @@ export function problem(
 
 /** An answer without a body (204), as the API gives one to a change that returns nothing. */
 export function noContent(): Response {
-	return new Response(null, { status: 204 });
+	const response = new Response(null, { status: 204 });
+	made.set(response, { body: undefined, status: 204 });
+	return response;
 }
 
 /** A PDF as the API sends a document's file. */
@@ -126,6 +141,10 @@ export function pdf(): Response {
 		headers: { 'content-type': 'application/pdf' }
 	});
 }
+
+/** The worker of PDF.js, which `PdfViewer` loads with it, where a test puts `worker.js` in the
+ * place of its address. */
+export const pdfWorker: Routes = { 'GET /worker.js': () => new Response('') };
 
 /** What the API answers for something that is not there, or not for the caller (`NotFoundError`
  * of the core): `kind` as the core names it (`document`, `document type`, `mailbox`). */
@@ -147,7 +166,8 @@ export function refusal(status: number, parts: ProblemParts = {}): ApiError {
 export const missing = (kind: string, id: string): ApiError => refusal(404, missingParts(kind, id));
 
 type Answer = unknown | Response | Promise<unknown | Response>;
-/** The answer of a fake API to one request: JSON of what it returns, or its response. */
+/** The answer of a fake API to one request: JSON of what it returns, no body for undefined, or
+ * its response. */
 export type Route = (request: Request, url: URL) => Answer;
 /** The routes of a fake API, by `METHOD /path`. */
 export type Routes = Record<string, Route>;
@@ -179,6 +199,7 @@ type MasterData =
 	| 'tags'
 	| 'fields'
 	| 'spaces'
+	| 'intake-spaces'
 	| 'users'
 	| 'webhooks'
 	| 'mailboxes'
@@ -195,6 +216,7 @@ export function masterData(given: Partial<Record<MasterData, unknown[]>> = {}): 
 		'tags',
 		'fields',
 		'spaces',
+		'intake-spaces',
 		'users',
 		'webhooks',
 		'mailboxes',
@@ -209,34 +231,68 @@ export function ruleDates(time = '06:00'): Routes {
 	return { 'GET /api/v1/rules/dates': () => ({ time, time_zone: serverDay.zone }) };
 }
 
-/** The requests a fake answered without a route, since `tests/setup.ts` last asked. */
-const unrouted: string[] = [];
+/** What a fake was asked or answered that no test may: `test` is the one that made it. */
+export type Slip = { test: string | undefined; what: string };
+const slips: Slip[] = [];
 
-/** The requests a fake answered without a route since the last call; `tests/setup.ts` fails
- * the test that made one. */
-export function takeUnrouted(): string[] {
-	return unrouted.splice(0);
+/** The requests without a route and the answers the API would not give, since the last call;
+ * `tests/setup.ts` fails their tests. */
+export function takeSlips(): Slip[] {
+	return slips.splice(0);
+}
+
+/** The test that runs now, by its full name. */
+export const runningTest = (): string | undefined => expect.getState().currentTestName;
+
+/** `answer` to `method` and `path` as the API sends it: with its status, held against its
+ * description (`answers.ts`), what is wrong told to `slip`. A response made by hand (a file, the
+ * page of a proxy) stays. */
+function answered(
+	method: string,
+	path: string,
+	answer: unknown,
+	slip: (what: string) => void
+): Response {
+	const given = answer instanceof Response ? made.get(answer) : { body: answer };
+	if (!given) return answer as Response;
+	const { body, status: stated, headers }: Made = given;
+	const { status, faults } = answerAt(method, path, body, stated);
+	for (const fault of faults) slip(`the API does not answer so: ${method} ${path}: ${fault}`);
+	return body === undefined ? new Response(null, { status }) : json(body, status, headers);
+}
+
+/** Whether an admin is signed in. The session is read here only: `tests/setup.ts` loads this file
+ * before a test mocks what the session reads. */
+async function byAdmin(): Promise<boolean> {
+	const { session } = await import('#lib/session.svelte.ts');
+	return session.isAdmin;
 }
 
 /**
  * A fetch that answers by `METHOD /path` (`GET /api/v1/inbox`): JSON of what the route returns,
- * or its response. Without a route `otherwise` answers, if given; else nothing does: the
- * request gets a 501 and fails the test (`tests/setup.ts`). Stub it with
+ * or its response, as the API would (`answered`). A request without a route gets a 501 and fails
+ * the test (`tests/setup.ts`); with `noAnswer` as `otherwise` it waits instead. `all_users` is for
+ * admins at every route, as the API has it: anyone else gets a 403. Stub it with
  * `vi.stubGlobal('fetch', …)`.
  */
-export function fakeApi(routes: Routes = {}, otherwise?: Route) {
+export function fakeApi(routes: Routes = {}, otherwise?: typeof noAnswer) {
+	const test = runningTest();
+	const slip = (what: string) => slips.push({ test: test ?? runningTest(), what });
 	return vi.fn(async (request: Request) => {
 		const url = new URL(request.url);
 		const route = routes[`${request.method} ${url.pathname}`] ?? otherwise;
 		if (!route) {
-			unrouted.push(`${request.method} ${url.pathname}`);
+			slip(`no route in the fake: ${request.method} ${url.pathname}`);
 			return problem(501, {
 				detail: `the fake has no route for ${request.method} ${url.pathname}`
 			});
 		}
+		if (url.searchParams.get('all_users') === 'true' && !(await byAdmin())) {
+			return problem(403, { detail: 'only admins see what all users have' });
+		}
 		// A copy: the body of the request itself stays to be read by the test (`sentTo`).
 		const answer = await route(request.clone(), url);
-		return answer instanceof Response ? answer : json(answer);
+		return answered(request.method, url.pathname, answer, slip);
 	});
 }
 
@@ -245,8 +301,15 @@ export const offline: Route = () => {
 	throw new TypeError('Failed to fetch');
 };
 
-/** A route that never answers: what asks it is still waiting when the test ends. */
-export const noAnswer: Route = () => new Promise(() => {});
+/** A route a proxy in front answers while Lekto cannot be reached: a page of its own, no
+ * problem of the API. */
+export const badGateway: Route = () => new Response('Bad Gateway', { status: 502 });
+
+/** A route that never answers: what asks it is still waiting when the test ends. Its mark sets it
+ * apart from every other route: it alone may stand for all a test does not route (`fakeApi`). */
+export const noAnswer = Object.assign((): Promise<never> => new Promise(() => {}), {
+	never: true as const
+});
 
 /** A route whose answers wait for the test, to let an earlier one come last: `answer` gives the
  * request `nth` (0 the first) its own; `asked` counts the requests so far. */
@@ -268,11 +331,14 @@ export function inTurn(...routes: Route[]): Route {
 	return (request, url) => routes[Math.min(asked++, routes.length - 1)](request, url);
 }
 
-/** From now on `api` answers no GET, as while a list loads: what stands meanwhile stays. */
-export function holdReads(api: ReturnType<typeof fakeApi>): void {
+/** From now on `api` answers no GET, as while a list loads: what stands meanwhile stays. The
+ * paths `still` are answered: what saving reads itself. */
+export function holdReads(api: ReturnType<typeof fakeApi>, ...still: string[]): void {
 	const answer = api.getMockImplementation()!;
 	api.mockImplementation((request) =>
-		request.method === 'GET' ? new Promise<Response>(() => {}) : answer(request)
+		request.method === 'GET' && !still.includes(new URL(request.url).pathname)
+			? new Promise<Response>(() => {})
+			: answer(request)
 	);
 }
 

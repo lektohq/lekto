@@ -2,9 +2,26 @@ import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { calls, fakeApi, holdReads, noContent, held } from '#lib/testing/api.ts';
+import { events } from '#lib/events.svelte.ts';
+import {
+	calls,
+	fakeApi,
+	holdReads,
+	inTurn,
+	noContent,
+	held,
+	problem,
+	recording,
+	type Sent
+} from '#lib/testing/api.ts';
+import { intakeFolderHref, mailboxHref } from '#lib/addresses.ts';
+import { reasonText } from '#lib/reasons.ts';
+import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
+import { left } from '#lib/testing/layers.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
 import { signIn } from '#lib/testing/session.ts';
 import IntakeTab from './IntakeTab.svelte';
 import { folderOf, mailboxOf } from '#lib/testing/system.ts';
@@ -21,7 +38,7 @@ const MAILBOX = mailboxOf({
 		mails: 3,
 		documents: 4,
 		skipped_at: '2026-11-05T09:00:00Z',
-		skipped: { code: 'mail_too_large', params: { subject: 'Fotos', size: 180, max: 134 } }
+		skipped: reasonOf('mail_too_large', { subject: 'Fotos', size: 180, max: 134 })
 	}
 });
 
@@ -34,7 +51,7 @@ const FOLDER = folderOf({
 		files: 2,
 		documents: 2,
 		file_failed_at: '2026-12-09T09:00:00Z',
-		file_failed: { code: 'folder_file_unreadable', params: { file: 'scan.pdf' } }
+		file_failed: reasonOf('folder_file_unreadable', { file: 'scan.pdf' })
 	}
 });
 
@@ -177,8 +194,8 @@ describe('IntakeTab', () => {
 	])('while the list loads again, the dialog of a $name', (channel) => {
 		const path = `${channel.api}/${channel.stored.id}`;
 		const closed = async () => {
-			await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			await left('alertdialog');
+			await left('dialog');
 		};
 		async function standing() {
 			const api = fakeApi({
@@ -230,6 +247,113 @@ describe('IntakeTab', () => {
 		});
 	});
 
+	describe('while it is open', () => {
+		const mailbox = (on: boolean) =>
+			screen.findByRole('switch', {
+				name: (on ? m.mailbox_switch_off : m.mailbox_switch_on)({ name: 'Haushalt' })
+			});
+		const folder = (on: boolean) =>
+			screen.findByRole('switch', {
+				name: (on ? m.folder_switch_off : m.folder_switch_on)({ name: 'Scanner' })
+			});
+		afterEach(() => events.stop());
+
+		it('reads the mailboxes after a fetch, the folders after a run, and both after a break', async () => {
+			const emit = streamEvents();
+			const api = fakeApi({
+				'GET /api/v1/mailboxes': inTurn(
+					() => [MAILBOX],
+					() => [{ ...MAILBOX, enabled: false }],
+					() => [MAILBOX]
+				),
+				'GET /api/v1/intake-folders': inTurn(
+					() => [FOLDER],
+					() => [{ ...FOLDER, enabled: false }],
+					() => [FOLDER]
+				)
+			});
+			vi.stubGlobal('fetch', api);
+			render(IntakeTab);
+			expect(await mailbox(true)).toBeTruthy();
+			expect(await folder(true)).toBeTruthy();
+			FakeEventSource.last.onopen?.(); // the first: nothing passed unheard
+			emit('mailbox.fetched', { mailbox_id: 'm1' });
+			expect(await mailbox(false)).toBeTruthy();
+			expect(await folder(true)).toBeTruthy();
+			emit('intake_folder.scanned', { folder_id: 'f1' });
+			expect(await folder(false)).toBeTruthy();
+			expect(await mailbox(false)).toBeTruthy();
+			FakeEventSource.last.onerror?.();
+			FakeEventSource.last.onopen?.();
+			expect(await mailbox(true)).toBeTruthy();
+			expect(await folder(true)).toBeTruthy();
+		});
+
+		it('reads each list once when it opens, also where the stream broke before', async () => {
+			streamEvents();
+			FakeEventSource.last.onopen?.();
+			FakeEventSource.last.onerror?.();
+			FakeEventSource.last.onopen?.();
+			const api = fakeApi({
+				'GET /api/v1/mailboxes': () => [MAILBOX],
+				'GET /api/v1/intake-folders': () => [FOLDER]
+			});
+			vi.stubGlobal('fetch', api);
+			render(IntakeTab);
+			expect(await mailbox(true)).toBeTruthy();
+			await settled();
+			expect(calls(api)).toEqual(['GET /api/v1/mailboxes', 'GET /api/v1/intake-folders']);
+		});
+
+		it('keeps the rows below the problem when they cannot be read anew, and reads them on request', async () => {
+			const emit = streamEvents();
+			vi.stubGlobal(
+				'fetch',
+				fakeApi({
+					'GET /api/v1/mailboxes': () => [MAILBOX],
+					'GET /api/v1/intake-folders': inTurn(
+						() => [FOLDER],
+						() => problem(500, { detail: 'boom' }),
+						() => [{ ...FOLDER, enabled: false }]
+					)
+				})
+			);
+			render(IntakeTab);
+			expect(await folder(true)).toBeTruthy();
+			emit('intake_folder.scanned', { folder_id: 'f1' });
+			expect((await screen.findByRole('alert')).textContent).toContain('boom');
+			expect(await folder(true)).toBeTruthy();
+			await userEvent.click(screen.getByRole('button', { name: m.retry() }));
+			expect(await folder(false)).toBeTruthy();
+			expect(screen.queryByRole('alert')).toBeNull();
+		});
+	});
+
+	it('holds the switch of each channel until its own answer', async () => {
+		const other = mailboxOf({ id: 'm2', name: 'Verein' });
+		const slow = held();
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/mailboxes': () => [MAILBOX, other],
+				'GET /api/v1/intake-folders': () => [],
+				'PATCH /api/v1/mailboxes/m1': () => problem(500),
+				'PATCH /api/v1/mailboxes/m2': slow.route
+			})
+		);
+		const user = userEvent.setup();
+		render(IntakeTab);
+		const [first, second] = ['Haushalt', 'Verein'].map((name) => m.mailbox_switch_off({ name }));
+		await user.click(await screen.findByRole('switch', { name: second }));
+		await waitFor(() => expect(slow.asked).toBe(1));
+		await user.click(screen.getByRole('switch', { name: first }));
+		await waitFor(() => expect(isOff(screen.getByRole('switch', { name: first }))).toBe(false));
+		expect(isOff(screen.getByRole('switch', { name: second }))).toBe(true);
+		slow.answer({ ...other, enabled: false });
+		const on = await screen.findByRole('switch', { name: m.mailbox_switch_on({ name: 'Verein' }) });
+		await waitFor(() => expect(isOff(on)).toBe(false));
+	});
+
 	it('shows the answer of the newest load, not of the slowest', async () => {
 		const reads = held();
 		const api = fakeApi({
@@ -253,12 +377,114 @@ describe('IntakeTab', () => {
 			);
 			const ask = await screen.findByRole('alertdialog');
 			await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
-			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			await left('alertdialog');
+			await left('dialog');
 		}
 		await waitFor(() => expect(reads.asked).toBe(3));
 		reads.answer([], 2);
 		reads.answer([other], 1); // read before the second was deleted
 		await settled();
 		expect(screen.queryByText('Verein')).toBeNull();
+	});
+});
+
+describe('the row of a channel', () => {
+	const failed = reasonOf('folder_file_unreadable', { file: 'error.pdf' });
+	const sent: Sent[] = [];
+
+	beforeEach(() => {
+		signIn('admin');
+		sent.length = 0;
+	});
+
+	afterEach(() => {
+		session.clear();
+	});
+
+	it.each([
+		{
+			channel: 'mailbox',
+			api: '/api/v1/mailboxes',
+			stored: MAILBOX,
+			href: mailboxHref(MAILBOX.id),
+			open: m.mailbox_open,
+			on: m.mailbox_switch_on,
+			off: m.mailbox_switch_off,
+			failing: m.mail_status_failing
+		},
+		{
+			channel: 'folder',
+			api: '/api/v1/intake-folders',
+			stored: FOLDER,
+			href: intakeFolderHref(FOLDER.id),
+			open: m.folder_open,
+			on: m.folder_switch_on,
+			off: m.folder_switch_off,
+			failing: m.folder_status_failing
+		}
+	])('says why a $channel failed, leads to it and switches it', async (of) => {
+		const { name } = of.stored;
+		const stored = { ...of.stored, status: { ...of.stored.status, error: failed } };
+		vi.stubGlobal(
+			'fetch',
+			fakeApi(
+				recording(
+					{
+						'GET /api/v1/mailboxes': () => [],
+						'GET /api/v1/intake-folders': () => [],
+						[`GET ${of.api}`]: () => [stored],
+						[`PATCH ${of.api}/${stored.id}`]: () => ({ ...stored, enabled: false })
+					},
+					sent
+				)
+			)
+		);
+		render(IntakeTab);
+		const link = await screen.findByRole('link', { name: of.open({ name }) });
+		expect(link.getAttribute('href')).toBe(of.href);
+		expect(screen.getByText(reasonText(failed).replace(/\s/g, ' '))).toBeTruthy();
+		expect(screen.getByText(of.failing()).innerHTML).toContain('lucide-octagon-x');
+		await userEvent.click(screen.getByRole('switch', { name: of.off({ name }) }));
+		expect(await screen.findByRole('switch', { name: of.on({ name }) })).toBeTruthy();
+		expect(sent.find((call) => call.method === 'PATCH')?.body).toEqual({ enabled: false });
+	});
+
+	it('offers to try again where the folders could not be listed', async () => {
+		let broken = true;
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/mailboxes': () => [],
+				'GET /api/v1/intake-folders': () => (broken ? problem(500) : [FOLDER])
+			})
+		);
+		render(IntakeTab);
+		const retry = await screen.findByRole('button', { name: m.retry() });
+		broken = false;
+		await userEvent.click(retry);
+		expect(await screen.findByText(FOLDER.name)).toBeTruthy();
+	});
+
+	it.each([
+		['mailbox', m.mailbox_edit_title({ name: MAILBOX.name }), m.mailbox_new],
+		['folder', m.folder_edit_title({ name: FOLDER.name }), m.folder_new]
+	])('opens an empty dialog for a new %s after a stored one', async (_, edit, add) => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/mailboxes': () => [MAILBOX],
+				'GET /api/v1/intake-folders': () => [FOLDER],
+				'GET /api/v1/users': () => [],
+				'GET /api/v1/document-types': () => []
+			})
+		);
+		const user = userEvent.setup();
+		render(IntakeTab);
+		await user.click(await screen.findByRole('button', { name: edit }));
+		await user.click(await screen.findByRole('button', { name: m.cancel() }));
+		await left('dialog');
+		await user.click(screen.getByRole('button', { name: add() }));
+		const dialog = await screen.findByRole('dialog', { name: add() });
+		expect((within(dialog).getByLabelText(m.field_name()) as HTMLInputElement).value).toBe('');
 	});
 });

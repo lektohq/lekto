@@ -19,6 +19,7 @@ from lekto.core.domain.fields import FieldType
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
 from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, TagId, new_id
 from lekto.core.domain.master_data import Assignment, TagScope
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import (
     AddTags,
@@ -760,6 +761,45 @@ async def test_a_document_type_comes_with_its_fields_or_not_at_all(world: World)
         )
     async with world.uow() as uow:
         assert await uow.document_types.find_by_name("Mahnung") is None
+
+
+async def test_a_document_type_changes_with_its_fields(world: World) -> None:
+    """Its fields are set before the pattern is checked: a new pattern may name one that comes
+    with it, and one the pattern before named goes with it. Left out, they stay."""
+    admin = await world.user(role=Role.ADMIN)
+    service, me = world.master_data, Actor(admin.id)
+    letter = await service.create_document_type(me, "Brief")
+    amount, number = [
+        await service.create_field(me, name, FieldType.TEXT, document_type_ids=[letter.id])
+        for name in ("Betrag", "Nummer")
+    ]
+    invoice = await service.create_document_type(
+        me, "Rechnung", title_pattern="{{ field.nummer }}", fields={number.id: True}
+    )
+
+    async def of_the_invoice() -> dict[str, bool]:
+        async with world.uow() as uow:
+            return {
+                item.name: item.is_required_for(invoice.id)
+                for item in await uow.fields.list_all()
+                if item.applies_to(invoice.id)
+            }
+
+    await service.change_document_type(
+        me, invoice.id, title_pattern="{{ field.betrag }}", fields={amount.id: False}
+    )
+    assert await of_the_invoice() == {"Betrag": False}
+    await service.change_document_type(me, invoice.id, name="Bill")
+    assert await of_the_invoice() == {"Betrag": False}
+    # The pattern that stays names it.
+    with pytest.raises(ConflictError) as refused:
+        await service.change_document_type(me, invoice.id, fields={})
+    assert refused.value.reason == because(
+        ReasonCode.TITLE_PATTERN_USES_FIELD, type="Bill", key="betrag"
+    )
+    # None at all, once the pattern goes too.
+    await service.change_document_type(me, invoice.id, title_pattern=None, fields={})
+    assert await of_the_invoice() == {}
 
 
 async def test_holders_of_an_identifier_are_those_the_caller_sees(world: World) -> None:

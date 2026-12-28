@@ -2,12 +2,13 @@
  * The filters of the document view (list and search), as they stand in the page's URL. No lane
  * (the API keeps the filter).
  *
- * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents-lists.md`.
  */
 import { PAGES } from '#lib/addresses.ts';
 import type { components } from '#lib/api/schema.ts';
-import { isIsoDay, isoDayLocal, lastDayOfMonth, pad2 } from '#lib/dates.ts';
+import { isoDayUtc, isoYear, lastDayOfMonth, pad2, readIsoDay, utcTime } from '#lib/dates.ts';
 import { everyOf } from '#lib/every-of.ts';
+import { serverDay } from '#lib/server-day.svelte.ts';
 
 /** A kind a document may also lack (`without`): a contact, a type, a topic, tags. */
 export type Without = components['schemas']['Without'];
@@ -277,25 +278,26 @@ export function cleared(filters: Filters, row: FilterKind): Filters {
  * names it once. Whom the list covers is no filter but a setting (`scope`). A quick pick of
  * the period stands as its name (`period=last_year`) and means its days as of `today`; it
  * counts before days beside it. */
-export function parseFilters(params: URLSearchParams, today: Date = new Date()): Filters {
+export function parseFilters(params: URLSearchParams, today?: string): Filters {
 	const all = (key: string) => [...new Set(params.getAll(key).filter((value) => value !== ''))];
 	const period = RELATIVE_PERIODS.find((known) => known === params.get('period')) ?? null;
 	const field = params.get('field') || null;
 	const yesNo = (key: string) =>
 		params.get(key) === 'true' ? true : params.get(key) === 'false' ? false : null;
 	const hidden = params.get('hidden');
-	const days = period
-		? relativePeriod(period, today)
-		: { dateFrom: day(params.get('date_from')), dateTo: day(params.get('date_to')) };
+	const [dateFrom, dateTo] = span(params.get('date_from'), params.get('date_to'));
+	const [fieldFrom, fieldTo] = field
+		? span(params.get('field_from'), params.get('field_to'))
+		: [null, null];
 	return {
 		...(Object.fromEntries(ID_LISTS.map((list) => [list, all(FILTER_KINDS[list].param)])) as Pick<
 			Filters,
 			IdList
 		>),
 		field,
-		fieldFrom: field ? day(params.get('field_from')) : null,
-		fieldTo: field ? day(params.get('field_to')) : null,
-		...days,
+		fieldFrom,
+		fieldTo,
+		...(period ? relativePeriod(period, today ?? serverDay.today()) : { dateFrom, dateTo }),
 		period,
 		facts: all('fact'),
 		without: WITHOUT.filter((kind) => params.getAll('without').includes(kind)),
@@ -393,7 +395,7 @@ export function withField(filters: Filters, field: string | null): Filters {
 
 /** A whole year or month of the document date, as the filters hold it. */
 export function yearPeriod(year: number): Pick<Filters, 'dateFrom' | 'dateTo'> {
-	return { dateFrom: `${year}-01-01`, dateTo: `${year}-12-31` };
+	return { dateFrom: `${isoYear(year)}-01-01`, dateTo: `${isoYear(year)}-12-31` };
 }
 
 /** `month` as `2026-09`. */
@@ -411,12 +413,13 @@ export const RELATIVE_PERIODS = everyOf<RelativePeriod>()([
 	'last_year'
 ]);
 
-/** The days of `period` as of `today`: this or last year, or the twelve months up to today. */
+/** The days of `period` as of `today` (an ISO day): this or last year, or the twelve months up to
+ * today. */
 export function relativePeriod(
 	period: RelativePeriod,
-	today: Date
+	today: string
 ): Pick<Filters, 'dateFrom' | 'dateTo'> {
-	const year = today.getFullYear();
+	const [year, month, date] = today.split('-').map(Number);
 	switch (period) {
 		case 'this_year':
 			return yearPeriod(year);
@@ -425,9 +428,8 @@ export function relativePeriod(
 		case 'last_12_months': {
 			// The day after the same day a year before, the 28th of February for the 29th, as the
 			// core reckons it (`RelativePeriod.period`).
-			const day = Math.min(today.getDate(), lastDayOfMonth(year - 1, today.getMonth() + 1));
-			const start = new Date(year - 1, today.getMonth(), day + 1);
-			return { dateFrom: isoDayLocal(start), dateTo: null };
+			const day = Math.min(date, lastDayOfMonth(year - 1, month));
+			return { dateFrom: isoDayUtc(utcTime(year - 1, month, day + 1)), dateTo: null };
 		}
 	}
 }
@@ -435,7 +437,7 @@ export function relativePeriod(
 /** The filters with a quick pick as their period: its name and its days as of `today`. */
 export function quickPick(
 	period: RelativePeriod,
-	today: Date
+	today: string
 ): Pick<Filters, 'dateFrom' | 'dateTo' | 'period'> {
 	return { ...relativePeriod(period, today), period };
 }
@@ -468,7 +470,9 @@ export function periodOf(filters: Pick<Filters, 'dateFrom' | 'dateTo'>): PeriodC
 	return { kind: 'span', from, to };
 }
 
-/** An ISO day, or null for anything else. */
-function day(value: string | null): string | null {
-	return value && isIsoDay(value) ? value : null;
+/** The days of a period in an address, the earlier one first; null for one the calendar has
+ * not. */
+function span(start: string | null, end: string | null): [string | null, string | null] {
+	const [from, to] = [readIsoDay(start ?? ''), readIsoDay(end ?? '')];
+	return from && to && to < from ? [to, from] : [from, to];
 }

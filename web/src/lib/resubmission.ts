@@ -15,6 +15,8 @@ import {
 	dateFromApi,
 	dateToApi,
 	newAction,
+	newCondition,
+	newGroup,
 	newModel,
 	type DateNode,
 	type RuleModel
@@ -78,13 +80,16 @@ export function resubmissionRuleSpace(params: Params): string | null {
 	return params.get('for') === 'resubmission' ? (params.get('space') ?? '') : null;
 }
 
-/** The rule "Regel anlegen" fills in: on the day of the resubmission, a review with its note as
- * the reason ("Wiedervorlage" without one). */
+/** The rule "Regel anlegen" fills in: on the day of the resubmission, for every document that has
+ * one, a review with its note as the reason ("Wiedervorlage" without one). It can be saved so. */
 export function resubmissionRuleModel(): RuleModel {
 	const model = newModel();
 	model.name = m.rule_field_resubmission();
 	model.triggers = ['date'];
 	model.date = { ...model.date, base: 'resubmission', direction: 'on' };
+	model.conditions = newGroup('all', [
+		{ ...newCondition('resubmission'), op: 'present', value: null }
+	]);
 	model.actions = [
 		newAction('force_review', {
 			reason: `{{ resubmission_note | default: '${m.rule_field_resubmission()}' }}`

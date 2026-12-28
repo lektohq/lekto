@@ -1,9 +1,11 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { NO_FILTERS, type Filters } from '#lib/filters.ts';
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 import { quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { typePartially } from '#lib/testing/date.ts';
 import { fieldOf } from '#lib/testing/master-data.ts';
 import { choose, optionsOf } from '#lib/testing/select.ts';
 import BulkFieldDialog, { countTypes, hitTypes, type TypeCount } from './BulkFieldDialog.svelte';
@@ -21,9 +23,9 @@ const FIELDS = [
 	field('salary', 'Brutto', 'amount', ['payslip'])
 ];
 
-function renderDialog(types: TypeCount[] | null) {
+function renderDialog(types: TypeCount[] | null, fields = FIELDS) {
 	const start = vi.fn(async () => {});
-	render(BulkFieldDialog, { open: true, fields: FIELDS, types, documents: '3 Dokumente', start });
+	render(BulkFieldDialog, { open: true, fields, types, documents: '3 Dokumente', start });
 	return { start, picker: () => screen.getByLabelText(m.bulk_field()) };
 }
 
@@ -64,6 +66,35 @@ describe('setting a field on many documents', () => {
 		await waitFor(() =>
 			expect(start).toHaveBeenCalledWith({ kind: 'set_field', field_id: 'paid', value: null })
 		);
+	});
+
+	it('sends nothing while the value cannot be read: it would remove that of all', async () => {
+		const user = userEvent.setup();
+		const start = vi.fn(async () => {});
+		const fields = [
+			field('period', 'Bezugszeitraum', 'period'),
+			field('due', 'Zahlbar bis', 'date'),
+			field('paid', 'Bezahlt', 'boolean')
+		];
+		render(BulkFieldDialog, { open: true, fields, types: null, documents: '3 Dokumente', start });
+		const submit = () => document.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+		const picker = screen.getByLabelText(m.bulk_field());
+
+		await choose(user, picker, 'period');
+		expect(submit().disabled).toBe(false);
+		await user.type(screen.getByPlaceholderText(m.field_period_placeholder()), 'Sommer 2026');
+		await user.tab();
+		expect(submit().disabled).toBe(true);
+
+		// The next field starts anew.
+		await choose(user, picker, 'due');
+		expect(submit().disabled).toBe(false);
+		await typePartially(document.getElementById('bulk-field-value')!);
+		expect(submit().disabled).toBe(true);
+		await user.click(submit());
+		await choose(user, picker, 'paid');
+		expect(submit().disabled).toBe(false);
+		expect(start).not.toHaveBeenCalled();
 	});
 
 	it('offers no field Lekto computes from a template, and names those left out', async () => {
@@ -113,12 +144,31 @@ describe('setting a field on many documents', () => {
 			start
 		});
 		await choose(user, screen.getByLabelText(m.bulk_field()), 'total');
-		expect(screen.getByLabelText(m.bulk_field_value())).toBeTruthy();
+		await user.type(screen.getByLabelText(m.bulk_field_value()), '12,50');
 		await rerender({ open: false });
 		await rerender({ open: true });
 		expect(await screen.findByLabelText(m.bulk_field())).toBeTruthy();
 		expect(screen.queryByLabelText(m.bulk_field_value())).toBeNull();
+		await choose(user, screen.getByLabelText(m.bulk_field()), 'total');
+		expect((screen.getByLabelText(m.bulk_field_value()) as HTMLInputElement).value).toBe('');
 	});
+
+	it.each(['amount', 'number', 'text'] as const)(
+		'carries no value over to another field: %s',
+		async (kind) => {
+			const user = userEvent.setup();
+			const { picker } = renderDialog(null, [
+				field('one', 'Rechnungsbetrag', kind),
+				field('other', 'Brutto', kind)
+			]);
+			const value = () => screen.getByLabelText<HTMLInputElement>(m.bulk_field_value());
+			await choose(user, picker(), 'one');
+			await user.type(value(), '12,50');
+			expect(value().value).toBe('12,50');
+			await choose(user, picker(), 'other');
+			expect(value().value).toBe('');
+		}
+	);
 
 	it('counts every hit by the facets of its filter', async () => {
 		const user = userEvent.setup();
@@ -127,7 +177,7 @@ describe('setting a field on many documents', () => {
 			{ id: 'payslip', count: 12 },
 			{ id: null, count: 3 }
 		];
-		const { picker } = renderDialog(hitTypes(facets, []));
+		const { picker } = renderDialog(hitTypes(facets, NO_FILTERS));
 
 		const offered = await optionsOf(picker());
 		expect(offered.map((option) => option.value)).toStrictEqual(['paid', 'total', 'salary']);
@@ -148,13 +198,22 @@ describe('the types of the chosen documents', () => {
 		]);
 	});
 
-	it('takes the hits of the chosen types only, as the facets count without that choice', () => {
-		const facets = [
-			{ id: 'a', count: 5 },
-			{ id: 'b', count: 2 },
-			{ id: null, count: 1 }
-		];
-		expect(hitTypes(facets, [])).toHaveLength(3);
-		expect(hitTypes(facets, ['b'])).toStrictEqual([{ type: 'b', count: 2 }]);
+	// The facets count every type, whatever the filter chooses of them.
+	const [a, b, none] = [
+		{ type: 'a', count: 5 },
+		{ type: 'b', count: 2 },
+		{ type: null, count: 1 }
+	];
+	it.each<[string, Partial<Filters>, TypeCount[]]>([
+		['every type without a choice', {}, [a, b, none]],
+		['the chosen ones', { types: ['b'] }, [b]],
+		['all but those left out', { notTypes: ['a'] }, [b, none]],
+		['the chosen ones but those left out', { types: ['a', 'b'], notTypes: ['a'] }, [b]],
+		['the chosen ones or none', { types: ['b'], without: ['document_type'] }, [b, none]],
+		['only those without a type', { without: ['document_type'] }, [none]],
+		['every type beside those without a contact', { without: ['contact'] }, [a, b, none]]
+	])('takes of the hits of a filter %s', (_, chosen, hits) => {
+		const facets = [a, b, none].map(({ type, count }) => ({ id: type, count }));
+		expect(hitTypes(facets, { ...NO_FILTERS, ...chosen })).toStrictEqual(hits);
 	});
 });

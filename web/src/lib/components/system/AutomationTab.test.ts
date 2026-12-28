@@ -4,6 +4,7 @@ import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { formatDuration } from '#lib/duration.ts';
+import { formatPercent } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { calls, fakeApi, problem } from '#lib/testing/api.ts';
 import AutomationTab from './AutomationTab.svelte';
@@ -20,6 +21,7 @@ const report = {
 	channels: ['web', 'api', 'mail', 'folder'],
 	period: '12m',
 	since: '2025-11-01T00:00:00Z',
+	via: null,
 	lanes: lanes(70, 24, 6),
 	flow: [
 		{ first_lane: 'green', lane: 'green', count: 68 },
@@ -80,8 +82,42 @@ describe('the automation tab', () => {
 		];
 		expect(screen.getByText(yellow.join(' · '))).toBeTruthy();
 		expect(screen.getByText(m.automation_flow_running({ count: '6' }))).toBeTruthy();
+		const line = screen.getByText(new RegExp(m.automation_hits_decided({ count: '40' })));
+		expect(line.textContent).toContain(m.automation_hits_untouched({ count: '52' }));
 		expect(screen.getByRole('img', { name: m.automation_months_label() })).toBeTruthy();
-		expect(screen.getByText(m.automation_steps_signals())).toBeTruthy();
+		// The heading stands above the signals, after the steps before them.
+		const heading = screen.getByText(m.automation_steps_signals());
+		const follows = (first: Node, then: Node) =>
+			Boolean(first.compareDocumentPosition(then) & Node.DOCUMENT_POSITION_FOLLOWING);
+		expect(follows(screen.getByText(m.node_ocr()), heading)).toBe(true);
+		expect(follows(heading, screen.getByText(m.node_signal_llm()))).toBe(true);
+		// Nine of ten runs, of a step, took at most this long.
+		for (const said of [
+			m.automation_work_p90({ duration: formatDuration(112) }),
+			m.automation_step_p90({ duration: formatDuration(48) })
+		])
+			expect(document.body.textContent).toContain(said);
+		const bar = m.automation_first_bar({
+			green: formatPercent(0.7),
+			yellow: formatPercent(0.24),
+			red: formatPercent(0.06)
+		});
+		expect(screen.getByRole('img', { name: bar.replace(/\s+/g, ' ') })).toBeTruthy();
+	});
+
+	it('tells the numbers of each month as text, in a table below the chart, the latest first', async () => {
+		serve();
+		render(AutomationTab);
+		const fold = await screen.findByRole('button', { name: new RegExp(m.chart_as_table()) });
+		expect(screen.queryByRole('table')).toBeNull();
+		await userEvent.click(fold);
+		expect(
+			screen.getAllByRole('row').map((row) => [...row.children].map((cell) => cell.textContent))
+		).toEqual([
+			[m.date_part_month(), m.lane_green(), m.lane_yellow(), m.lane_red()],
+			['Oct', '40', '14', '1'],
+			['Sep', '30', '10', '5']
+		]);
 	});
 
 	it("leaves the first choice to the API, shows it, and asks in the viewer's time zone", async () => {
@@ -184,14 +220,22 @@ describe('the automation tab', () => {
 		expect(screen.getByText(m.automation_hits_early_one())).toBeTruthy();
 		const group = screen.getByRole('button', { name: new RegExp(m.automation_custom_fields()) });
 		expect(group.getAttribute('aria-expanded')).toBe('true');
+		// 12 of its 15 decisions as Lekto had them, over all four fields.
+		expect(group.textContent).toContain(m.automation_custom_decided({ count: '15', fields: '4' }));
+		expect(group.parentElement?.textContent).toContain(formatPercent(12 / 15));
 		expect(screen.getByText('Betrag')).toBeTruthy();
 		expect(screen.queryByText('Vertrag')).toBeNull(); // the fourth, behind "more"
-		await userEvent.click(
-			screen.getByRole('button', { name: m.automation_custom_more({ count: '1' }) })
-		);
+		await userEvent.click(screen.getByRole('button', { name: m.automation_custom_more_one() }));
 		expect(screen.getByText('Vertrag')).toBeTruthy();
 		await userEvent.click(group);
 		expect(screen.queryByText('Betrag')).toBeNull();
+	});
+
+	it('counts one document in the singular, those decided and those untouched', async () => {
+		serve({ ...report, decided: 1, untouched: 1 });
+		render(AutomationTab);
+		const line = await screen.findByText(new RegExp(m.automation_hits_decided_one()));
+		expect(line.textContent).toContain(m.automation_hits_untouched_one());
 	});
 
 	it('says so when no first run stopped', async () => {

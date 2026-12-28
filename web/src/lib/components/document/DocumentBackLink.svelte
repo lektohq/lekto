@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { page } from '$app/state';
 	import { PAGES } from '#lib/addresses.ts';
 	import BackLink from '#lib/components/BackLink.svelte';
+	import { entryState } from '#lib/entry-state.ts';
 	import { gotoWithState } from '#lib/held-state.ts';
 	import { isNamedShortcut } from '#lib/key-shortcut.ts';
 	import { SHORTCUTS } from '#lib/shortcuts.ts';
@@ -14,7 +14,7 @@
 	// field has the focus and nothing lies over the page.
 	let { inbox }: { inbox: boolean } = $props();
 
-	const from = $derived(page.state.from ?? null);
+	const from = $derived(entryState().from ?? null);
 	const href = $derived(inbox ? PAGES.inbox : returnTo.documents);
 
 	function keydown(event: KeyboardEvent) {

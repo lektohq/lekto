@@ -50,6 +50,7 @@ from lekto.adapters.inbound.rest.params import (
     DocumentListSort,
     InInbox,
     Listed,
+    SortField,
     order_of,
 )
 from lekto.adapters.inbound.rest.problems import problem_responses
@@ -69,6 +70,7 @@ from lekto.adapters.inbound.rest.schemas.documents import (
     DocumentCountOut,
     DocumentDetails,
     DocumentFacetsOut,
+    DocumentOrderOut,
     DocumentOutOfReach,
     DocumentPage,
     DocumentPatch,
@@ -91,6 +93,7 @@ from lekto.adapters.inbound.rest.schemas.documents import (
 )
 from lekto.adapters.inbound.rest.schemas.editing import (
     DOCUMENTS,
+    ORIGINALS,
     PARTS,
     TARGET,
     EditedDocuments,
@@ -103,7 +106,9 @@ from lekto.adapters.inbound.rest.schemas.inbox import (
     QUESTIONS_LISTED,
     ConfirmRequest,
     InboxItemOut,
+    InboxOrderOut,
     InboxPage,
+    InboxPlaceOut,
     InboxSeenOut,
     InboxSummaryOut,
     ReviewOut,
@@ -124,10 +129,11 @@ from lekto.core.domain.documents import (
     UNSET,
     Channel,
     DocumentChanges,
+    Sha256,
     changed_fields,
 )
 from lekto.core.domain.editing import MAX_ADDED, MAX_PREVIEW_PAGES
-from lekto.core.domain.errors import PermissionDeniedError, ValidationError
+from lekto.core.domain.errors import InputError, PermissionDeniedError, ValidationError
 from lekto.core.domain.fields import MAX_SUMMED_FIELDS, FieldDefinition, field_from_input
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import (
@@ -340,12 +346,14 @@ _EDIT_BODY = form_body(
         "the next version of the `target`; the other documents are deleted, their versions "
         "become the target's, their relations name it. The caller needs to edit every one. "
         "All of it happens at once, and each document is processed again and waits in the "
-        "inbox. 409 while a document is processed or if its file changed meanwhile; 415 for a "
+        "inbox. 409 while a document is processed or if its file changed meanwhile (since it "
+        "was read, with `originals`); 415 for a "
         "mail and for a file that is no PDF or image; 422 for an empty "
         "file, for parts that do not fit the pages (a page twice, one a source does not have, "
         "more than one part that replaces the document, none in a merge, no page of a document "
         f"merged, a part of more than {MAX_DOCUMENT_PAGES} pages and more than the document has, "
-        "or no change), a document twice or a target that is none of them."
+        "or no change), a document twice, or a target or a document in `originals` that is none "
+        "of them."
     ),
     response_model=EditedDocuments,
     responses=problem_responses(400, 401, 403, 404, 409, 413, 415, 422),
@@ -369,6 +377,9 @@ async def edit_pages(
             documents = _form_field("documents", form.documents, DOCUMENTS.validate_json)
         if form.target is not None:
             target = _form_field("target", form.target, TARGET.validate_python)
+        originals = {}
+        if form.originals is not None:
+            originals = _form_field("originals", form.originals, ORIGINALS.validate_json)
         result = await context.services.editing.edit(
             user,
             DocumentId(id),
@@ -376,6 +387,7 @@ async def edit_pages(
             [AddedFile(item.file, item.filename) for item in received.files],
             [DocumentId(document) for document in documents],
             maybe(DocumentId, target),
+            {DocumentId(document): Sha256(sha256) for document, sha256 in originals.items()},
         )
     finally:
         await received.remove()
@@ -436,9 +448,7 @@ async def list_documents(
     context: Context,
     filter: Listed,
     sort: DocumentListSort = DocumentListSort.CREATED_DESC,  # type: ignore[attr-defined]
-    sort_field_id: Annotated[
-        UUID | None, Query(description="The field to sort by with `sort=field` or `-field`.")
-    ] = None,
+    sort_field_id: SortField = None,
     limit: Annotated[int, Query(ge=1, le=PAGE_LIMIT)] = PAGE_SIZE,
     cursor: Cursor = None,
     offset: Annotated[
@@ -467,6 +477,36 @@ async def list_documents(
         items=await each_detailed(context, views, ListedDocument.listed),
         next_cursor=next_cursor,
     )
+
+
+@router.get(
+    "/order",
+    summary="The order of a list of documents",
+    description=(
+        "The ids of the documents `GET /documents` lists for the same parameters, in its order: "
+        "to step from one to the next without reading them. Admins get every user's with "
+        "`all_users` (others: 403)."
+    ),
+    response_model=DocumentOrderOut,
+    responses=problem_responses(401, 403, 422),
+)
+async def documents_order(
+    user: CurrentUser,
+    context: Context,
+    filter: Listed,
+    sort: DocumentListSort = DocumentListSort.CREATED_DESC,  # type: ignore[attr-defined]
+    sort_field_id: SortField = None,
+    all_users: AllDocuments = False,
+    in_inbox: InInbox = None,
+) -> DocumentOrderOut:
+    found = await context.services.documents.order(
+        user,
+        filter,
+        order=order_of(sort, maybe(FieldId, sort_field_id)),
+        all_users=all_users,
+        in_inbox=in_inbox,
+    )
+    return DocumentOrderOut(ids=list(found.ids), total=found.total)
 
 
 @router.get(
@@ -1039,9 +1079,10 @@ async def document_text(
     summary="The parsed structure of a document",
     description=(
         "Needs read access. The structure of the text: `pages` with `number`, `width` and "
-        "`height` (points), their `lines` with `text`, `box` and `words` (each with `text` and "
-        "`box`); a box is `[x1, y1, x2, y2]` in fractions of the page as shown, from its top "
-        "left. Can be large. 409 while the document is not parsed."
+        "`height` (points), `turn` (how far to turn the page clockwise to read it upright: 0, "
+        "90, 180 or 270 degrees) and their `lines` with `text`, `box` and `words` (each with "
+        "`text` and `box`); a box is `[x1, y1, x2, y2]` in fractions of the page as shown, from "
+        "its top left. Can be large. 409 while the document is not parsed."
     ),
     response_class=Response,
     responses={
@@ -1339,7 +1380,7 @@ async def review(id: UUID, user: CurrentUser, context: Context) -> ReviewOut:
 async def confirm(
     id: UUID, body: ConfirmRequest, user: CurrentUser, via: Via, context: Context
 ) -> DocumentDetails | DocumentOutOfReach:
-    changes = await _changes(body.changes, user, context)
+    changes = await _changes(body.changes, user, context, part="changes.")
     view = await context.services.pipeline.confirm(
         user,
         DocumentId(id),
@@ -1408,6 +1449,26 @@ async def list_inbox(
 
 
 @inbox.get(
+    "/order",
+    summary="The order of the caller's inbox",
+    description=(
+        "What stands open in the caller's inbox, each document once, in the order in which "
+        "`GET /inbox` lists it first: to step from one to the next without reading them. With "
+        "`all_users` (admins, others: 403) every user's inbox."
+    ),
+    response_model=InboxOrderOut,
+    responses=problem_responses(401, 403, 422),
+)
+async def inbox_order(
+    user: CurrentUser, context: Context, all_users: AllInboxes = False
+) -> InboxOrderOut:
+    found = await context.services.inbox.order(user, all_users=all_users)
+    return InboxOrderOut(
+        places=[InboxPlaceOut(id=id, tab=tab) for id, tab in found.places], total=found.total
+    )
+
+
+@inbox.get(
     "/summary",
     openapi_extra=right(TokenRight.DOCUMENTS_COUNT),
     summary="What the caller's inbox holds",
@@ -1470,7 +1531,10 @@ def _rule_reports(rules: RuleRun | None) -> list[RuleReportOut] | None:
     return [RuleReportOut.of(report, rules.sends) for report in rules.plan.reports]
 
 
-async def _changes(body: DocumentPatch, user: Actor, context: Context) -> DocumentChanges:
+async def _changes(
+    body: DocumentPatch, user: Actor, context: Context, *, part: str = ""
+) -> DocumentChanges:
+    """The changes a request gives; `part` is where in it they stand (`changes.`)."""
     given = body.model_fields_set
     fields: dict[FieldId, object] = {}
     if body.fields:
@@ -1479,7 +1543,10 @@ async def _changes(body: DocumentPatch, user: Actor, context: Context) -> Docume
             definition = definitions.get(FieldId(field_id))
             value: object = given_value
             if definition is not None and given_value is not None:
-                value = field_from_input(definition, given_value)
+                try:
+                    value = field_from_input(definition, given_value)
+                except ValidationError as error:
+                    raise InputError(f"{part}fields.{field_id}", error.reason) from None
             fields[FieldId(field_id)] = value
     if "title" in given and body.title is None:
         raise ValidationError("title: must not be null")

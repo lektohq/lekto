@@ -190,13 +190,14 @@
 		{/if}
 	{/each}
 	{#if !disabled}
-		{#if phone.current}
-			{#if adds}
-				{@render add({ 'aria-haspopup': 'dialog', 'aria-expanded': open })}
-			{/if}
-		{:else}
+		<!-- Of one value the button gives way to its chip, which opens the choice then: neither is
+		     the popover's own trigger. -->
+		{#if adds && (single || phone.current)}
+			{@render add({ 'aria-haspopup': 'dialog', 'aria-expanded': open })}
+		{/if}
+		{#if !phone.current}
 			<Popover.Root bind:open onOpenChange={(next) => next || (query = '')}>
-				{#if adds}
+				{#if !single}
 					<Popover.Trigger>
 						{#snippet child({ props })}
 							{@render add(props)}

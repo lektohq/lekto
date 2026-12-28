@@ -44,27 +44,36 @@ describe('the loader of a rule page', () => {
 			'fetch',
 			fakeApi({
 				...masterData(),
-				'GET /api/v1/users': () =>
-					problem(403, {
-						detail: 'only editors and admins make space rules',
-						code: 'editors_only',
-						params: { action: 'make_space_rules' }
-					})
+				'GET /api/v1/users': () => problem(500, { detail: 'the database is down' })
 			})
 		);
 		const loader = new RuleLoader();
 		const then = vi.fn();
 		await loader.load(() => Promise.resolve('data'), then);
 		expect(then).not.toHaveBeenCalled();
-		expect(loader.problem).toBe(
-			`${m.error_forbidden()} ${m.reason_editors_only({ action: m.action_make_space_rules() })}`
-		);
+		expect(loader.problem).toContain('the database is down');
 		expect(loader.lookup).toBeNull();
 
 		vi.stubGlobal('fetch', fakeApi(masterData()));
 		await loader.load(() => Promise.resolve('data'), then);
 		expect(loader.problem).toBeNull();
 		expect(then).toHaveBeenCalledOnce();
+	});
+
+	it('keeps a problem while it tries again, and drops it as the page asks for another rule', async () => {
+		vi.stubGlobal('fetch', fakeApi(masterData()));
+		const loader = new RuleLoader();
+		const waiting = () => new Promise<never>(() => {});
+		const data = vi.fn(waiting).mockRejectedValueOnce(refusal(500));
+		await loader.load(data, vi.fn());
+		const said = loader.problem;
+		expect(said).not.toBeNull();
+		loader.retry();
+		expect(data).toHaveBeenCalledTimes(2);
+		expect(loader.problem).toBe(said);
+
+		void loader.load(waiting, vi.fn());
+		expect(loader.problem).toBeNull();
 	});
 
 	it('offers no retry for a rule that is not there, in the words of its kind', async () => {
@@ -81,9 +90,11 @@ describe('the loader of a rule page', () => {
 		expect(mail.problem).toBe(m.mail_rule_not_found());
 
 		// The next load that works brings the retry back.
-		await loader.load(() => Promise.resolve('data'), vi.fn());
+		const data = vi.fn(() => Promise.resolve('data'));
+		await loader.load(data, vi.fn());
 		expect(loader.final).toBe(false);
-		expect(loader.onretry).toBeTypeOf('function');
+		loader.onretry?.();
+		expect(data).toHaveBeenCalledTimes(2);
 	});
 
 	it('refuses what is not the caller’s to use, without a retry', async () => {
@@ -110,5 +121,16 @@ describe('the loader of a rule page', () => {
 		expect(then).toHaveBeenCalledOnce();
 		expect(then).toHaveBeenCalledWith('fast', { mailboxes: ['Haushalt'] });
 		expect(own).toHaveBeenCalledTimes(2); // both started before one had loaded it
+	});
+
+	it('drops a late failure as it drops a late answer', async () => {
+		vi.stubGlobal('fetch', fakeApi(masterData()));
+		const loader = new RuleLoader();
+		const slow = Promise.withResolvers<string>();
+		const first = loader.load(() => slow.promise, vi.fn());
+		await loader.load(() => Promise.resolve('fast'), vi.fn());
+		slow.reject(refusal(404));
+		await first;
+		expect([loader.problem, loader.final]).toEqual([null, false]);
 	});
 });

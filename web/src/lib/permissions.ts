@@ -19,7 +19,6 @@ type Actor = {
 	role?: components['schemas']['Role'] | null;
 	active?: boolean | null;
 } | null;
-type Owned = { owner_id: string | null };
 type SpaceLike = Pick<components['schemas']['SpaceOut'], 'id' | 'role' | 'personal_of'>;
 type UserLike = Pick<components['schemas']['UserOut'], 'id' | 'personal_space_id' | 'active'>;
 type RuleLike = Pick<components['schemas']['RuleOut'], 'scope' | 'space_id'> & {
@@ -29,7 +28,6 @@ type RuleLike = Pick<components['schemas']['RuleOut'], 'scope' | 'space_id'> & {
 };
 
 const isAdmin = (user: Actor): boolean => user?.role === 'admin';
-const owns = (item: Owned, user: Actor): boolean => user !== null && item.owner_id === user.id;
 const edits = (spaces: readonly SpaceLike[], id: string | null): boolean =>
 	spaces.some((space) => space.id === id && space.role === 'edit');
 
@@ -118,11 +116,6 @@ export function canLeaveSpace(
 	const own = space.members.find((member) => member.user_id === user.id);
 	if (!own) return false;
 	return own.role !== 'edit' || space.members.filter((member) => member.role === 'edit').length > 1;
-}
-
-/** Change, delete, test a webhook and renew its secret: its owner and admins. */
-export function canManageWebhook(webhook: Owned, user: Actor): boolean {
-	return owns(webhook, user) || isAdmin(user);
 }
 
 /** Change, enable, disable and delete a rule: a space rule the editors of its space, a global

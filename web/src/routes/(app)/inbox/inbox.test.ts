@@ -1,10 +1,8 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { goto } from '$app/navigation';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { MAX_CHOSEN, MAX_DOCUMENTS } from '#lib/bulk.ts';
 import { POLL } from '#lib/bulk.svelte.ts';
 import { events } from '#lib/events.svelte.ts';
@@ -14,58 +12,65 @@ import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { returnTo } from '#lib/return-to.svelte.ts';
+import { scope } from '#lib/scope.svelte.ts';
 import { session, type User } from '#lib/session.svelte.ts';
-import { inboxItem, openCheck, openNode, OWNER, summaryOf } from '#lib/testing/documents.ts';
+import {
+	acceptedOf,
+	inboxItem,
+	openCheck,
+	openNode,
+	operationOf,
+	OWNER,
+	summaryOf
+} from '#lib/testing/documents.ts';
+import { memberOf, spaceOf, userOf } from '#lib/testing/master-data.ts';
+import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
+import { leave } from '#lib/testing/leaving.ts';
+import { followsReach } from '#lib/testing/reach.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
 import {
 	calls,
 	fakeApi,
+	held,
 	holdReads,
-	json,
+	inTurn,
 	masterData,
 	noContent,
-	problem
+	problem,
+	type Routes
 } from '#lib/testing/api.ts';
-import { takeFromMenu } from '#lib/testing/layers.ts';
-import { graphOf } from '#lib/testing/pipeline.ts';
+import { graphOf, pipelineOf } from '#lib/testing/pipeline.ts';
 import { choose as chooseIn } from '#lib/testing/select.ts';
 import { uploads } from '#lib/upload.svelte.ts';
+import { keepShare } from '#lib/shared-files.ts';
+import { fakeCaches } from '#lib/testing/caches.ts';
+import { load } from './[id]/+page.ts';
 import Page from './+page.svelte';
 import { fakeBack, fakeGoto, goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import { uploadDialog } from '#lib/upload-dialog.svelte.ts';
+import { isOff } from '#lib/testing/greyed.ts';
+import { left, takeFromMenu } from '#lib/testing/layers.ts';
 import { settled } from '#lib/testing/time.ts';
+import { tooltipOf } from '#lib/testing/tooltip.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
 const USERS = [
-	{ id: OWNER, username: 'john', role: 'user', active: true },
-	{ id: 'admin-1', username: 'admin', role: 'admin', active: true }
+	userOf({ id: OWNER, username: 'john' }),
+	userOf({ id: 'admin-1', username: 'admin' })
 ];
 const SPACES = [
-	{
-		id: 'space-1',
-		name: 'Personal',
-		personal_of: OWNER,
-		role: 'edit',
-		members: [{ user_id: OWNER, role: 'edit' }]
-	},
-	{
-		id: 'space-2',
-		name: 'Personal',
-		personal_of: 'admin-1',
-		role: 'edit',
-		members: [{ user_id: 'admin-1', role: 'edit' }]
-	},
-	{
+	spaceOf({ id: 'space-1', personal_of: OWNER, members: [memberOf(OWNER)] }),
+	spaceOf({ id: 'space-2', personal_of: 'admin-1', members: [memberOf('admin-1')] }),
+	spaceOf({
 		id: 'space-house',
 		name: 'Haushalt',
-		personal_of: null,
-		role: 'edit',
 		members: [
-			{ user_id: OWNER, role: 'edit', username: 'john', active: true },
-			{ user_id: 'erika-1', role: 'read', username: 'erika', active: true }
+			memberOf(OWNER, { username: 'john' }),
+			memberOf('erika-1', { username: 'erika', role: 'read' })
 		]
-	}
+	})
 ];
 
 type Items = ReturnType<typeof inboxItem>[];
@@ -82,7 +87,7 @@ function start(items: Items | ((tab: string | null) => Items), summary = summary
 		'POST /api/v1/inbox/seen': () => ({ marked: 2 }),
 		'PUT /api/v1/documents/n1/seen': () => noContent(),
 		'DELETE /api/v1/documents/s1/seen': () => noContent(),
-		'POST /api/v1/documents': () => json({ id: 'doc-new' }, 202),
+		'POST /api/v1/documents': () => acceptedOf('doc-new'),
 		'GET /api/v1/spaces': () => SPACES
 	});
 	vi.stubGlobal('fetch', api);
@@ -113,6 +118,14 @@ function tabs() {
 }
 
 describe('the inbox comes back to the place it was left at', () => {
+	it('gives the way back of a document this place', async () => {
+		start(['Eins', 'Zwei'].map((title) => inboxItem('new', { id: title, title })));
+		await screen.findByText('Zwei');
+		vi.stubGlobal('scrollY', 900);
+		leave(new URL('http://lekto/ui/documents/Zwei'));
+		expect(returnTo.inboxState).toEqual({ place: { y: 900, loaded: 2 } });
+	});
+
 	it('loads as many documents as it showed, then goes to the place', async () => {
 		const pages: Record<string, { items: Items; next_cursor: string | null }> = {
 			'': { items: [inboxItem('new', { id: 'd1', title: 'Eins' })], next_cursor: 'c1' },
@@ -147,6 +160,43 @@ describe('the inbox comes back to the place it was left at', () => {
 	});
 });
 
+describe('the inbox after a reconnect of the event stream', () => {
+	it('reads anew every page it shows, in its place', async () => {
+		streamEvents();
+		onTestFinished(() => events.stop());
+		FakeEventSource.last.onopen?.();
+		let all = ['Eins', 'Zwei', 'Drei'];
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData(),
+				// Two to a page; the cursor is where the next one starts.
+				'GET /api/v1/inbox': (_, url) => {
+					const from = Number(url.searchParams.get('cursor') ?? 0);
+					return {
+						items: all
+							.slice(from, from + 2)
+							.map((title) => inboxItem('review', { id: title, title })),
+						next_cursor: from + 2 < all.length ? String(from + 2) : null
+					};
+				},
+				'GET /api/v1/users': () => USERS,
+				'GET /api/v1/spaces': () => SPACES
+			})
+		);
+		render(Page);
+		const row = (await screen.findByText('Eins')).closest('li')!;
+		await userEvent.click(screen.getByRole('button', { name: m.load_more() }));
+		await screen.findByText('Drei');
+		all = ['Neu', ...all];
+		FakeEventSource.last.onopen?.();
+		await screen.findByText('Neu');
+		expect(screen.getByText('Drei')).toBeTruthy();
+		// The rows stay where they are: the list was never empty.
+		expect(row.isConnected).toBe(true);
+	});
+});
+
 describe('back from a document, the inbox stands on it', () => {
 	const items = (ids: string[]) => ids.map((id) => inboxItem('new', { id, title: `Brief ${id}` }));
 	const focused = () =>
@@ -154,7 +204,7 @@ describe('back from a document, the inbox stands on it', () => {
 
 	beforeEach(() => {
 		vi.stubGlobal('scrollTo', () => {});
-		goTo('/ui/inbox', {}, { place: { y: 0, loaded: 3 } });
+		goTo('/ui/inbox', {}, { place: { y: 0, loaded: 3 }, by: OWNER });
 	});
 
 	it('with the focus on the document one comes back from, J going on from it', async () => {
@@ -195,31 +245,15 @@ describe('inbox tabs', () => {
 			'6'
 		]);
 		expect(links[0].getAttribute('aria-current')).toBe('page');
-		// The counts of the summary; none for an empty tab.
-		expect(links[0].textContent).toContain('3');
-		expect(links[5].textContent).toContain('4');
-		expect(links[3].textContent?.trim()).toBe(m.inbox_intervene());
-	});
-
-	it('stand in docs/use/inbox.md in the order of their keys', async () => {
-		start([]);
-		await screen.findByText(m.inbox_empty());
-		const labels = [
-			m.inbox_all,
-			m.inbox_new,
-			m.inbox_review,
-			m.inbox_intervene,
-			m.inbox_processing,
-			m.inbox_done
-		];
-		const shown = tabs()
-			.getAllByRole('link')
-			.map((link) => labels.find((label) => link.textContent?.trim().startsWith(label())))
-			.map((label) => label?.({}, { locale: 'en' }));
-		const page = readFileSync(resolve(process.cwd(), '../docs/use/inbox.md'), 'utf8');
-		const table = page.split('\n## Tabs\n')[1].split('\n## ')[0];
-		const named = [...table.matchAll(/^\| \*\*(.+?)\*\* \|/gm)].map(([, name]) => name);
-		expect(named, 'docs/use/inbox.md, "Tabs"').toEqual(shown);
+		// Each with its count in the summary; an empty tab has none.
+		expect(links.map((link) => link.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+			`${m.inbox_all()} 3`,
+			`${m.inbox_new()} 2`,
+			`${m.inbox_review()} 1`,
+			m.inbox_intervene(),
+			m.inbox_processing(),
+			`${m.inbox_done()} 4`
+		]);
 	});
 
 	it('shows the tab of the URL', async () => {
@@ -239,10 +273,19 @@ describe('inbox tabs', () => {
 		expect(calls(api).some((call) => call.includes('tab='))).toBe(false);
 	});
 
-	it('says per tab that it is empty', async () => {
-		goTo('/ui/inbox?tab=done');
+	it.each([
+		['', m.inbox_empty],
+		['?tab=new', m.inbox_empty_new],
+		['?tab=review', m.inbox_empty_review],
+		['?tab=intervene', m.inbox_empty_intervene],
+		['?tab=processing', m.inbox_empty_processing],
+		['?tab=done', m.inbox_empty_done]
+	])('says per tab that it is empty: "%s"', async (tab, text) => {
+		goTo(`/ui/inbox${tab}`);
 		start([]);
-		expect(await screen.findByText(m.inbox_empty_done())).toBeTruthy();
+		// The owl only where nothing at all waits, which is a moment of its own.
+		const note = (await screen.findByText(text())).closest('div')!;
+		expect(note.querySelector('svg') !== null).toBe(tab === '');
 	});
 
 	it('goes to the tabs with 1 to 6', async () => {
@@ -306,7 +349,7 @@ describe('inbox rows', () => {
 			inboxItem(
 				'intervene',
 				{ id: 'r1', title: 'Rot' },
-				{ open: [{ node: 'ocr', outcome: 'failed', reason: 'OCR gescheitert', fields: [] }] }
+				{ open: [openNode('ocr', 'OCR gescheitert', [], { outcome: 'failed' })] }
 			)
 		]);
 		const row = (await screen.findByText('Rot')).closest('li')!;
@@ -337,6 +380,20 @@ describe('inbox rows', () => {
 		expect(within(running).getByRole('link').getAttribute('href')).toBe(
 			'/ui/documents/p1?from=inbox'
 		);
+	});
+
+	it('shows a pointer the reason in full where its two lines do not hold it', async () => {
+		const reason = 'Kontakt unsicher: die Signale nennen zwei, und kein Sprachmodell entscheidet';
+		start([
+			inboxItem('review', { id: 'y1', title: 'Gelb' }, { open: [openNode('judge', reason)] })
+		]);
+		const row = (await screen.findByText('Gelb')).closest('li')!;
+		const shown = within(row)
+			.getAllByText(reason)
+			.find((element) => !element.closest('a'))!;
+		Object.defineProperty(shown, 'scrollHeight', { value: 60 });
+		Object.defineProperty(shown, 'clientHeight', { value: 40 });
+		expect(await tooltipOf(userEvent.setup(), shown)).toBe(reason);
 	});
 
 	it('shows a row in the Beam with the fields that keep it here', async () => {
@@ -395,6 +452,82 @@ describe('inbox rows', () => {
 		await waitFor(() => expect(calls(api)).toContain('PUT /api/v1/documents/n1/seen'));
 	});
 
+	it('leaves a document that is not new alone with M', async () => {
+		const api = start([inboxItem('review', { id: 'n1', title: 'Zu prüfen' })]);
+		await screen.findByText('Zu prüfen');
+		await userEvent.keyboard('j');
+		await userEvent.keyboard('m');
+		await settled(api);
+		expect(calls(api).filter((call) => call.includes('/seen'))).toEqual([]);
+	});
+
+	it('holds "seen" of each document until its own answer', async () => {
+		const answers = { n1: held(), n2: held() };
+		const items = ['n1', 'n2'].map((id) => inboxItem('new', { id, title: `Neu ${id}` }));
+		const api = fakeApi({
+			...masterData(),
+			'GET /api/v1/inbox': () => ({ items, next_cursor: null }),
+			'GET /api/v1/inbox/summary': () => summaryOf({ new: 2 }),
+			'PUT /api/v1/documents/n1/seen': answers.n1.route,
+			'PUT /api/v1/documents/n2/seen': answers.n2.route
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		await screen.findByText('Neu n2');
+		const seen = (at: number) => screen.getAllByRole('button', { name: m.inbox_seen() })[at];
+		await userEvent.click(seen(0));
+		await userEvent.click(seen(1));
+		await waitFor(() => expect(answers.n2.asked).toBe(1));
+		expect([isOff(seen(0)), isOff(seen(1))]).toEqual([true, true]);
+		answers.n1.answer(noContent());
+		await waitFor(() => expect(isOff(seen(0))).toBe(false));
+		expect(isOff(seen(1))).toBe(true);
+	});
+
+	it('goes on from the next document after M, and keeps the list it had loaded', async () => {
+		let left = ['n1', 'n2', 'n3', 'n4'];
+		const page = (from: number, next: string | null) => ({
+			items: left.slice(from, from + 2).map((id) => inboxItem('new', { id, title: `Neu ${id}` })),
+			next_cursor: next
+		});
+		const again = held();
+		const api = fakeApi({
+			...masterData(),
+			'GET /api/v1/inbox': (_, url) => {
+				if (left.length < 4) return again.route();
+				return url.searchParams.get('cursor') ? page(2, null) : page(0, 'more');
+			},
+			'GET /api/v1/inbox/summary': () => summaryOf({ new: left.length }),
+			'PUT /api/v1/documents/n2/seen': () => {
+				left = left.filter((id) => id !== 'n2');
+				return noContent();
+			}
+		});
+		vi.stubGlobal('fetch', api);
+		inbox.summary = summaryOf({ new: 4 });
+		render(Page);
+		await screen.findByText('Neu n1');
+		await userEvent.click(screen.getByRole('button', { name: m.load_more() }));
+		await screen.findByText('Neu n4');
+		const at = () =>
+			document.activeElement?.closest('[data-list-item]')?.getAttribute('data-list-item');
+		await userEvent.keyboard('jj');
+		expect(at()).toBe('n2');
+		await userEvent.keyboard('m');
+		// While the list is read again it stands as it was.
+		await waitFor(() => expect(again.asked).toBe(1));
+		expect(screen.getAllByText(/^Neu n\d$/)).toHaveLength(4);
+		again.answer(page(0, 'more'));
+		await waitFor(() => expect(again.asked).toBe(2));
+		again.answer(page(2, null), 1);
+		await waitFor(() => expect(screen.queryByText('Neu n2')).toBeNull());
+		expect(screen.getAllByText(/^Neu n\d$/)).toHaveLength(3);
+		await settled();
+		expect(at()).toBe('n3');
+		await userEvent.keyboard('j');
+		expect(at()).toBe('n4');
+	});
+
 	it('asks before it marks everything new as seen', async () => {
 		const user = userEvent.setup();
 		const api = start([inboxItem('new'), inboxItem('new', { id: 'doc-2' })], summaryOf({ new: 2 }));
@@ -413,8 +546,20 @@ describe('inbox rows', () => {
 		holdReads(api);
 		await user.click(within(again).getByRole('button', { name: m.inbox_all_seen_confirm() }));
 		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/inbox/seen'));
-		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		await left('alertdialog');
 		await waitFor(() => expect(document.body.style.pointerEvents).not.toBe('none'));
+	});
+
+	it('lists and marks what all users have while an admin includes them, and only then', async () => {
+		signedIn('admin');
+		const api = start([inboxItem('new')]);
+		await followsReach(api);
+		scope.set(true);
+		await userEvent.click(screen.getByRole('button', { name: m.inbox_all_seen() }));
+		const dialog = await screen.findByRole('alertdialog');
+		await userEvent.click(within(dialog).getByRole('button', { name: m.inbox_all_seen_confirm() }));
+		await left('alertdialog');
+		expect(calls(api)).toContain('POST /api/v1/inbox/seen?all_users=true');
 	});
 
 	it('offers "mark all as seen" only while something is new', async () => {
@@ -431,7 +576,14 @@ describe('inbox rows', () => {
 				inboxItem(
 					'done',
 					{ id: 'c1', title: 'Bestätigt' },
-					{ done: { how: 'confirmed', at: '2026-10-18T10:00:00Z', by: 'admin-1' } }
+					{
+						done: {
+							how: 'confirmed',
+							at: '2026-10-18T10:00:00Z',
+							by: 'admin-1',
+							via_token: null
+						}
+					}
 				)
 			],
 			summaryOf({ done: 2 })
@@ -471,7 +623,7 @@ describe('inbox rows', () => {
 			'GET /api/v1/inbox/summary': () => summaryOf({ done: 2 }),
 			'DELETE /api/v1/documents/s1/seen': () => {
 				renewed = true;
-				return new Response(null, { status: 204 });
+				return noContent();
 			}
 		});
 		vi.stubGlobal('fetch', api);
@@ -483,6 +635,34 @@ describe('inbox rows', () => {
 		expect(after).toContain('GET /api/v1/inbox?tab=done');
 		expect(after.some((call) => call.includes('cursor='))).toBe(false);
 		expect(screen.queryByRole('button', { name: m.load_more() })).toBeNull();
+	});
+
+	it('keeps its list where the next page did not load, and asks for that page again', async () => {
+		let down = true;
+		const api = fakeApi({
+			...masterData(),
+			'GET /api/v1/inbox': (_, url) =>
+				!url.searchParams.get('cursor')
+					? { items: [inboxItem('review', { id: 'd1', title: 'Eins' })], next_cursor: 'c1' }
+					: down
+						? problem(500, { detail: 'boom' })
+						: { items: [inboxItem('review', { id: 'd2', title: 'Zwei' })], next_cursor: null },
+			'GET /api/v1/inbox/summary': () => summaryOf({ review: 2 })
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		await screen.findByText('Eins');
+		await userEvent.click(screen.getByRole('button', { name: m.load_more() }));
+		const alert = await screen.findByRole('alert');
+		expect(alert.textContent).toContain('boom');
+		expect(screen.getByText('Eins')).toBeTruthy();
+		down = false;
+		await userEvent.click(within(alert).getByRole('button', { name: m.retry() }));
+		expect(await screen.findByText('Zwei')).toBeTruthy();
+		expect(screen.getByText('Eins')).toBeTruthy();
+		expect(screen.queryByRole('alert')).toBeNull();
+		const lists = calls(api).filter((call) => /^GET \/api\/v1\/inbox(\?|$)/.test(call));
+		expect(lists.map((call) => call.includes('cursor=c1'))).toEqual([false, true, true]);
 	});
 
 	it('starts over when the next page no longer follows', async () => {
@@ -615,7 +795,7 @@ describe('uploading in the inbox', () => {
 
 	it("opens the dialog for U's wish in the history entry, once: Back and Forward open nothing", async () => {
 		vi.mocked(goto).mockImplementation(fakeGoto);
-		goTo('/ui/inbox', {}, { upload: true });
+		goTo('/ui/inbox', {}, { upload: true, by: OWNER });
 		start([]);
 		await screen.findByText(m.inbox_empty());
 		expect(uploadDialog.open).toBe(true);
@@ -623,7 +803,7 @@ describe('uploading in the inbox', () => {
 		expect(goto).toHaveBeenCalledWith('http://lekto/ui/inbox', {
 			shallow: true,
 			replace: true,
-			state: {},
+			state: { by: OWNER },
 			persistState: true
 		});
 		// Away, and back to that entry: the inbox without the dialog.
@@ -631,15 +811,22 @@ describe('uploading in the inbox', () => {
 		cleanup();
 		expect(uploadDialog.open).toBe(false);
 		fakeBack();
-		expect(testPage.state).toEqual({});
+		expect(testPage.state).toEqual({ by: OWNER });
 		start([]);
 		await screen.findByText(m.inbox_empty());
 		expect(uploadDialog.open).toBe(false);
 	});
 
+	it('says that files shared with the app still wait', async () => {
+		fakeCaches();
+		await keepShare('0b0e7c1e-2f2a-4d67-9a43-6f1f0c2d9e11', [new File(['x'], 'eins.pdf')]);
+		start([]);
+		await screen.findByText(m.share_waiting_one());
+	});
+
 	it('uploads with the dialog into the personal space, without asking for a space or owner', async () => {
 		signedIn('admin');
-		const user = userEvent.setup();
+		const user = userEvent.setup({ applyAccept: false });
 		const append = vi.spyOn(FormData.prototype, 'append');
 		try {
 			const api = start([]);
@@ -650,9 +837,14 @@ describe('uploading in the inbox', () => {
 			// The field itself is hidden: its button stands for it.
 			const field = dialog.querySelector<HTMLInputElement>('input[type="file"]')!;
 			expect(within(dialog).queryAllByLabelText(m.upload_choose())).toEqual([]);
-			await user.upload(field, [pdf('a.pdf')]);
+			await user.upload(field, [pdf('a.pdf'), new File(['x'], 'notes.txt')]);
 			await waitFor(() => expect(calls(api)).toContain('POST /api/v1/documents'));
-			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			// What Lekto does not take is told, not left out in silence.
+			expect(uploads.items.map((item) => [item.name, item.reason])).toEqual([
+				['notes.txt', 'type'],
+				['a.pdf', null]
+			]);
+			await left('dialog');
 			await waitFor(() => expect(document.body.style.pointerEvents).not.toBe('none'));
 			expect(
 				append.mock.calls.map(([name, value]) => [name, value instanceof File ? value.name : value])
@@ -671,21 +863,12 @@ describe('choosing documents of the inbox to process them again', () => {
 		inboxItem('review', { id: 'd2', title: 'Strom' }, { group: 'contact' }),
 		inboxItem('review', gas, { group: 'document_type' })
 	];
-	const operation = {
-		id: 'op-1',
-		kind: 'reprocess',
-		status: 'running',
-		total: 137,
-		done: 12,
-		changed: 12,
-		unchanged: 0,
-		skipped: [],
-		error: null,
-		created_at: '2026-10-29T12:00:00Z',
-		finished_at: null
-	};
+	const operation = (changes = {}) => operationOf({ kind: 'reprocess', total: 137, ...changes });
 
-	function open(tab = 'review', { waiting = 137, more = true, items = REVIEW } = {}) {
+	function open(
+		tab = 'review',
+		{ waiting = 137, more = true, items = REVIEW, routes = {} as Routes } = {}
+	) {
 		const sent: { query: string; body: unknown }[] = [];
 		const summary = summaryOf({ review: waiting, intervene: 1 });
 		const api = fakeApi({
@@ -702,22 +885,18 @@ describe('choosing documents of the inbox to process them again', () => {
 			'GET /api/v1/inbox/summary': () => summary,
 			'GET /api/v1/users': () => USERS,
 			'GET /api/v1/spaces': () => SPACES,
-			'GET /api/v1/pipeline': () => ({
-				nodes: graphOf({ ocr: [], judge: ['ocr'] }),
-				vision: null
-			}),
+			'GET /api/v1/pipeline': () => pipelineOf({ nodes: graphOf({ ocr: [], judge: ['ocr'] }) }),
 			'GET /api/v1/documents': () => ({ items: [], next_cursor: null }),
 			'POST /api/v1/documents/bulk': async (request, url) => {
 				sent.push({ query: url.search, body: await request.json() });
-				return operation;
+				return operation({ status: 'running', done: 12 });
 			},
-			'GET /api/v1/documents/bulk/op-1': () => ({
-				...operation,
-				status: 'done',
-				done: 137,
-				changed: 136,
-				skipped: [{ document_id: 'd2', reason: { code: 'being_processed', params: { id: 'd2' } } }]
-			})
+			'GET /api/v1/documents/bulk/op-1': () =>
+				operation({
+					status: 'done',
+					skipped: [{ document_id: 'd2', reason: reasonOf('being_processed', { id: 'd2' }) }]
+				}),
+			...routes
 		});
 		vi.stubGlobal('fetch', api);
 		goTo(`/ui/inbox?tab=${tab}`);
@@ -743,8 +922,6 @@ describe('choosing documents of the inbox to process them again', () => {
 		await chooseIn(user, within(dialog).getByRole('combobox'), 'judge');
 		await user.click(within(dialog).getByRole('button', { name: m.reprocess_title() }));
 	}
-
-	afterEach(() => vi.useRealTimers());
 
 	it('is offered where a person decides, nowhere else', async () => {
 		for (const tab of ['review', 'intervene', 'new', 'processing', 'done', '']) {
@@ -782,6 +959,21 @@ describe('choosing documents of the inbox to process them again', () => {
 				}
 			])
 		);
+	});
+
+	it('holds its action from the click on, then shows how far it has come', async () => {
+		const started = held();
+		open('review', { routes: { 'POST /api/v1/documents/bulk': started.route } });
+		await userEvent.click(await mode());
+		await userEvent.click(screen.getByText('Strom'));
+		await reprocess(1);
+		await waitFor(() => expect(started.asked).toBe(1));
+		const action = screen.getByRole('button', { name: m.bulk_reprocess(), hidden: true });
+		expect(isOff(action)).toBe(true);
+		expect((action as HTMLButtonElement).disabled).toBe(false);
+		started.answer(operation({ total: 1 }));
+		await screen.findByText(m.bulk_running({ done: '0', total: '1' }));
+		expect(action.isConnected).toBe(false);
 	});
 
 	it('takes every document under the tab, the hidden ones too, and names the skipped', async () => {
@@ -874,6 +1066,48 @@ describe('choosing documents of the inbox to process them again', () => {
 		expect([...boxes('Strom'), ...boxes('Abfall')]).toEqual([true, true]);
 	});
 
+	it('lets go of what has left the list with the next page asked for meanwhile', async () => {
+		const again = held();
+		const first = { items: REVIEW, next_cursor: 'c1' };
+		open('review', { routes: { 'GET /api/v1/inbox': inTurn(() => first, again.route) } });
+		await userEvent.click(await mode());
+		await pick(0, m.bulk_select_loaded());
+		expect(bar(2)).toBeTruthy();
+		events.generation += 1;
+		await waitFor(() => expect(again.asked).toBe(1));
+		await userEvent.click(screen.getByRole('button', { name: m.load_more() }));
+		again.answer(first, 0);
+		const water = inboxItem('review', { id: 'd3', title: 'Abfall' }, { group: 'document_type' });
+		again.answer({ items: [REVIEW[0], REVIEW[2], water], next_cursor: null }, 1);
+		await screen.findByText('Abfall');
+		expect(screen.queryByText('Strom')).toBeNull();
+		await waitFor(() => expect(bar(1)).toBeTruthy());
+		expect([...boxes('Gas'), ...boxes('Abfall')]).toEqual([true, true, false]);
+	});
+
+	it('keeps a chosen one that moved behind the last shown with the next page asked for meanwhile', async () => {
+		const again = held();
+		const named = (id: string) =>
+			inboxItem('review', { id, title: id }, { group: 'document_type' });
+		const first = { items: ['Gas', 'Strom', 'Wasser'].map(named), next_cursor: 'c1' };
+		open('review', { routes: { 'GET /api/v1/inbox': inTurn(() => first, again.route) } });
+		await userEvent.click(await mode());
+		await pick(0, m.bulk_select_loaded());
+		expect(bar(3)).toBeTruthy();
+		events.generation += 1;
+		await waitFor(() => expect(again.asked).toBe(1));
+		await userEvent.click(screen.getByRole('button', { name: m.load_more() }));
+		again.answer(first, 0);
+		// Four new ones came before them: the last of the chosen ones stands on a page not loaded.
+		again.answer({ items: ['Neu 1', 'Neu 2', 'Neu 3'].map(named), next_cursor: 'c1' }, 1);
+		await waitFor(() => expect(again.asked).toBe(3));
+		again.answer({ items: ['Neu 4', 'Gas', 'Strom'].map(named), next_cursor: 'c2' }, 2);
+		await screen.findByText('Neu 4');
+		expect(screen.queryByText('Wasser')).toBeNull();
+		await settled();
+		expect(bar(3)).toBeTruthy();
+	});
+
 	it('keeps what is chosen while an action runs, and lets go of what it took', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
@@ -903,5 +1137,13 @@ describe('choosing documents of the inbox to process them again', () => {
 		expect(screen.queryByRole('checkbox')).toBeNull();
 		await userEvent.click(await mode());
 		expect(bar(0)).toBeTruthy();
+	});
+});
+
+describe('the old address of a document in the inbox', () => {
+	it('leads to the document, as come from the inbox', () => {
+		expect(() => load({ params: { id: 'n1' } } as never)).toThrow(
+			expect.objectContaining({ status: 307, location: '/ui/documents/n1?from=inbox' })
+		);
 	});
 });

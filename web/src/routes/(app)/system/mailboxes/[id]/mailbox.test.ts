@@ -48,7 +48,6 @@ describe('the page of a mailbox', () => {
 
 	afterEach(() => {
 		session.clear();
-		localStorage.clear();
 	});
 
 	it('shows the mails it fetched, a page of them', async () => {

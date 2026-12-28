@@ -142,7 +142,7 @@
 						<!-- A deactivated member takes no new role; an editor removes them. -->
 						<Badge variant="muted">{m.user_inactive()}</Badge>
 						<IconButton
-							disabled={busy}
+							{busy}
 							label={m.members_remove({ name: userLabel(member) })}
 							onclick={() => (removing = member)}
 						>
@@ -160,7 +160,7 @@
 							class="w-40"
 						/>
 						<IconButton
-							disabled={busy}
+							{busy}
 							label={m.members_remove({ name: name(member.user_id) })}
 							onclick={() => (removing = member)}
 						>

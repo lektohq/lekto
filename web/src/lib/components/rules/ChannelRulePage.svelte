@@ -7,8 +7,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ruleHref, rulesHref, savedRuleHref } from '#lib/addresses.ts';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
-	import Loading from '#lib/components/Loading.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import type { DryRunItem } from '#lib/components/rules/ChannelDryRun.svelte';
 	import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
@@ -19,6 +18,7 @@
 	import { RuleLoader } from '#lib/rules/page.svelte.ts';
 	import { saveSwitchedOff } from '#lib/rules/save.ts';
 	import type { TreeCondition } from '#lib/rules/tree.ts';
+	import { stillHere } from '#lib/still-here.ts';
 
 	// The editor of the rule of an intake channel (a mail rule's, a folder rule's), as the
 	// document rules': a new one (`id` null; its channel from the address, `channel.query`) or a
@@ -35,7 +35,7 @@
 		() => channel.texts.notFound()
 	);
 	const lookup = $derived(loader.lookup);
-	const saving = new RuleForm();
+	const saving = new RuleForm(stillHere());
 	let leaving = $state(false);
 
 	const changed = $derived(form !== null && JSON.stringify(form) !== initial);
@@ -72,7 +72,7 @@
 	);
 </script>
 
-<svelte:head><title>{title} · {m.nav_rules()} · {m.app_name()}</title></svelte:head>
+<svelte:head><title>{title} · {m.app_name()}</title></svelte:head>
 
 <UnsavedGuard dirty={changed && !leaving} />
 
@@ -82,21 +82,18 @@
 		back={{ href: back, label: id ? (rule?.name ?? m.nav_rules()) : m.nav_rules() }}
 	/>
 
-	{#if loader.problem}
-		<LoadProblem problem={loader.problem} onretry={loader.onretry} />
-	{:else if !form || !lookup}
-		<Loading />
-	{:else}
+	<PanelState problem={loader.problem} loading={!form || !lookup} onretry={loader.onretry} />
+	{#if form && lookup}
 		<channel.Form
 			{...channel.formProps(lookup)}
-			{form}
+			bind:form
 			users={lookup.users}
 			spaces={lookup.spaces}
+			stored={id !== null}
 			errors={saving.errors}
 			busy={saving.busy}
 			error={saving.general}
 			cancelHref={back}
-			oncancel={() => (leaving = true)}
 			onsubmit={save}
 		/>
 	{/if}

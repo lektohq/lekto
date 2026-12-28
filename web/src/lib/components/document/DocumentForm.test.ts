@@ -1,12 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { tick } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
 	calls,
 	fakeApi,
-	json,
-	noContent,
+	type InputError,
+	problem,
 	type Routes,
 	ruleDates,
 	held,
@@ -25,24 +25,29 @@ import {
 	nodeReviewOf,
 	checkOf,
 	candidateOf,
-	sourceOf
+	sourceOf,
+	changedOf
 } from '#lib/testing/documents.ts';
+import { typePartially } from '#lib/testing/date.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import { leave } from '#lib/testing/leaving.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { streamEvents } from '#lib/testing/events.ts';
 import { payableBy, PAYABLE_PREVIEW, PAYABLE_BY } from '#lib/testing/templates.ts';
-import { settled } from '#lib/testing/time.ts';
+import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
 import { events } from '#lib/events.svelte.ts';
 import type { components } from '#lib/api/schema.ts';
 import type { Mark } from '#lib/document-view.ts';
 import type { Item } from '#lib/masterdata-api.ts';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
-import { formatDate } from '#lib/i18n.ts';
+import { formatDate, formatMoment, quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { formatMoment } from '#lib/i18n.ts';
+import { presetDay } from '#lib/resubmission.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
+import { phone } from '#lib/phone.svelte.ts';
+import { pathLabel } from '#lib/tags.ts';
 import { choose, selectedValue } from '#lib/testing/select.ts';
 import { toast } from 'svelte-sonner';
 import { goto } from '$app/navigation';
@@ -51,6 +56,7 @@ import {
 	fieldOf,
 	lookupOf,
 	proposalOf,
+	tagAt,
 	tagOf,
 	HOME,
 	memberOf,
@@ -61,10 +67,11 @@ import {
 } from '#lib/testing/master-data.ts';
 import type { Proposal } from '#lib/proposals.ts';
 import { logEntry } from '#lib/testing/pipeline.ts';
+import { left } from '#lib/testing/layers.ts';
 
 type Document = components['schemas']['DocumentDetails'];
 
-vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
+vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
 const CONTACT = '0199a6c4-0000-7000-8000-0000000000c1';
 const BANK = '0199a6c4-0000-7000-8000-0000000000c2';
@@ -183,9 +190,9 @@ let proposalsOfDocument: Proposal[] = [];
  * own requests, unless `more` routes them. */
 function serve(more: Routes = {}) {
 	fetchMock = fakeApi({
-		'POST /api/v1/documents/doc-1/confirm': () => json(documentOf('completed', 'green'), 202),
+		'POST /api/v1/documents/doc-1/confirm': () => documentOf('completed', 'green'),
 		'POST /api/v1/documents/doc-1/dry-run': () => NOTHING,
-		'PATCH /api/v1/documents/doc-1': () => documentOf('completed', 'green'),
+		'PATCH /api/v1/documents/doc-1': () => changedOf(documentOf('completed', 'green')),
 		...more
 	});
 	const proposals = fakeApi({ 'GET /api/v1/proposals': () => proposalsOfDocument });
@@ -234,7 +241,7 @@ beforeEach(async () => {
 
 afterEach(() => {
 	session.clear();
-	masterDataDialogs.finishAll();
+	masterDataDialogs.closeAll();
 });
 
 describe('DocumentForm', () => {
@@ -333,8 +340,10 @@ describe('DocumentForm', () => {
 	});
 
 	it('shows no link to the facts without them', () => {
-		render(DocumentForm, props({ factCounts: { evidence: 0, unknown: 0, codes: 0 } }));
-		expect(screen.queryByRole('link', { name: /Belege|evidence/ })).toBeNull();
+		const none = { evidence: 0, unknown: 0, codes: 0 };
+		render(DocumentForm, props({ factCounts: none, factsHref: '/documents/d/content' }));
+		// Nor one that says nothing.
+		expect(document.querySelector('a[href="/documents/d/content"]')).toBeNull();
 	});
 
 	it('tells under a field what belongs in it', () => {
@@ -513,7 +522,7 @@ describe('DocumentForm', () => {
 				],
 				proposed_by: [OWNER]
 			});
-			serve({ 'POST /api/v1/proposals': () => json(made, 201) });
+			serve({ 'POST /api/v1/proposals': () => made });
 			render(DocumentForm, props({ review: unknown }));
 			const card = screen.getByRole('group', { name: m.field_contact() });
 			expect(within(card).queryByText(m.candidate_new())).toBeNull();
@@ -593,14 +602,39 @@ describe('DocumentForm', () => {
 				note: 'Gibt es schon als „Netz Muster GmbH“.'
 			});
 			proposalsOfDocument = [rejected];
-			render(DocumentForm, props({ review: unknown }));
-			const card = screen.getByRole('group', { name: m.field_contact() });
-			expect(await within(card).findByText(m.proposal_state_rejected())).toBeTruthy();
-			expect(within(card).getByText('Gibt es schon als „Netz Muster GmbH“.')).toBeTruthy();
+			const { unmount } = render(DocumentForm, props({ review: unknown }));
+			const card = () => within(screen.getByRole('group', { name: m.field_contact() }));
+			expect(await card().findByText(m.proposal_state_rejected())).toBeTruthy();
+			expect(card().getByText('Gibt es schon als „Netz Muster GmbH“.')).toBeTruthy();
 			// Rejected, it is not offered again here.
 			expect(
-				within(card).queryByRole('button', { name: m.propose_named({ name: 'Muster Netz' }) })
+				card().queryByRole('button', { name: m.propose_named({ name: 'Muster Netz' }) })
 			).toBeNull();
+			unmount();
+
+			const made = proposalOf({
+				...rejected,
+				status: 'done',
+				note: '',
+				made_id: WATERWORKS,
+				documents: [
+					{
+						document_id: 'doc-1',
+						title: 'Stromrechnung',
+						proposed_by: OWNER,
+						proposed_at: '2026-12-18T09:00:00Z'
+					}
+				]
+			});
+			proposalsOfDocument = [made];
+			const since = lookupOf({
+				...lookup,
+				contacts: [...lookup.contacts, named(WATERWORKS, 'Muster Netz')],
+				users: [{ id: 'u-admin', username: 'admin' }]
+			});
+			render(DocumentForm, props({ review: unknown, lookup: since }));
+			const said = await card().findByText(m.proposal_made_mine({ name: 'admin' }));
+			expect(said.closest('li')?.textContent).toContain('Muster Netz');
 		});
 
 		const cards = () => ({
@@ -662,6 +696,56 @@ describe('DocumentForm', () => {
 		});
 	});
 
+	describe('who may only read', () => {
+		it('finds every field off: what the API would refuse is not offered', () => {
+			const TOPIC = '0199a6c4-0000-7000-8000-0000000000b1';
+			const kinds = ['text', 'number', 'boolean', 'date', 'period', 'amount', 'choice'] as const;
+			const full = lookupOf({
+				...lookup,
+				contacts: [{ ...named(CONTACT, 'Stadtwerke Musterstadt'), topic_ids: [TOPIC] }],
+				tags: [
+					tagOf({ id: TOPIC, name: 'Wohnung', scope: 'topic' }),
+					tagOf({ id: 'tax', name: 'Steuer', scope: 'document' })
+				],
+				fields: kinds.map((kind) =>
+					fieldOf({ id: kind, name: kind, data_type: kind, choices: ['eins', 'zwei'] })
+				)
+			});
+			const filed = { contact_id: CONTACT, topic_id: TOPIC, tag_ids: ['tax'] };
+			const document = { ...documentOf('review'), ...filed };
+			/** What takes something now, each by the field it stands in, or by its name. */
+			const open = (editable: boolean) => {
+				const { container, unmount } = render(
+					DocumentForm,
+					props({ document, lookup: full, editable })
+				);
+				const controls = [...container.querySelectorAll('input, button')]
+					.filter((control) => !isOff(control))
+					.map(
+						(control) => control.closest('[id^="doc-"], [id^="field-"]')?.id ?? control.ariaLabel
+					);
+				unmount();
+				return new Set(controls);
+			};
+			// Every one of them takes something for who edits the document.
+			const basics = ['title', 'date', 'contact', 'topic', 'type', 'tags'];
+			const all = [...basics.map((part) => `doc-${part}`), ...kinds.map((kind) => `field-${kind}`)];
+			expect([...open(true)]).toEqual(expect.arrayContaining(all));
+			// A reader only goes to the place on the page a value was read from.
+			expect([...open(false)]).toEqual([m.source_jump({ page: 1 })]);
+		});
+
+		it('confirms no review of a rule', () => {
+			const reviews = [ruleReviewOf()];
+			const green = { ...documentOf('completed', 'green'), reviews, confirmable: true };
+			render(DocumentForm, props({ document: green, review: null, editable: false }));
+			const box = screen.getByRole('status', { name: m.inbox_group_review() });
+			expect(within(box).getByText('Kündigungsfrist endet')).toBeTruthy();
+			expect(within(box).queryByRole('button', { name: m.review_confirm() })).toBeNull();
+			expect(screen.getByText(m.edit_read_only())).toBeTruthy();
+		});
+	});
+
 	it('tells where a green value comes from, and marks required fields', async () => {
 		const green = reviewOf({
 			nodes: [
@@ -694,6 +778,30 @@ describe('DocumentForm', () => {
 		expect(within(note).queryByText(`(${m.field_required()})`)).toBeNull();
 	});
 
+	it('marks a field of a type as required only where the type asks for it, others by their own switch', async () => {
+		const CONTRACT = '0199a6c4-0000-7000-8000-0000000000e2';
+		const [number, note] = lookup.fields;
+		const both = lookupOf({
+			...lookup,
+			documentTypes: [...lookup.documentTypes, named(CONTRACT, 'Vertrag')],
+			fields: [
+				{ ...number, document_type_ids: [INVOICE, CONTRACT] },
+				{ ...note, required: true }
+			]
+		});
+		const document = documentOf('completed', 'green');
+		render(DocumentForm, props({ document, review: null, lookup: both }));
+		const required = () =>
+			['Rechnungsnummer', 'Notiz'].map((name) => {
+				const field = screen.getByRole('group', { name: (text) => text.startsWith(name) });
+				return within(field).queryByText(`(${m.field_required()})`) !== null;
+			});
+		expect(required()).toEqual([true, true]);
+		const type = screen.getByRole('combobox', { name: m.field_document_type() });
+		await choose(userEvent, type, CONTRACT);
+		expect(required()).toEqual([false, true]);
+	});
+
 	it('marks the quote of the field under the pointer, while the value is the checked one', async () => {
 		const onmarks = vi.fn<(marks: Mark[]) => void>();
 		const onquotes = vi.fn<(quotes: string[]) => void>();
@@ -721,6 +829,25 @@ describe('DocumentForm', () => {
 		expect(onreveal).toHaveBeenCalledWith(place);
 	});
 
+	it.each([
+		['for a moment', false],
+		['until the next jump on a phone, where the pages take the place of the form', true]
+	])('keeps the place jumped to marked %s', async (_name, narrow) => {
+		phone.override(narrow);
+		onTestFinished(() => phone.override(null));
+		const onmarks = vi.fn<(marks: Mark[]) => void>();
+		render(DocumentForm, props({ onmarks }));
+		const dated = screen.getByRole('group', { name: m.field_date() });
+		const jump = within(dated).getByRole('button', { name: m.source_jump({ page: 1 }) });
+		const pinned = expect.objectContaining({ key: 'document_date', pinned: true });
+		fakeTime();
+		await fireEvent.click(jump);
+		await elapse(2000);
+		expect(onmarks).toHaveBeenLastCalledWith([pinned]);
+		await elapse(500);
+		expect(onmarks).toHaveBeenLastCalledWith(narrow ? [pinned] : []);
+	});
+
 	it('confirms every open field at once and goes on to the next document', async () => {
 		const onconfirmed = vi.fn();
 		render(DocumentForm, props({ onconfirmed }));
@@ -730,6 +857,121 @@ describe('DocumentForm', () => {
 			accept_suggestions: false
 		});
 		expect(onconfirmed).toHaveBeenCalledWith('doc-2');
+	});
+
+	it('opens no next document once the person switched that off, whichever way they decide', async () => {
+		const onconfirmed = vi.fn();
+		const due = resubmissionOf({ day: serverDay.today() });
+		serve({
+			...ruleDates(),
+			'POST /api/v1/documents/doc-1/resubmission/later': () => ({ resubmission: due, rules: [] })
+		});
+		const view = render(DocumentForm, props({ onconfirmed }));
+		await userEvent.click(screen.getByRole('checkbox', { name: m.review_next_document() }));
+		await userEvent.click(screen.getByRole('button', { name: m.review_confirm() }));
+		await waitFor(() => expect(onconfirmed.mock.calls).toEqual([[null]]));
+
+		// It holds for the documents after it: one a rule put up for review, and one put off.
+		const green = { ...documentOf('completed', 'green'), confirmable: true, resubmission: due };
+		const reviews = [
+			ruleReviewOf({ text: due.note, rule: 'Wiedervorlage', by_resubmission: true })
+		];
+		await view.rerender({ document: { ...green, reviews }, review: null });
+		const box = screen.getByRole('status', { name: m.inbox_group_review() });
+		await userEvent.click(within(box).getByRole('button', { name: m.review_confirm() }));
+		await waitFor(() => expect(onconfirmed.mock.calls).toEqual([[null], [null]]));
+		await userEvent.click(within(box).getByRole('button', { name: m.resubmission_later() }));
+		await userEvent.click(await screen.findByRole('button', { name: m.document_resubmit() }));
+		await waitFor(() => expect(onconfirmed.mock.calls).toEqual([[null], [null], [null]]));
+	});
+
+	it('confirms an emptied date as none, and leaves out what Lekto computes', async () => {
+		const due = payableBy({ document_type_ids: [INVOICE] });
+		const open = reviewOf({
+			open: [
+				openNode('judge', 'unsure', [
+					openCheck('document_date', 'two dates', { suggestion: '2026-03-12' }),
+					openCheck(`field:${PAYABLE_BY}`, 'needs a value')
+				])
+			]
+		});
+		const document = { ...documentOf('review'), document_date: null };
+		const fields = [...lookup.fields, due];
+		render(DocumentForm, props({ document, review: open, lookup: { ...lookup, fields } }));
+		const date = globalThis.document.getElementById('doc-date') as HTMLInputElement;
+		expect(date.value).toBe('2026-03-12');
+		await fireEvent.input(date, { target: { value: '' } });
+		await userEvent.click(screen.getByRole('button', { name: m.review_confirm() }));
+		expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/confirm')).toEqual({
+			changes: { document_date: null },
+			accept_suggestions: false
+		});
+	});
+
+	it('says what a step left open without a field, and what a rule asks of the title', () => {
+		const open = reviewOf({
+			open: [
+				openNode('fields', 'no language model'),
+				openNode('apply_rules', 'rules disagree', [
+					openCheck('title', 'two rules set it', {
+						reasons: [{ code: 'new_version_differs', params: {} }],
+						suggestion: 'Strom'
+					}),
+					openCheck('review', 'a rule asks for a look')
+				])
+			]
+		});
+		const { container } = render(DocumentForm, props({ review: open }));
+		const text = container.textContent?.replace(/\s+/g, ' ');
+		const anew = `${m.review_read_anew()}: ${quoted('Strom')}`;
+		for (const note of [
+			`${m.node_fields()}: no language model`,
+			`${m.field_title()}: ${m.reason_new_version_differs()} ${anew}`,
+			`${m.field_review()}: a rule asks for a look`
+		]) {
+			expect(text).toContain(note);
+		}
+	});
+
+	it('keeps the value of a field the type does not have in sight, in a group of its own', () => {
+		const METER = '0199a6c4-0000-7000-8000-0000000000f5';
+		const meter = fieldOf({ id: METER, name: 'Zählernummer', document_type_ids: ['contract'] });
+		const document = { ...documentOf('completed', 'green'), fields: { [METER]: 'Z-4711' } };
+		const fields = [...lookup.fields, meter];
+		render(DocumentForm, props({ document, review: null, lookup: { ...lookup, fields } }));
+		const other = screen.getByRole('region', { name: m.group_other() });
+		const input = within(other).getByRole('textbox', { name: 'Zählernummer' });
+		expect((input as HTMLInputElement).value).toBe('Z-4711');
+	});
+
+	it('takes a tag in place of the one above it, and offers none above one set', async () => {
+		const [house, roof, tax] = [
+			tagAt('house', ['Haus']),
+			tagAt('roof', ['Haus', 'Dach'], 'house'),
+			tagAt('tax', ['Steuer'])
+		];
+		const tags = [house, roof, tax];
+		const document = { ...documentOf('completed', 'green'), tag_ids: [house.id] };
+		render(DocumentForm, props({ document, review: null, lookup: lookupOf({ ...lookup, tags }) }));
+		const field = globalThis.document.getElementById('doc-tags')!;
+		const taken = () =>
+			tags
+				.map(pathLabel)
+				.filter((name) =>
+					within(field).queryByRole('button', { name: m.rule_remove_value({ name }) })
+				);
+		// The popover's checkboxes, found as elements.
+		const offered = () => [
+			...globalThis.document.querySelectorAll(
+				'[data-slot="popover-content"] input[type="checkbox"]'
+			)
+		];
+		expect(taken()).toEqual([pathLabel(house)]);
+		await userEvent.click(within(field).getByRole('button', { name: m.field_tag_add() }));
+		await waitFor(() => expect(offered()).toHaveLength(3));
+		await userEvent.click(offered().find((box) => box.ariaLabel === pathLabel(roof))!);
+		expect(taken()).toEqual([pathLabel(roof)]);
+		expect(offered().map((box) => box.ariaLabel)).toEqual([pathLabel(roof), pathLabel(tax)]);
 	});
 
 	it('confirms a green document a rule put up for review as it is', async () => {
@@ -756,7 +998,7 @@ describe('DocumentForm', () => {
 		const due = resubmissionOf({ day: serverDay.today() });
 		serve({
 			...ruleDates(),
-			'POST /api/v1/documents/doc-1/resubmission/later': () => noContent()
+			'POST /api/v1/documents/doc-1/resubmission/later': () => ({ resubmission: due, rules: [] })
 		});
 		const reviews = [
 			ruleReviewOf({ text: due.note, rule: 'Wiedervorlage', by_resubmission: true })
@@ -767,7 +1009,10 @@ describe('DocumentForm', () => {
 		await userEvent.click(within(box).getByRole('button', { name: m.resubmission_later() }));
 		await userEvent.click(await screen.findByRole('button', { name: m.document_resubmit() }));
 		await waitFor(() => expect(onconfirmed).toHaveBeenCalledWith('doc-2'));
-		expect(calls(fetchMock)).toContain('POST /api/v1/documents/doc-1/resubmission/later');
+		expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/resubmission/later')).toEqual({
+			day: presetDay('week', serverDay.today()),
+			note: due.note
+		});
 		expect(calls(fetchMock)).not.toContain('POST /api/v1/documents/doc-1/confirm');
 	});
 
@@ -853,6 +1098,154 @@ describe('DocumentForm', () => {
 		});
 	});
 
+	it('neither saves nor confirms while the date is typed in part', async () => {
+		const view = render(
+			DocumentForm,
+			props({ document: documentOf('completed', 'green'), review: null })
+		);
+		const date = () => globalThis.document.getElementById('doc-date') as HTMLInputElement;
+		const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+		await userEvent.type(screen.getByLabelText('Notiz', { selector: 'input' }), 'bezahlt');
+		await typePartially(date());
+		expect(button(m.edit_review()).disabled).toBe(true);
+		view.unmount();
+
+		render(DocumentForm, props());
+		await typePartially(date());
+		expect(button(m.review_confirm()).disabled).toBe(true);
+		await fireEvent.submit(button(m.review_confirm()).form as HTMLFormElement);
+		expect(fetchMock).not.toHaveBeenCalled();
+		await fireEvent.input(date(), { target: { value: '2026-03-13' } });
+		await userEvent.click(button(m.review_confirm()));
+		const sent = await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/confirm');
+		expect(sent.changes).toMatchObject({ document_date: '2026-03-13' });
+	});
+
+	it('discards what is typed in part of a date, also where none is stored', async () => {
+		const document = { ...documentOf('completed', 'green'), document_date: null };
+		render(DocumentForm, props({ document, review: null }));
+		const date = () => globalThis.document.getElementById('doc-date') as HTMLInputElement;
+		const discard = screen.getByRole('button', { name: m.edit_discard() });
+		expect(isOff(discard)).toBe(true);
+		await typePartially(date());
+		expect(isOff(discard)).toBe(false);
+		await userEvent.click(discard);
+		expect(date().getAttribute('aria-invalid')).toBeNull();
+		expect(isOff(discard)).toBe(true);
+		// It keeps the focus: the keyboard goes on from here.
+		expect(globalThis.document.activeElement).toBe(discard);
+	});
+
+	describe('Enter in a field', () => {
+		const title = () => globalThis.document.getElementById('doc-title') as HTMLInputElement;
+
+		it('confirms nothing; ⌘↵ and the button do', async () => {
+			const { container } = render(DocumentForm, props());
+			for (const field of [
+				title(),
+				container.querySelector<HTMLElement>('input[type=checkbox]')!
+			]) {
+				field.focus();
+				await userEvent.keyboard('{Enter}');
+			}
+			await settled();
+			expect(fetchMock).not.toHaveBeenCalled();
+			title().focus();
+			// Pressed, not released: with ⌘ held, a Mac tells nobody that Enter came up.
+			await userEvent.keyboard('{Control>}{Enter>}');
+			await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/confirm');
+			expect(fetchMock).toHaveBeenCalledOnce();
+		});
+
+		it('shows what a change does outside the inbox: nothing is saved yet', async () => {
+			render(DocumentForm, props({ document: documentOf('completed', 'green'), review: null }));
+			await userEvent.type(title(), ' neu{Enter}');
+			await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/dry-run');
+			expect(await screen.findByRole('button', { name: m.edit_save() })).toBeTruthy();
+		});
+	});
+
+	describe('what the API refuses', () => {
+		const title = () => globalThis.document.getElementById('doc-title') as HTMLInputElement;
+		const alerts = () => screen.queryAllByRole('alert').map((alert) => alert.textContent?.trim());
+
+		it('stands at the field that shows it: confirming, making the preview and saving', async () => {
+			const errors = [
+				{ field: 'title', code: 'input_too_short', params: { min: 1 } },
+				{ field: `fields.${NOTE}`, code: 'input_not_text' }
+			] satisfies InputError[];
+			const expected = [m.reason_input_too_short({ min: '1' }), m.reason_input_not_text()];
+			serve({
+				'POST /api/v1/documents/doc-1/confirm': () =>
+					problem(422, {
+						errors: errors.map((error) => ({ ...error, field: `changes.${error.field}` }))
+					}),
+				'POST /api/v1/documents/doc-1/dry-run': () => problem(422, { errors })
+			});
+			const view = render(DocumentForm, props());
+			await userEvent.click(screen.getByRole('button', { name: m.review_confirm() }));
+			await waitFor(() => expect(alerts()).toEqual(expected));
+			expect(title().getAttribute('aria-invalid')).toBe('true');
+			view.unmount();
+
+			render(DocumentForm, props({ document: documentOf('completed', 'green'), review: null }));
+			await userEvent.type(title(), ' neu');
+			await userEvent.click(screen.getByRole('button', { name: m.edit_review() }));
+			await waitFor(() => expect(alerts()).toEqual(expected));
+
+			// Changed since by another, say: what the preview let through is refused as one saves.
+			serve({ 'PATCH /api/v1/documents/doc-1': () => problem(422, { errors }) });
+			await userEvent.click(screen.getByRole('button', { name: m.edit_review() }));
+			const save = await screen.findByRole('button', { name: m.edit_save() });
+			expect(title().getAttribute('aria-invalid')).toBeNull();
+			await userEvent.click(save);
+			await waitFor(() => expect(alerts()).toEqual(expected));
+			expect(title().value).toContain(' neu');
+		});
+
+		it('names the fields that still need a decision', async () => {
+			const open_fields = ['document_date', `field:${NOTE}`];
+			serve({ 'POST /api/v1/documents/doc-1/confirm': () => problem(409, { open_fields }) });
+			render(DocumentForm, props());
+			await userEvent.click(screen.getByRole('button', { name: m.review_confirm() }));
+			const fields = `${m.field_date()}, Notiz`;
+			await waitFor(() => expect(alerts()).toEqual([m.review_open_fields({ fields })]));
+		});
+
+		it('stands above the buttons, with its name, where no field shows it', async () => {
+			serve({
+				'POST /api/v1/documents/doc-1/confirm': () =>
+					problem(422, {
+						errors: [
+							{ field: 'changes.title', code: 'input_too_short', params: { min: 1 } },
+							{ field: 'changes.tag_ids', code: 'input_too_many', params: { max: 50 } }
+						]
+					})
+			});
+			render(DocumentForm, props());
+			await userEvent.click(screen.getByRole('button', { name: m.review_confirm() }));
+			await waitFor(() =>
+				expect(alerts()).toEqual([
+					m.reason_input_too_short({ min: '1' }),
+					`${m.field_tags()}: ${m.reason_input_too_many({ max: '50' })}`
+				])
+			);
+			// It goes with what one discards.
+			await userEvent.click(screen.getByRole('button', { name: m.review_reset() }));
+			expect(alerts()).toEqual([]);
+			expect(title().getAttribute('aria-invalid')).toBeNull();
+		});
+
+		it('stands above the buttons where a failed step cannot be repeated', async () => {
+			serve({
+				'POST /api/v1/documents/doc-1/retry': () => problem(409, { detail: 'is being processed' })
+			});
+			render(DocumentForm, props({ document: documentOf('failed', 'red'), review: UNREADABLE }));
+			await userEvent.click(screen.getByRole('button', { name: m.retry_node() }));
+			await waitFor(() => expect(alerts()).toEqual(['is being processed']));
+		});
+	});
+
 	describe('the filing box', () => {
 		const household = householdOf(lookup);
 		const waitingOn = (reason: string, changes: Parameters<typeof openCheck>[2] = {}) =>
@@ -929,6 +1322,8 @@ describe('DocumentForm', () => {
 			expect(screen.getByText(m.filing_lead_move({ space: 'Haushalt' }))).toBeTruthy();
 			const option = radio(m.filing_move({ space: 'Haushalt' })) as HTMLInputElement;
 			expect(option.checked).toBe(true);
+			expect(within(option.closest('label')!).getByText(m.filing_suggested())).toBeTruthy();
+			expect(screen.getAllByText(m.filing_suggested())).toHaveLength(1);
 			expect(screen.getByText(m.filing_new_readers({ names: 'Jane Doe' }))).toBeTruthy();
 			expect(screen.getByTestId('filing-hint').textContent).toContain(
 				m.filing_hint_move_readers({ space: 'Haushalt', names: 'Jane Doe' })
@@ -955,9 +1350,30 @@ describe('DocumentForm', () => {
 			});
 		});
 
+		it('keeps the choice when the document changes meanwhile', async () => {
+			const view = render(
+				DocumentForm,
+				props({ document: mine(), review: suggesting, lookup: household })
+			);
+			const stay = m.filing_stay({ space: m.space_personal() });
+			await userEvent.click(radio(stay));
+			await view.rerender({ document: { ...mine(), contact_id: CONTACT } });
+			expect((radio(stay) as HTMLInputElement).checked).toBe(true);
+		});
+
+		it('holds nothing of the choice once the space is settled', async () => {
+			const view = render(
+				DocumentForm,
+				props({ document: mine(), review: suggesting, lookup: household })
+			);
+			await userEvent.click(radio(m.filing_stay({ space: m.space_personal() })));
+			await view.rerender({ document: mine('green'), review: null });
+			expect(leave(new URL('http://lekto/ui/inbox'))).toBe(false);
+		});
+
 		it('suggests the hand-over with what speaks for it, and warns above "Confirm"', async () => {
 			serve({
-				'POST /api/v1/documents/doc-1/confirm': () => json({ id: 'doc-1', access: null }, 202)
+				'POST /api/v1/documents/doc-1/confirm': () => ({ id: 'doc-1', access: null })
 			});
 			const success = vi.spyOn(toast, 'success');
 			render(
@@ -1032,6 +1448,16 @@ describe('DocumentForm', () => {
 			});
 		});
 
+		it('confirms the space also where another step failed', async () => {
+			const failed = reviewOf({ open: [...UNREADABLE.open, ...suggesting.open] });
+			render(DocumentForm, props({ document: mine('red'), review: failed, lookup: household }));
+			await userEvent.click(confirmButton());
+			expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/confirm')).toEqual({
+				changes: {},
+				accept_suggestions: true
+			});
+		});
+
 		it('chooses the suggestion of a second open check, as the line says it', () => {
 			const [rules] = waitingOn('no write access').open;
 			const both = {
@@ -1050,7 +1476,7 @@ describe('DocumentForm', () => {
 
 		it('hands over through "Another space" and says whom it went to', async () => {
 			serve({
-				'POST /api/v1/documents/doc-1/confirm': () => json({ id: 'doc-1', access: null }, 202)
+				'POST /api/v1/documents/doc-1/confirm': () => ({ id: 'doc-1', access: null })
 			});
 			const success = vi.spyOn(toast, 'success');
 			const onconfirmed = vi.fn();
@@ -1170,6 +1596,20 @@ describe('DocumentForm', () => {
 		});
 	});
 
+	it('offers to take in a file whose twin in the trash the person cannot see, not to repeat it', () => {
+		const held = reviewOf({
+			open: [
+				openNode('receive', 'its file lies in the trash', [], {
+					outcome: 'failed',
+					reasons: [{ code: 'file_in_trash_unseen', params: {} }]
+				})
+			]
+		});
+		render(DocumentForm, props({ document: documentOf('failed', 'red'), review: held }));
+		expect(screen.getByText(m.trash_held_unseen())).toBeTruthy();
+		expect(screen.queryByRole('button', { name: m.retry_node() })).toBeNull();
+	});
+
 	it('offers to repeat a failed node that leaves nothing to decide', () => {
 		render(DocumentForm, props({ document: documentOf('failed', 'red'), review: UNREADABLE }));
 		expect(screen.getByRole('button', { name: m.retry_node() })).toBeTruthy();
@@ -1192,6 +1632,25 @@ describe('DocumentForm', () => {
 		expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/confirm')).toEqual({
 			changes: { document_type_id: OTHER, fields: { [NOTE]: 'bezahlt' } },
 			accept_suggestions: false
+		});
+	});
+
+	it('sends nothing typed into a field the corrected type does not have', async () => {
+		const OTHER = '0199a6c4-0000-7000-8000-0000000000e2';
+		const withOther = {
+			...lookup,
+			documentTypes: [...lookup.documentTypes, named(OTHER, 'Vertrag')]
+		};
+		const document = { ...documentOf('completed', 'green'), fields: {} };
+		render(DocumentForm, props({ document, review: null, lookup: withOther }));
+		const number = () =>
+			screen.queryByLabelText('Rechnungsnummer', { exact: false, selector: 'input' });
+		await fireEvent.input(number()!, { target: { value: 'R-9' } });
+		await choose(userEvent, screen.getByRole('combobox', { name: m.field_document_type() }), OTHER);
+		expect(number()).toBeNull();
+		await userEvent.click(screen.getByRole('button', { name: m.edit_review() }));
+		expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/dry-run')).toEqual({
+			document_type_id: OTHER
 		});
 	});
 
@@ -1270,12 +1729,6 @@ describe('the topic', () => {
 		userEvent.click(
 			within(topicField()!).getByRole('button', { name: m.rule_remove_value({ name }) })
 		);
-	// A closed dialog gives the page its pointer back a moment later.
-	const closed = () =>
-		waitFor(() => {
-			expect(screen.queryByRole('dialog')).toBeNull();
-			expect(globalThis.document.body.style.pointerEvents).not.toBe('none');
-		});
 	const topicChoices = async () => {
 		await userEvent.click(topicOpener());
 		await waitFor(() => expect(options().length).toBeGreaterThan(0));
@@ -1299,7 +1752,7 @@ describe('the topic', () => {
 			topic_id: WORK
 		});
 		await userEvent.click(await screen.findByRole('button', { name: m.cancel() }));
-		await closed();
+		await left('dialog');
 		await choose(userEvent, select(m.field_contact()), BANK);
 		expect(await topicChoices()).toEqual(['Arbeit']);
 		await choose(userEvent, select(m.field_contact()), m.value_unset());
@@ -1366,7 +1819,7 @@ describe('the topic', () => {
 	const sentPatch = async () => {
 		await userEvent.click(screen.getByRole('button', { name: m.edit_review() }));
 		await userEvent.click(await screen.findByRole('button', { name: m.cancel() }));
-		await closed();
+		await left('dialog');
 		return sentTo(fetchMock, 'POST /api/v1/documents/doc-1/dry-run');
 	};
 
@@ -1388,10 +1841,29 @@ describe('the topic', () => {
 		expect(await sentPatch()).toEqual({ contact_id: BANK, topic_id: null });
 	});
 
+	it('sends the topic the document has again where the new contact does not enable it', async () => {
+		signIn('user', { id: OWNER, roles: ['manage:contacts'] });
+		const candidates = [candidateOf(HEALTH, 'Krankenversicherung', [sourceOf('signal_llm')])];
+		const named = reviewOf({
+			nodes: [nodeReviewOf('judge', [checkOf('topic', { candidates })])]
+		});
+		render(DocumentForm, props({ document: filed, lookup: topics, review: named }));
+		await choose(userEvent, select(m.field_contact()), BANK);
+		expect(topicName()).toBe('');
+		await userEvent.click(
+			within(topicCard()).getByRole('button', {
+				name: m.candidate_pick({ name: 'Krankenversicherung' })
+			})
+		);
+		// Saving enables it there; without it the API would clear the topic.
+		expect(screen.getByText(m.topic_enables_hint())).toBeTruthy();
+		expect(await sentPatch()).toEqual({ contact_id: BANK, topic_id: HEALTH });
+	});
+
 	it('lets an admin create a topic named as searched in its dialog; saving enables it at the contact', async () => {
 		signIn('admin', { id: OWNER, username: 'admin' });
 		const DENTAL = '0199a6c4-0000-7000-8000-0000000000b9';
-		serve({ 'PATCH /api/v1/documents/doc-1': () => ({ ...bank, topic_id: DENTAL }) });
+		serve({ 'PATCH /api/v1/documents/doc-1': () => changedOf({ ...bank, topic_id: DENTAL }) });
 		const onenabled = vi.fn();
 		render(DocumentForm, props({ document: bank, lookup: topics, review: null, onenabled }));
 		await userEvent.click(topicOpener());
@@ -1407,22 +1879,34 @@ describe('the topic', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.edit_review() }));
 		await userEvent.click(await screen.findByRole('button', { name: m.edit_save() }));
 		await waitFor(() => expect(onenabled).toHaveBeenCalledOnce());
+		// One save, one change sent.
+		await settled(fetchMock);
+		expect(calls(fetchMock).filter((call) => call.startsWith('PATCH '))).toHaveLength(1);
 	});
 
-	it('leaves the way the page says when the rules file the document out of reach', async () => {
+	it('leaves the way the page says when the rules file the document out of reach, else to the list', async () => {
 		signIn('admin', { id: OWNER, username: 'admin' });
 		// The answer of a save that took the document away: its id, and no access.
 		serve({ 'PATCH /api/v1/documents/doc-1': () => ({ id: bank.id, access: null }) });
 		const onleave = vi.fn();
 		const onsaved = vi.fn();
 		vi.mocked(goto).mockClear();
-		render(DocumentForm, props({ document: bank, lookup: topics, review: null, onleave, onsaved }));
-		await chooseTopic('Arbeit');
-		await userEvent.click(screen.getByRole('button', { name: m.edit_review() }));
-		await userEvent.click(await screen.findByRole('button', { name: m.edit_save() }));
+		const saved = props({ document: bank, lookup: topics, review: null, onsaved });
+		const saveTopic = async () => {
+			await chooseTopic('Arbeit');
+			await userEvent.click(screen.getByRole('button', { name: m.edit_review() }));
+			await userEvent.click(await screen.findByRole('button', { name: m.edit_save() }));
+		};
+		const view = render(DocumentForm, { ...saved, onleave });
+		await saveTopic();
 		await waitFor(() => expect(onleave).toHaveBeenCalledOnce());
 		// Not to the list without its place.
 		expect(goto).not.toHaveBeenCalled();
+		view.unmount();
+
+		render(DocumentForm, saved);
+		await saveTopic();
+		await waitFor(() => expect(goto).toHaveBeenCalledExactlyOnceWith('/ui/documents'));
 		expect(onsaved).not.toHaveBeenCalled();
 	});
 
@@ -1580,6 +2064,182 @@ describe('the topic', () => {
 	});
 });
 
+describe('a document that changes while the person types', () => {
+	const PERIOD = '0199a6c4-0000-7000-8000-0000000000f3';
+	const WORK = '0199a6c4-0000-7000-8000-0000000000b1';
+	const green = documentOf('completed', 'green');
+	const title = () => globalThis.document.getElementById('doc-title') as HTMLInputElement;
+	const typeTitle = (value: string) => fireEvent.input(title(), { target: { value } });
+	const contact = () => screen.getByRole('combobox', { name: m.field_contact() });
+	const group = (name: string) => screen.getAllByRole('group', { name })[0];
+	const dryRun = async () => {
+		await userEvent.click(screen.getByRole('button', { name: m.edit_review() }));
+		return sentTo(fetchMock, 'POST /api/v1/documents/doc-1/dry-run');
+	};
+
+	it('sends what the person changed, and nothing of what changed meanwhile', async () => {
+		const view = render(DocumentForm, props({ document: green, review: null }));
+		await typeTitle('Strom');
+		await view.rerender({
+			document: {
+				...green,
+				title: 'Stromrechnung',
+				contact_id: CONTACT,
+				document_date: '2026-04-01',
+				tag_ids: ['tag-1'],
+				fields: { ...green.fields, [NOTE]: 'bezahlt' }
+			}
+		});
+		expect(title().value).toBe('Strom');
+		expect(selectedValue(contact())).toBe(CONTACT);
+		expect(await dryRun()).toEqual({ title: 'Strom' });
+	});
+
+	it('confirms without taking back what processing found meanwhile', async () => {
+		const running = { ...documentOf('processing'), lane: null, fields: {} };
+		const view = render(DocumentForm, props({ document: running, review: null }));
+		await typeTitle('Strom');
+		// It waits for the contact now, and has a date and a number.
+		await view.rerender({
+			document: {
+				...documentOf('review'),
+				document_date: '2026-04-01',
+				fields: { [NUMBER]: 'R-7' }
+			},
+			review
+		});
+		await userEvent.click(screen.getByRole('button', { name: m.review_confirm() }));
+		expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/confirm')).toEqual({
+			changes: { title: 'Strom', contact_id: CONTACT },
+			accept_suggestions: false
+		});
+	});
+
+	it('keeps the person’s value in a field both changed, and names the new one there', async () => {
+		const view = render(DocumentForm, props({ document: green, review: null }));
+		await choose(userEvent, contact(), BANK);
+		await view.rerender({
+			document: { ...green, contact_id: CONTACT, document_type_id: null }
+		});
+		const told = m.field_changed_meanwhile({ value: 'Stadtwerke Musterstadt' });
+		expect(selectedValue(contact())).toBe(BANK);
+		const hint = within(group(m.field_contact())).getByText(told).closest('p')!;
+		expect(group(m.field_contact()).getAttribute('aria-describedby')).toBe(hint.id);
+		// The type nobody touched follows, without a word.
+		expect(selectedValue(screen.getByRole('combobox', { name: m.field_document_type() }))).toBe('');
+		expect(
+			within(group(m.field_document_type())).queryByText(
+				m.field_changed_meanwhile({ value: m.value_unset() })
+			)
+		).toBeNull();
+		// It stays while the person goes on, also after the next event, until both say the same.
+		await typeTitle('Strom');
+		await view.rerender({ document: { ...green, contact_id: CONTACT, document_type_id: null } });
+		expect(screen.getByText(told)).toBeTruthy();
+		await choose(userEvent, contact(), CONTACT);
+		expect(screen.queryByText(told)).toBeNull();
+	});
+
+	it('says nothing where the new value is what the person chose', async () => {
+		const view = render(DocumentForm, props({ document: green, review: null }));
+		await choose(userEvent, contact(), BANK);
+		await view.rerender({ document: { ...green, contact_id: BANK } });
+		await choose(userEvent, contact(), CONTACT);
+		expect(screen.queryByText(m.field_changed_meanwhile({ value: 'Muster Bank' }))).toBeNull();
+	});
+
+	it('says so where the value the person changed is gone', async () => {
+		const view = render(DocumentForm, props({ document: green, review: null }));
+		const number = screen.getByLabelText('Rechnungsnummer', { exact: false, selector: 'input' });
+		await fireEvent.input(number, { target: { value: 'R-8' } });
+		await view.rerender({ document: { ...green, fields: {} } });
+		expect((number as HTMLInputElement).value).toBe('R-8');
+		expect(screen.getByText(m.field_changed_meanwhile({ value: m.value_unset() }))).toBeTruthy();
+	});
+
+	it('discards back to the document as it is now', async () => {
+		const view = render(DocumentForm, props({ document: green, review: null }));
+		await choose(userEvent, contact(), BANK);
+		await view.rerender({ document: { ...green, contact_id: CONTACT } });
+		await userEvent.click(screen.getByRole('button', { name: m.edit_discard() }));
+		expect(selectedValue(contact())).toBe(CONTACT);
+		expect(
+			screen.queryByText(m.field_changed_meanwhile({ value: 'Stadtwerke Musterstadt' }))
+		).toBeNull();
+	});
+
+	it('leaves the topic of the document’s contact with that contact', async () => {
+		const topics = lookupOf({
+			...lookup,
+			contacts: [
+				{ ...named(CONTACT, 'Stadtwerke Musterstadt'), topic_ids: [WORK] },
+				named(BANK, 'Muster Bank')
+			],
+			tags: [tagOf({ id: WORK, name: 'Arbeit', scope: 'topic' })]
+		});
+		const view = render(DocumentForm, props({ document: green, review: null, lookup: topics }));
+		await choose(userEvent, contact(), BANK);
+		await view.rerender({ document: { ...green, contact_id: CONTACT, topic_id: WORK } });
+		expect(await dryRun()).toEqual({ contact_id: BANK });
+	});
+
+	it('gives a field made meanwhile its input, with the value it has', async () => {
+		const MADE = '0199a6c4-0000-7000-8000-0000000000f4';
+		const stored = { ...green, fields: { ...green.fields, [MADE]: 'da' } };
+		const view = render(DocumentForm, props({ document: stored, review: null }));
+		await typeTitle('Strom');
+		await view.rerender({
+			lookup: lookupOf({ ...lookup, fields: [...lookup.fields, { id: MADE, name: 'Neu' }] })
+		});
+		expect((within(group('Neu')).getByRole('textbox') as HTMLInputElement).value).toBe('da');
+		expect(await dryRun()).toEqual({ title: 'Strom' });
+	});
+
+	it('takes the stored value of a field Lekto no longer computes', async () => {
+		const note = (assignment: 'template' | 'manual') =>
+			lookupOf({
+				...lookup,
+				fields: lookup.fields.map((field) => (field.id === NOTE ? { ...field, assignment } : field))
+			});
+		const noted = (value: string) => ({ ...green, fields: { ...green.fields, [NOTE]: value } });
+		const view = render(DocumentForm, props({ document: noted('eins'), review: null }));
+		await view.rerender({ lookup: note('template') });
+		await view.rerender({ document: noted('zwei') });
+		await view.rerender({ lookup: note('manual') });
+		const input = within(group('Notiz')).getByRole('textbox') as HTMLInputElement;
+		expect(input.value).toBe('zwei');
+	});
+
+	it('keeps a period it cannot read, and asks before it is lost', async () => {
+		const withPeriod = lookupOf({
+			...lookup,
+			fields: [...lookup.fields, { id: PERIOD, name: 'Bezugszeitraum', data_type: 'period' }]
+		});
+		const view = render(DocumentForm, props({ document: green, review: null, lookup: withPeriod }));
+		const notation = screen.getByLabelText(m.field_period_notation()) as HTMLInputElement;
+		await fireEvent.input(notation, { target: { value: '2026-1' } });
+		await view.rerender({ document: { ...green, contact_id: CONTACT } });
+		expect(notation.value).toBe('2026-1');
+		expect(selectedValue(contact())).toBe(CONTACT);
+		expect(
+			leave(new URL('http://lekto/ui/inbox'), {
+				from: { url: new URL('http://lekto/ui/documents/doc-1') }
+			})
+		).toBe(true);
+	});
+
+	it('takes blanks at the ends of a stored text for no change', async () => {
+		render(
+			DocumentForm,
+			props({ document: { ...green, fields: { ...green.fields, [NOTE]: ' bar ' } }, review: null })
+		);
+		const button = screen.getByRole('button', { name: m.edit_review() }) as HTMLButtonElement;
+		expect(button.disabled).toBe(true);
+		await typeTitle('Strom');
+		expect(await dryRun()).toEqual({ title: 'Strom' });
+	});
+});
+
 describe('leaving the form', () => {
 	/** Whether going from the document to `to` is held back. */
 	const heldBack = (to: string) =>
@@ -1598,12 +2258,257 @@ describe('leaving the form', () => {
 		expect(heldBack('/ui/documents/doc-1?left=text&right=form')).toBe(false);
 		expect(heldBack('/ui/documents/doc-1?tab=properties')).toBe(true);
 	});
+
+	it('asks again for what the person changes after they saved', async () => {
+		const green = documentOf('completed', 'green');
+		serve({ 'PATCH /api/v1/documents/doc-1': () => changedOf({ ...green, title: 'Strom' }) });
+		const view = render(
+			DocumentForm,
+			props({
+				document: green,
+				review: null,
+				onsaved: (saved: Document) => void view.rerender({ document: saved })
+			})
+		);
+		const title = globalThis.document.getElementById('doc-title') as HTMLInputElement;
+		await fireEvent.input(title, { target: { value: 'Strom' } });
+		await userEvent.click(screen.getByRole('button', { name: m.edit_review() }));
+		await userEvent.click(await screen.findByRole('button', { name: m.edit_save() }));
+		expect(await sentTo(fetchMock, 'PATCH /api/v1/documents/doc-1')).toEqual({ title: 'Strom' });
+		await settled();
+		expect(heldBack('/ui/inbox')).toBe(false);
+		await fireEvent.input(title, { target: { value: 'Strom 2026' } });
+		expect(heldBack('/ui/inbox')).toBe(true);
+	});
+
+	describe('while an answer is on its way', () => {
+		const title = () => globalThis.document.getElementById('doc-title') as HTMLInputElement;
+		const type = (value: string) => fireEvent.input(title(), { target: { value } });
+		const press = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+		const green = documentOf('completed', 'green');
+
+		const CONFIRM = 'POST /api/v1/documents/doc-1/confirm';
+
+		it('keeps what is typed while the preview is made, unsaved, also after saving', async () => {
+			const slow = held();
+			serve({ 'POST /api/v1/documents/doc-1/dry-run': slow.route });
+			const saved = changedOf({ ...green, title: 'Strom' });
+			const patch = vi.fn(() => saved);
+			const view = render(
+				DocumentForm,
+				props({
+					document: green,
+					review: null,
+					onsaved: (document: Document) => void view.rerender({ document })
+				})
+			);
+			await type('Strom');
+			await press(m.edit_review());
+			// Nothing is saved yet: leaving now loses it.
+			expect(heldBack('/ui/inbox')).toBe(true);
+			await type('Strom 2026');
+			slow.answer(NOTHING);
+			const save = await screen.findByRole('button', { name: m.edit_save() });
+			serve({ 'PATCH /api/v1/documents/doc-1': patch });
+			await userEvent.click(save);
+			expect(await sentTo(fetchMock, 'PATCH /api/v1/documents/doc-1')).toEqual({ title: 'Strom' });
+			await settled();
+			expect(title().value).toBe('Strom 2026');
+			expect(screen.queryByText(m.field_changed_meanwhile({ value: 'Strom' }))).toBeNull();
+			expect(heldBack('/ui/inbox')).toBe(true);
+			await type('Strom');
+			expect(heldBack('/ui/inbox')).toBe(false);
+		});
+
+		it('counts nothing as typed that was read anew while it is confirmed', async () => {
+			const slow = held();
+			serve({ [CONFIRM]: slow.route });
+			const onconfirmed = vi.fn();
+			const view = render(DocumentForm, props({ onconfirmed }));
+			await type('Strom');
+			await press(m.review_confirm());
+			// An event of something else, the title not yet stored; then the one of confirming comes
+			// before the answer: a rule gave the document a date.
+			await view.rerender({ document: { ...documentOf('review') } });
+			expect(heldBack('/ui/inbox')).toBe(false);
+			const confirmed = {
+				...green,
+				contact_id: CONTACT,
+				title: 'Strom',
+				document_date: '2026-04-01'
+			};
+			await view.rerender({ document: confirmed, review: null });
+			expect(title().value).toBe('Strom');
+			expect(heldBack('/ui/inbox')).toBe(false);
+			slow.answer(confirmed);
+			await waitFor(() => expect(onconfirmed).toHaveBeenCalledOnce());
+			expect(heldBack('/ui/documents/doc-2')).toBe(false);
+		});
+
+		it('shows what a rule set on saving, in a field read anew behind the open preview too', async () => {
+			const at = (number: string) => ({ ...green, fields: { ...green.fields, [NUMBER]: number } });
+			serve({
+				'POST /api/v1/documents/doc-1/dry-run': () => NOTHING,
+				'PATCH /api/v1/documents/doc-1': () => changedOf({ ...at('R-9'), title: 'Strom' })
+			});
+			const view = render(
+				DocumentForm,
+				props({
+					document: green,
+					review: null,
+					onsaved: (document: Document) => void view.rerender({ document })
+				})
+			);
+			await type('Strom');
+			await press(m.edit_review());
+			const save = await screen.findByRole('button', { name: m.edit_save() });
+			await view.rerender({ document: at('R-8') });
+			await userEvent.click(save);
+			await settled();
+			await waitFor(() => expect(title().value).toBe('Strom'));
+			expect(
+				screen.getByLabelText('Rechnungsnummer', { exact: false, selector: 'input' })
+			).toHaveProperty('value', 'R-9');
+			expect(heldBack('/ui/inbox')).toBe(false);
+		});
+
+		it.each([
+			['something', 'Strom 2026', true],
+			['nothing', 'Strom', false]
+		])(
+			'asks while confirming and after it only for what is typed since (%s)',
+			async (_what, since, asks) => {
+				const slow = held();
+				serve({ [CONFIRM]: slow.route });
+				const onconfirmed = vi.fn();
+				render(DocumentForm, props({ onconfirmed }));
+				await type('Strom');
+				await press(m.review_confirm());
+				expect(heldBack('/ui/inbox')).toBe(false);
+				await type(since);
+				expect(heldBack('/ui/inbox')).toBe(asks);
+				slow.answer(green);
+				await waitFor(() => expect(onconfirmed).toHaveBeenCalledExactlyOnceWith('doc-2'));
+				// Going on to the next document asks as well.
+				expect(heldBack('/ui/documents/doc-2')).toBe(asks);
+				expect(title().value).toBe(since);
+			}
+		);
+
+		it('holds everything back again when confirming fails', async () => {
+			const slow = held();
+			serve({ [CONFIRM]: slow.route });
+			render(DocumentForm, props());
+			await type('Strom');
+			await press(m.review_confirm());
+			expect(heldBack('/ui/inbox')).toBe(false);
+			slow.answer(problem(409, { detail: 'is being processed' }));
+			await screen.findByText('is being processed');
+			expect(heldBack('/ui/inbox')).toBe(true);
+		});
+
+		it('takes nobody back who has left, and says there what became of it', async () => {
+			const success = vi.spyOn(toast, 'success');
+			const failure = vi.spyOn(toast, 'error');
+			onTestFinished(() => {
+				success.mockRestore();
+				failure.mockRestore();
+			});
+			const onconfirmed = vi.fn();
+			for (const answer of [green, problem(409, { detail: 'is being processed' })]) {
+				const slow = held();
+				serve({ [CONFIRM]: slow.route });
+				const view = render(DocumentForm, props({ onconfirmed }));
+				await press(m.review_confirm());
+				view.unmount();
+				slow.answer(answer);
+				await settled(fetchMock);
+			}
+			expect(onconfirmed).not.toHaveBeenCalled();
+			expect(success).toHaveBeenCalledExactlyOnceWith(m.review_confirmed());
+			expect(failure).toHaveBeenCalledExactlyOnceWith('is being processed');
+		});
+
+		const due = resubmissionOf({ day: serverDay.today() });
+		it.each([
+			{
+				what: 'a green one was confirmed',
+				call: CONFIRM,
+				answer: green,
+				act: () => press(m.review_confirm())
+			},
+			{
+				what: 'it was put off',
+				call: 'POST /api/v1/documents/doc-1/resubmission/later',
+				answer: { resubmission: due, rules: [] },
+				act: async () => {
+					await press(m.resubmission_later());
+					await userEvent.click(await screen.findByRole('button', { name: m.document_resubmit() }));
+				}
+			},
+			{
+				what: 'a change took it out of reach',
+				call: 'PATCH /api/v1/documents/doc-1',
+				answer: { id: 'doc-1', access: null },
+				act: async () => {
+					await type('Strom');
+					await press(m.edit_review());
+					await userEvent.click(await screen.findByRole('button', { name: m.edit_save() }));
+				}
+			}
+		])('leads nobody on who left while $what', async ({ call, answer, act }) => {
+			const slow = held();
+			serve({
+				...ruleDates(),
+				'POST /api/v1/documents/doc-1/dry-run': () => NOTHING,
+				[call]: slow.route
+			});
+			const led = { onconfirmed: vi.fn(), onleave: vi.fn(), onsaved: vi.fn() };
+			const reviews = [ruleReviewOf({ rule: 'Wiedervorlage', by_resubmission: true })];
+			const document = { ...green, reviews, resubmission: due, confirmable: true };
+			const view = render(DocumentForm, props({ document, review: null, ...led }));
+			await act();
+			await waitFor(() => expect(slow.asked).toBe(1));
+			view.unmount();
+			slow.answer(answer);
+			await settled(fetchMock);
+			for (const lead of Object.values(led)) expect(lead).not.toHaveBeenCalled();
+		});
+	});
 });
 
 describe('proposals of the document', () => {
 	afterEach(() => events.stop());
 	const unknown = reviewOf({
 		open: [openNode('judge', 'contact', [proposed('contact', 'Muster Netz')])]
+	});
+
+	it('loads the master data again once somebody made what was proposed', async () => {
+		const saved = vi.spyOn(masterDataDialogs, 'saved');
+		const open = proposalOf({ id: 'p-1', name: 'Muster Netz', status: 'open' });
+		const rejected = { ...open, status: 'rejected' as const, decided_by: 'u-x' };
+		const done = { ...open, status: 'done' as const, decided_by: 'u-x', made_id: BANK };
+		serve({
+			'GET /api/v1/proposals': inTurn(
+				() => [open],
+				() => [rejected],
+				() => [open],
+				() => [done]
+			)
+		});
+		const send = streamEvents();
+		render(DocumentForm, props({ review: unknown }));
+		const card = screen.getByRole('group', { name: m.field_contact() });
+		const changed = async (state: string) => {
+			send('proposal.changed', { proposal_id: 'p-1', proposal_kind: 'contact' });
+			await within(card).findByText(state);
+		};
+		await within(card).findByText(m.proposal_state_open());
+		await changed(m.proposal_state_rejected());
+		await changed(m.proposal_state_open());
+		expect(saved).not.toHaveBeenCalled();
+		send('proposal.changed', { proposal_id: 'p-1', proposal_kind: 'contact' });
+		await waitFor(() => expect(saved).toHaveBeenCalledOnce());
 	});
 
 	it('keeps the answer of the newest load of the proposals when an older one comes late', async () => {

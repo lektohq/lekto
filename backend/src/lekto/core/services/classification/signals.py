@@ -350,18 +350,12 @@ def facts_holders(
             for contact in contacts
         ],
     )
-    places = TextPlaces(text, pages) if pages else None
-
-    def top(start: int, end: int) -> float | None:
-        found = places.locations(start, end) if places is not None else ()
-        return found[0].boxes[0].y if found and found[0].boxes else None
-
     giro = {
         transfer.key: transfer.name
         for transfer in (giro_code(code.text) for code in codes)
         if transfer is not None
     }
-    return holders(text, facts, parties, tops=top, codes=giro)
+    return holders(text, facts, parties, tops=TextPlaces(text, pages).top, codes=giro)
 
 
 def sender_line(origin: MailOrigin | None) -> str:

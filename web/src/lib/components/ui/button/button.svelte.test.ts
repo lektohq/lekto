@@ -1,15 +1,19 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { createRawSnippet } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
+import {
+	attributesOf,
+	components,
+	elementsOf,
+	nodesOf,
+	offenders,
+	tagOf,
+	type Node
+} from '../../../../../tests/sources.ts';
 import Button, { buttonVariants, type ButtonSize } from './button.svelte';
 
 const children = createRawSnippet(() => ({ render: () => `<span>Speichern</span>` }));
-const sources = import.meta.glob<string>('/src/**/*.svelte', {
-	query: '?raw',
-	import: 'default',
-	eager: true
-});
 
 describe('a button while its action runs', () => {
 	it('is held and says so, but keeps the focus', async () => {
@@ -22,7 +26,7 @@ describe('a button while its action runs', () => {
 		expect(onclick).toHaveBeenCalledTimes(1);
 
 		props.busy = true;
-		await vi.waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('true'));
+		await waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('true'));
 		expect(button.disabled).toBe(false);
 		expect(document.activeElement).toBe(button);
 		await userEvent.click(button);
@@ -30,7 +34,7 @@ describe('a button while its action runs', () => {
 		expect(onclick).toHaveBeenCalledTimes(1);
 
 		props.busy = false;
-		await vi.waitFor(() => expect(button.hasAttribute('aria-disabled')).toBe(false));
+		await waitFor(() => expect(button.hasAttribute('aria-disabled')).toBe(false));
 		await userEvent.click(button);
 		expect(onclick).toHaveBeenCalledTimes(2);
 	});
@@ -46,11 +50,53 @@ describe('a button while its action runs', () => {
 		form.remove();
 	});
 
+	it.each(['busy', 'disabled'] as const)(
+		'leads nowhere as a link that is %s, by a middle click or its menu either',
+		async (held) => {
+			const props = $state({ children, href: '/ui/rules', busy: false, disabled: false });
+			render(Button, props);
+			const link = screen.getByRole('link', { name: 'Speichern' });
+			expect(link.getAttribute('href')).toBe('/ui/rules');
+			props[held] = true;
+			await waitFor(() => expect(link.hasAttribute('href')).toBe(false));
+			expect(link.getAttribute('aria-disabled')).toBe('true');
+		}
+	);
+
 	it('is what every button of the app takes for it, never `disabled`', () => {
-		const still = Object.entries(sources)
-			.filter(([, source]) => /<Button\b[^>]*\bdisabled=\{busy\b/.test(source))
-			.map(([path]) => path);
-		expect(still).toEqual([]);
+		// `busy`, `busy !== null`, `run.busy`, or the name the code has for it, alone or as one of
+		// several reasons (`empty || busy`).
+		const RUNS = /^(?:\w+\.)*(?:busy|checking|deleting|running|saving|sending|testing)\b/;
+		const isBusy = (code: Node, source: string): boolean =>
+			code.operator === '||'
+				? [code.left, code.right].some((side) => isBusy(side as Node, source))
+				: RUNS.test(source.slice(code.start as number, code.end as number));
+		const still = (source: string) => {
+			const hit = elementsOf(source, 'Button', 'IconButton').find((node) =>
+				attributesOf(node)
+					.filter(({ name }) => name === 'disabled')
+					.flatMap(({ value }) => nodesOf(value, ({ type }) => type === 'ExpressionTag'))
+					.some(({ expression }) => isBusy(expression as Node, source))
+			);
+			return hit ? tagOf(hit, source) : null;
+		};
+		for (const sample of [
+			'<Button disabled={busy}>x</Button>',
+			'<Button onclick={() => retry(job)} disabled={busy !== null}>x</Button>',
+			'<IconButton {label} disabled={!value || run.busy || over}>x</IconButton>',
+			'<Button disabled={!form.path || dialog.testing}>x</Button>'
+		]) {
+			expect(still(sample), sample).not.toBeNull();
+		}
+		for (const sample of [
+			'<Button {busy} disabled={!value || over} onclick={() => save(busy)}>x</Button>',
+			"<Button busy={busy === 'take'} disabled={acting && busy !== 'take'}>x</Button>",
+			'<Button {busy} disabled={loading || chosen === 0}>x</Button>',
+			'<!-- <Button disabled={busy}> --><Button disabled>x</Button>'
+		]) {
+			expect(still(sample), sample).toBeNull();
+		}
+		expect(offenders(still, { files: components })).toEqual([]);
 	});
 });
 
@@ -58,22 +104,10 @@ describe('the sizes of a button on a phone', () => {
 	// web/DESIGN.md, "Touch targets": 44 px for a finger, drawn or as an invisible hit area.
 	const SIZES: ButtonSize[] = ['default', 'sm', 'sm-phone-icon', 'lg', 'icon', 'icon-sm', 'stack'];
 	const TALL = /(?:^|\s)(?:max-sm:)?(?:h|size)-(?:11|12|14)(?:\s|$)/;
-	const AREA = /max-sm:after:absolute.*max-sm:after:-inset-(?:y-)?[\d.]+/;
 
 	it.each(SIZES)('%s is a finger tall, or has a hit area that is', (size) => {
 		const classes = buttonVariants({ size });
-		expect(TALL.test(classes) || AREA.test(classes)).toBe(true);
-	});
-
-	it('reaches 44 px with the hit area of each small size', () => {
-		// The size drawn plus twice the inset, in quarters of a rem.
-		const reach = (size: ButtonSize) => {
-			const classes = buttonVariants({ size });
-			const drawn = Number(/(?:^|\s)(?:h|size)-(\d+)/.exec(classes)?.[1]);
-			const inset = Number(/max-sm:after:-inset-(?:y-)?([\d.]+)/.exec(classes)?.[1]);
-			return (drawn + 2 * inset) * 4;
-		};
-		expect((['sm', 'sm-phone-icon', 'icon-sm'] as ButtonSize[]).map(reach)).toEqual([44, 44, 44]);
+		expect(TALL.test(classes) || classes.split(' ').includes('max-sm:hit-area')).toBe(true);
 	});
 
 	it('is a finger wide as `sm-phone-icon`, whose word is for a screen reader there', () => {

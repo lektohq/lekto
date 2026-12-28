@@ -26,6 +26,7 @@
 	import SearchSelect from '#lib/components/SearchSelect.svelte';
 	import TagPicker from '#lib/components/TagPicker.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { disabledWhen } from '#lib/disabled-when.ts';
 	import { reportError } from '#lib/errors.ts';
 	import {
 		codeSpans,
@@ -145,12 +146,12 @@
 		const enabled = contacts.find((contact) => contact.id === attachContact)?.topic_ids ?? [];
 		return ofScope(lookup?.tags ?? [], 'topic').filter((tag) => enabled.includes(tag.id));
 	});
+	/** The document's topic where that contact has it, else none. */
+	const ownTopic = () => attachTopics.find((tag) => tag.id === topicId)?.id ?? '';
 	$effect(() => {
 		const topics = attachTopics;
 		untrack(() => {
-			if (topics.some((tag) => tag.id === attachTopic)) return;
-			const own = topics.some((tag) => tag.id === topicId);
-			attachTopic = own && topicId ? topicId : '';
+			if (!topics.some((tag) => tag.id === attachTopic)) attachTopic = ownTopic();
 		});
 	});
 	const topicName = (id: string | null | undefined) => {
@@ -227,9 +228,10 @@
 	function startAttach(item: FoundIdentifier) {
 		const id = entryId(item);
 		attaching = attaching === id ? null : id;
+		deciding = null;
 		target = facts.contact_id ? 'document' : 'other';
 		other = '';
-		attachTopic = topicId ?? '';
+		attachTopic = ownTopic();
 	}
 
 	async function attach(item: FoundIdentifier) {
@@ -342,7 +344,7 @@
 			<button
 				{...markOf(id)}
 				class="flex min-w-0 flex-1 flex-col items-start gap-0.5 px-2.5 py-2 text-left"
-				disabled={spans.length === 0}
+				{@attach disabledWhen(spans.length === 0)}
 			>
 				<span class="text-xs font-medium text-muted-foreground">
 					{kindLabel(fact.kind)}

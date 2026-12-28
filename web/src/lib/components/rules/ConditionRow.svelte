@@ -58,7 +58,7 @@
 	// step brought too. In the filters of the documents (`subjects`, `lenses`) it looks at what
 	// they offer, a lens too, and compares without a pattern (web/DESIGN.md, "Filter bar").
 	let {
-		condition,
+		condition = $bindable(),
 		lookup,
 		error,
 		steps = null,
@@ -437,13 +437,15 @@
 						/>
 					{/if}
 					{#if kind === 'date'}
-						<DateInput
-							label={valueLabel}
-							{invalid}
-							value={single}
-							onchange={stepInput}
-							class="min-w-0 flex-1"
-						/>
+						<div class="flex min-w-0 flex-1 flex-col gap-1">
+							<DateInput
+								label={valueLabel}
+								{invalid}
+								value={single}
+								onchange={stepInput}
+								{onunreadable}
+							/>
+						</div>
 					{:else if kind === 'number' || kind === 'text'}
 						<Input
 							type={kind === 'number' ? 'number' : 'text'}
@@ -471,6 +473,7 @@
 					{invalid}
 					value={single}
 					onchange={(next) => (condition.value = next)}
+					{onunreadable}
 				/>
 			{:else if condition.field === 'field'}
 				<ValueInput

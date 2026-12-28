@@ -1,6 +1,7 @@
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { toast } from 'svelte-sonner';
+import { describe, expect, it, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import { formatList } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -42,6 +43,23 @@ describe('PromptDialog', () => {
 		// An answer read whole has nothing struck through.
 		await user.click(screen.getByRole('button', { name: m.prompt_system() }));
 		expect(document.querySelector('del')).toBeNull();
+	});
+
+	it('says in the dialog that a text could not be copied, until another one stands there', async () => {
+		const user = userEvent.setup();
+		const said = vi.spyOn(toast, 'success').mockImplementation(() => '');
+		const write = vi.spyOn(navigator.clipboard, 'writeText');
+		write.mockRejectedValueOnce(new DOMException('Denied.'));
+		render(PromptDialog, { open: true, title: 'Prompt', meta: 'm', calls: [call('the system')] });
+		const dialog = await screen.findByRole('dialog');
+		const copy = screen.getByRole('button', { name: m.content_copy() });
+		await user.click(copy);
+		expect(await within(dialog).findByText(m.copy_failed())).toBeTruthy();
+		await user.click(screen.getByRole('button', { name: m.prompt_answer() }));
+		expect(screen.queryByText(m.copy_failed())).toBeNull();
+		await user.click(copy);
+		await waitFor(() => expect(said).toHaveBeenCalledExactlyOnceWith(m.content_copied()));
+		expect(await navigator.clipboard.readText()).toBe('{}');
 	});
 
 	it('starts another prompt at its first attempt', async () => {

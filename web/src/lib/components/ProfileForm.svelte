@@ -11,7 +11,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
-	import { describeError } from '#lib/errors.ts';
+	import { describeError, FormIncomplete } from '#lib/errors.ts';
 	import {
 		type IdentifierRow,
 		namingKinds,
@@ -50,36 +50,43 @@
 	const uid = $props.id();
 	const person = $derived(part !== 'numbers');
 	const atContacts = $derived(part !== 'person');
-	let displayName = $state('');
-	let aliases = $state<string[]>([]);
-	let birthDate = $state('');
-	let email = $state('');
-	let identifiers = $state<IdentifierRow[]>([]);
-	let opened = $state<number | null>(null);
-	let numbers = $state<IdentifierRow[]>([]);
-	let openedNumber = $state<number | null>(null);
-	let saved = $state('');
-	let problem = $state<string | null>(null);
-	let busy = $state(false);
 
-	function show(loaded: Profile) {
-		displayName = loaded.display_name ?? '';
-		aliases = [...loaded.aliases];
-		birthDate = loaded.birth_date ?? '';
-		email = loaded.email ?? '';
-		identifiers = rowsOf(loaded.identifiers);
-		numbers = rowsOf(loaded.numbers);
-		saved = JSON.stringify(body());
+	/** What the fields hold. */
+	interface Held {
+		displayName: string;
+		aliases: string[];
+		birthDate: string;
+		email: string;
+		identifiers: IdentifierRow[];
+		numbers: IdentifierRow[];
 	}
 
-	show(untrack(() => data.profile));
+	const heldOf = (profile: Profile): Held => ({
+		displayName: profile.display_name ?? '',
+		aliases: [...profile.aliases],
+		birthDate: profile.birth_date ?? '',
+		email: profile.email ?? '',
+		identifiers: rowsOf(profile.identifiers),
+		numbers: rowsOf(profile.numbers)
+	});
+
+	let form = $state(untrack(() => heldOf(data.profile)));
+	let opened = $state<number | null>(null);
+	let openedNumber = $state<number | null>(null);
+	/** The date of birth is typed in part: there is nothing to send yet. */
+	let partialBirth = $state(false);
+	let saved = $state(untrack(() => JSON.stringify(bodyOf(form))));
+	/** What is on its way to be saved. */
+	let sending = $state<string | null>(null);
+	let problem = $state<string | null>(null);
+	const busy = $derived(sending !== null);
 
 	function topicsOf(contact: string): readonly string[] {
 		return data.contacts.find((item) => item.id === contact)?.topic_ids ?? [];
 	}
 
-	/** What the form sends: its own part only. */
-	function body() {
+	/** What the form sends of what the fields hold: its own part only. */
+	function bodyOf({ displayName, aliases, birthDate, email, identifiers, numbers }: Held) {
 		return {
 			...(person
 				? {
@@ -96,29 +103,47 @@
 		};
 	}
 
-	const dirty = $derived(JSON.stringify(body()) !== saved);
+	// While it saves, what was typed since.
+	const dirty = $derived(partialBirth || JSON.stringify(bodyOf(form)) !== (sending ?? saved));
 	$effect(() => ondirty?.(dirty));
+
+	/** Show the saved profile; a field typed into since it was `sent` keeps that. */
+	function follow(sent: Held, profile: Profile) {
+		const fresh = heldOf(profile);
+		const typed = Object.entries($state.snapshot(form)).filter(
+			([key, value]) => JSON.stringify(value) !== JSON.stringify(sent[key as keyof Held])
+		);
+		saved = JSON.stringify(bodyOf(fresh));
+		form = { ...fresh, ...Object.fromEntries(typed) };
+	}
 
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
-		busy = true;
+		if (busy) return;
+		if (partialBirth) {
+			problem = describeError(new FormIncomplete());
+			return;
+		}
+		const sent = $state.snapshot(form);
+		const body = bodyOf(sent);
+		sending = JSON.stringify(body);
 		problem = null;
 		try {
 			const changed = await unwrap(
 				userId === null
-					? api.PATCH('/api/v1/auth/me/profile', { body: body() })
+					? api.PATCH('/api/v1/auth/me/profile', { body })
 					: api.PATCH('/api/v1/users/{id}/profile', {
 							params: { path: { id: userId } },
-							body: body()
+							body
 						})
 			);
-			show(changed);
+			follow(sent, changed);
 			toast.success(part === 'numbers' ? m.numbers_saved() : m.profile_saved());
 			onsaved?.(changed);
 		} catch (error) {
 			problem = describeError(error);
 		} finally {
-			busy = false;
+			sending = null;
 		}
 	}
 </script>
@@ -135,7 +160,7 @@
 			/>
 			<Input
 				id="{uid}-name"
-				bind:value={displayName}
+				bind:value={form.displayName}
 				maxlength={PROFILE_LIMITS.displayName}
 				autocomplete={userId ? 'off' : 'name'}
 				aria-describedby="{uid}-name-hint"
@@ -149,7 +174,7 @@
 				hintId="{uid}-aliases-hint"
 			/>
 			<ChipInput
-				bind:values={aliases}
+				bind:values={form.aliases}
 				labelledby="{uid}-aliases-label"
 				describedby="{uid}-aliases-hint"
 				addLabel={m.profile_alias_chip()}
@@ -161,14 +186,19 @@
 		<div class="grid gap-4 sm:grid-cols-2">
 			<Field.Field>
 				<Field.Label for="{uid}-birth">{m.profile_birth_date()}</Field.Label>
-				<DateInput id="{uid}-birth" label={m.profile_birth_date()} bind:value={birthDate} />
+				<DateInput
+					id="{uid}-birth"
+					label={m.profile_birth_date()}
+					bind:value={form.birthDate}
+					onunreadable={(is) => (partialBirth = is)}
+				/>
 			</Field.Field>
 			<Field.Field>
 				<Field.Label for="{uid}-email">{m.profile_email()}</Field.Label>
 				<Input
 					id="{uid}-email"
 					type="email"
-					bind:value={email}
+					bind:value={form.email}
 					autocomplete={userId ? 'off' : 'email'}
 				/>
 			</Field.Field>
@@ -177,7 +207,7 @@
 			<Field.Label id="{uid}-identifiers-label">{m.profile_identifiers()}</Field.Label>
 			<IdentifiersEditor
 				labelledby="{uid}-identifiers-label"
-				bind:rows={identifiers}
+				bind:rows={form.identifiers}
 				bind:opened
 				kinds={personKinds()}
 				hint={m.profile_identifiers_hint()}
@@ -192,7 +222,7 @@
 			{/if}
 			<IdentifiersEditor
 				labelledby={part === 'all' ? `${uid}-numbers-label` : undefined}
-				bind:rows={numbers}
+				bind:rows={form.numbers}
 				bind:opened={openedNumber}
 				kinds={namingKinds()}
 				topics={data.topics}
@@ -208,4 +238,4 @@
 		<Button type="submit" {busy}>{m.save()}</Button>
 	</div>
 </form>
-<UnsavedGuard dirty={dirty && !busy} />
+<UnsavedGuard {dirty} />

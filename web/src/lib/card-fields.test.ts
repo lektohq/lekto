@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
-import { cardLines, dueOf, dueText } from './card-fields.ts';
+import { cardLines, dueDay, dueOf, dueText } from './card-fields.ts';
 import { fieldOf } from '#lib/testing/master-data.ts';
 
-const TODAY = new Date(2026, 9, 20, 15, 30); // 20 October 2026, afternoon
+const TODAY = '2026-10-20';
 
 const AMOUNT = fieldOf({ id: 'a', name: 'Betrag', data_type: 'amount' });
 const DUE = fieldOf({ id: 'd', name: 'Fällig am', data_type: 'date' });
@@ -19,13 +19,13 @@ describe('a deadline', () => {
 	});
 
 	it('counts days across the end of a year and the changes of the clocks', () => {
-		const eve = new Date(2026, 11, 31, 23, 30);
+		const eve = '2026-12-31';
 		expect(dueOf('2027-01-01', eve)).toMatchObject({ state: 'soon', days: 1 });
 		expect(dueOf('2026-12-24', eve)).toMatchObject({ state: 'overdue', days: -7 });
 		// Summer time begins on 29.03. and ends on 25.10.: those days have 23 and 25 hours.
-		expect(dueOf('2026-03-30', new Date(2026, 2, 28, 12))).toMatchObject({ days: 2 });
-		expect(dueOf('2026-10-26', new Date(2026, 9, 24, 12))).toMatchObject({ days: 2 });
-		expect(dueOf('2026-10-25', new Date(2026, 9, 25, 0, 30))).toMatchObject({ days: 0 });
+		expect(dueOf('2026-03-30', '2026-03-28')).toMatchObject({ days: 2 });
+		expect(dueOf('2026-10-26', '2026-10-24')).toMatchObject({ days: 2 });
+		expect(dueOf('2026-10-25', '2026-10-25')).toMatchObject({ days: 0 });
 	});
 
 	it('says in words how soon', () => {
@@ -35,6 +35,10 @@ describe('a deadline', () => {
 		expect(dueText(dueOf('2026-10-21', TODAY))).toBe(m.due_tomorrow());
 		expect(dueText(dueOf('2026-10-25', TODAY))).toBe(m.due_in({ count: '5' }));
 		expect(dueText(dueOf('2026-11-15', TODAY))).toContain('15');
+		// The seventh day is still soon: in words, with its day beside them; the eighth is not.
+		expect(dueText(dueOf('2026-10-27', TODAY))).toBe(m.due_in({ count: '7' }));
+		expect(dueDay(dueOf('2026-10-27', TODAY))).not.toBeNull();
+		expect(dueDay(dueOf('2026-10-28', TODAY))).toBeNull();
 	});
 });
 

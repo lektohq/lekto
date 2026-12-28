@@ -5,6 +5,7 @@
  * whether each value stands by its label; for the rules, the spaces a document went through and
  * the space whose rules ran when it arrived there.
  */
+import { shortened } from '#lib/characters.ts';
 import { fieldKey, isCheckField } from '#lib/check-fields.ts';
 import type { components } from '#lib/api/schema.ts';
 import { fieldText } from '#lib/card-fields.ts';
@@ -352,7 +353,7 @@ function stepText(step: Json, lookup: Lookup | null): string {
 	if (step.status === 'answered') {
 		const shown = step.answer_too_long
 			? m.log_step_answer_long()
-			: JSON.stringify(step.answer ?? null).slice(0, MAX_ANSWER_SHOWN);
+			: shortened(JSON.stringify(step.answer ?? null), MAX_ANSWER_SHOWN);
 		const producer = text(step.producer);
 		return producer
 			? m.log_step_answered_by({ name, producer, answer: shown })
