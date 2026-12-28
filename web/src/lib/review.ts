@@ -49,7 +49,7 @@ export function isRuleField(field: string): boolean {
  * `new_version_differs`): the field keeps the confirmed value, this is shown beside it. Null
  * for any other check. */
 export function readAnew(check: Check): unknown {
-	const differs = check.reasons?.some((reason) => reason.code === 'new_version_differs');
+	const differs = check.reasons.some((reason) => reason.code === 'new_version_differs');
 	return differs ? (check.suggestion ?? null) : null;
 }
 

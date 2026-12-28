@@ -59,6 +59,22 @@ interface Candidate {
 	contradicted: boolean;
 }
 
+/** What the log leaves out of a source (`CandidateSource.to_json` in the backend), as the API
+ * has it. */
+const UNSAID: Omit<CandidateSource, 'signal'> = {
+	names: false,
+	score: null,
+	threshold: null,
+	similarity: null,
+	votes: null,
+	found: null,
+	quote: null,
+	identifiers: [],
+	documents: [],
+	named_in_text: false,
+	recipient: false
+};
+
 function candidatesOf(check: Json): Candidate[] {
 	return list(check.candidates)
 		.map(object)
@@ -68,13 +84,16 @@ function candidatesOf(check: Json): Candidate[] {
 			// The log keeps the count of similar documents as `of`, the API names it `found`.
 			sources: list(item.sources)
 				.map(object)
-				.map((source) => ({ ...source, found: source.found ?? source.of }) as CandidateSource),
+				.map(
+					(source) =>
+						({ ...UNSAID, ...source, found: source.found ?? source.of ?? null }) as CandidateSource
+				),
 			contradicted: item.contradicted === true
 		}));
 }
 
 const evidence = (source: CandidateSource | undefined) =>
-	Boolean(source && ((source.identifiers ?? []).length > 0 || source.named_in_text));
+	Boolean(source && (source.identifiers.length > 0 || source.named_in_text));
 
 /** Whether `signal` says `candidate`: it names it, or the text proves it (the facts in the text
  * name nothing, they prove). */
@@ -92,7 +111,7 @@ function opposes(field: string, signal: Signal, other: Candidate): boolean {
 	const source = other.sources.find((entry) => entry.signal === signal);
 	if (!source) return false;
 	if (field !== 'contact' || signal === 'signal_llm') return true;
-	if (signal === 'signal_facts') return (source.identifiers ?? []).length > 0;
+	if (signal === 'signal_facts') return source.identifiers.length > 0;
 	return other.sources.some(evidence);
 }
 

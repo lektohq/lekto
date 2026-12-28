@@ -487,7 +487,7 @@
 											{m.rule_apply_reached({ day: formatDate(item.reached) })}
 										</p>
 									{/if}
-									{#if own.length > 0 || item.notes.length > 0 || (item.sends?.length ?? 0) > 0 || (item.sends_refused?.length ?? 0) > 0}
+									{#if own.length > 0 || item.notes.length > 0 || item.sends.length > 0 || item.sends_refused.length > 0}
 										<div class="text-muted-foreground">
 											<RuleEffects
 												effects={own}

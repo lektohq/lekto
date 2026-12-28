@@ -38,8 +38,8 @@ export interface KeptFact {
 	value: string;
 	written?: string | null;
 	origins: readonly FactOrigin[];
-	state?: FactState;
-	holder?: Holder | null;
+	state: FactState;
+	holder: Holder | null;
 }
 
 /** Whether only a person gave the fact: withdrawing the decision removes it. */

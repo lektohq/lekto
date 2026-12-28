@@ -50,7 +50,7 @@ export function sourceChips(source: CandidateSource): SourceChip[] {
 	const { score, threshold } = source;
 	switch (source.signal) {
 		case 'signal_llm': {
-			const model = { ...chip(m.candidate_llm()), quote: source.quote ?? null };
+			const model = { ...chip(m.candidate_llm()), quote: source.quote };
 			if (!given(score)) return [model];
 			const text = given(threshold)
 				? m.candidate_llm_match({ score: percent(score), threshold: percent(threshold) })
@@ -71,7 +71,7 @@ export function sourceChips(source: CandidateSource): SourceChip[] {
 		case 'signal_neighbours': {
 			const votes = {
 				...chip(m.candidate_neighbours({ votes: source.votes ?? 0, found: source.found ?? 0 })),
-				documents: source.documents ?? []
+				documents: source.documents
 			};
 			return given(source.similarity)
 				? [votes, chip(m.candidate_similarity({ similarity: similarity(source.similarity) }))]
@@ -79,7 +79,7 @@ export function sourceChips(source: CandidateSource): SourceChip[] {
 		}
 		case 'signal_facts':
 			return [
-				...(source.identifiers ?? []).map((kind) =>
+				...source.identifiers.map((kind) =>
 					chip(m.candidate_identifier({ kind: kindLabel(kind) }), true)
 				),
 				...(source.named_in_text ? [chip(m.candidate_named(), true)] : [])
@@ -92,8 +92,7 @@ export function sourceChips(source: CandidateSource): SourceChip[] {
  * the tags set; none if the check has no candidates (other fields, older checks).
  */
 export function chosen(check: Check): Candidate[] {
-	const value = check.value;
-	const candidates = check.candidates ?? [];
+	const { value, candidates } = check;
 	if (Array.isArray(value)) return candidates.filter((item) => value.includes(item.value));
 	return value === null || value === undefined
 		? []

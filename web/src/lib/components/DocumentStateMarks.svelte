@@ -20,7 +20,7 @@
 	let { document, class: className = '' }: { document: Document; class?: string } = $props();
 
 	const today = $derived(serverDay.today());
-	const resubmission = $derived(document.resubmission ?? null);
+	const { resubmission } = $derived(document);
 	const expired = $derived(isExpired(document.retention, today));
 	const hidden = $derived(Boolean(document.hidden));
 </script>

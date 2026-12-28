@@ -202,7 +202,7 @@ export function openFiling(
 	choices: readonly { value: string }[]
 ): Filing {
 	const suggestion = typeof check.suggestion === 'string' ? check.suggestion : null;
-	const candidates = (check.candidates ?? []).filter(
+	const candidates = check.candidates.filter(
 		(candidate): candidate is typeof candidate & { value: string } =>
 			typeof candidate.value === 'string'
 	);

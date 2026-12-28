@@ -349,7 +349,7 @@
 		draft.topic === '' &&
 			topicCheck !== undefined &&
 			(topicCheck.value ?? null) === null &&
-			(topicCheck.candidates?.length ?? 0) > 0
+			topicCheck.candidates.length > 0
 	);
 
 	function chooseContact(value: string) {
@@ -736,7 +736,9 @@
 		onreveal(place);
 	}
 
-	const located = $derived([...evidence.values()].some((entry) => entry.check.locations?.length));
+	const located = $derived(
+		[...evidence.values()].some((entry) => entry.check.locations.length > 0)
+	);
 </script>
 
 <UnsavedGuard dirty={edited} keeps={keepsForm} />

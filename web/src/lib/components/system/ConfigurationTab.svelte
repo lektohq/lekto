@@ -131,7 +131,7 @@
 				text: zoneText(worker ?? own),
 				mono: false,
 				differs:
-					worker && zoneOf(worker) !== zoneOf(own)
+					worker && worker.time_zone !== own.time_zone
 						? m.configuration_time_zone_api({ zone: zoneText(own) })
 						: null
 			},
@@ -145,11 +145,6 @@
 		return service.time_zone
 			? m.configuration_time_zone_set({ zone: service.time_zone })
 			: m.configuration_time_zone_unset();
-	}
-
-	/** The zone `TZ` names in a service; null where it is not set. */
-	function zoneOf(service: Configuration['api']): string | null {
-		return service.time_zone ?? null;
 	}
 
 	/** The next and the last run of the rules by date. */

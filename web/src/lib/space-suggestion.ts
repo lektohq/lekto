@@ -107,7 +107,7 @@ export function unseenHere(
 	const check = nodes
 		.find((node) => node.node === 'judge')
 		?.fields.find((field) => isCheckField(field.field, 'space'));
-	if (!check || check.outcome !== 'ok' || !check.unseen_by?.length) return [];
+	if (!check || check.outcome !== 'ok') return [];
 	const here = lookup?.spaces.find((space) => space.id === current);
 	return check.unseen_by.filter((id) => !here?.members.some((member) => member.user_id === id));
 }
