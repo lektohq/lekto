@@ -380,11 +380,11 @@ def _of_types(definition: FieldDefinition) -> DocumentFilter:
 async def _within_reach[V](
     uow: UnitOfWork, user: UserId, values: Mapping[DocumentId, V]
 ) -> dict[DocumentId, V]:
-    """`values` of the documents within `user`'s reach, in their order: their ids checked by
-    the database (`matching_ids`), however many, without reading the documents."""
+    """`values` of the documents within `user`'s reach, in the trash too, in their order: their
+    ids checked by the database (`matching_ids`), however many, without reading the documents."""
     if not values:
         return {}
-    kept = await uow.documents.matching_ids(DocumentFilter(), user, values.keys())
+    kept = await uow.documents.matching_ids(DocumentFilter(), user, values, with_trash=True)
     return {id: value for id, value in values.items() if id in kept}
 
 

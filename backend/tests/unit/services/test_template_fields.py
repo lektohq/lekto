@@ -537,8 +537,8 @@ async def test_who_maintains_the_fields_counts_only_documents_within_their_reach
     gross = await setup.field("Brutto")
     note = await setup.field("Notiz")
     double = await setup.field("Doppelt", "{{ field.brutto | times: 2 }}")
-    await setup.document(fields={gross.id: Decimal(1), note.id: Decimal(1)})
-    await setup.document(owner=clerk, fields={gross.id: Decimal(2), note.id: Decimal(4)})
+    foreign = await setup.document(fields={gross.id: Decimal(1), note.id: Decimal(1)})
+    own = await setup.document(owner=clerk, fields={gross.id: Decimal(2), note.id: Decimal(4)})
     template = "{{ field.brutto | times: 2 }}"
     service = setup.world.template_fields
 
@@ -548,6 +548,11 @@ async def test_who_maintains_the_fields_counts_only_documents_within_their_reach
     assert (every.documents, every.checked, every.changed) == (2, 2, 1)
     assert await service.recompute(Actor(clerk.id), double.id) == 1
     assert await service.recompute(setup.admin, double.id) == 2
+    # The same in the trash, whose values are computed once the document comes back.
+    for owner, document in ((setup.owner, foreign), (clerk, own)):
+        await setup.world.documents.delete(Actor(owner.id), document.id)
+    mine = await service.preview_switch(Actor(clerk.id), note.id, template)
+    assert (mine.documents, mine.checked, mine.changed, mine.emptied) == (1, 1, 0, 0)
 
 
 async def test_the_preview_computes_the_values_in_the_trash_too(setup: Setup) -> None:

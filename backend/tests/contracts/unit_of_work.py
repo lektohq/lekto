@@ -2669,6 +2669,18 @@ class UnitOfWorkContract:
             assert await uow.documents.matching_ids(left_out, stranger.id, [second]) == set()
             assert await uow.documents.matching_ids(left_out, owner.id, []) == set()
 
+        async with uow_factory() as uow:
+            for document in (tagged, plain):
+                document.put_in_trash(Trash(at=NOW, by=owner.id, reason=TrashReason.DELETED))
+                await uow.documents.update(document)
+            await uow.commit()
+        async with uow_factory() as uow:
+            matching, both = uow.documents.matching_ids, [first, second]
+            assert await matching(left_out, owner.id, both) == set()
+            assert await matching(left_out, owner.id, both, with_trash=True) == {second}
+            assert await matching(left_out, None, both, with_trash=True) == {second}
+            assert await matching(left_out, stranger.id, both, with_trash=True) == set()
+
     async def test_query_asks_the_conditions_of_a_filter(
         self, uow_factory: UnitOfWorkFactory, subtests: pytest.Subtests
     ) -> None:

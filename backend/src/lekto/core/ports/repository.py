@@ -1023,10 +1023,16 @@ class DocumentRepository(Repository[DocumentId, Document], Protocol):
         ...
 
     async def matching_ids(
-        self, filter: DocumentFilter, user: UserId | None, among: Collection[DocumentId]
+        self,
+        filter: DocumentFilter,
+        user: UserId | None,
+        among: Collection[DocumentId],
+        *,
+        with_trash: bool = False,
     ) -> set[DocumentId]:
         """Those of `among` that match `filter` and the user may read (as `count`): the hits
-        of a search checked against what the index does not hold."""
+        of a search checked against what the index does not hold. `with_trash`: those in the
+        trash too."""
         ...
 
     async def count_grouped(

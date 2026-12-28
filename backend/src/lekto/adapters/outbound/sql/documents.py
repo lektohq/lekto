@@ -397,12 +397,17 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
         return int((await self._tx.read(statement)).scalar_one())
 
     async def matching_ids(
-        self, filter: DocumentFilter, user: UserId | None, among: Collection[DocumentId]
+        self,
+        filter: DocumentFilter,
+        user: UserId | None,
+        among: Collection[DocumentId],
+        *,
+        with_trash: bool = False,
     ) -> set[DocumentId]:
         if not among:
             return set()
         statement = select(t.documents.c.id).where(
-            among_ids(t.documents.c.id, among), *_criteria(user, filter)
+            among_ids(t.documents.c.id, among), *_criteria(user, filter, with_trash=with_trash)
         )
         return {DocumentId(id) for id in (await self._tx.read(statement)).scalars()}
 
@@ -1044,12 +1049,12 @@ def _from_iso(value: str | None) -> datetime | None:
 
 
 def _criteria(
-    user: UserId | None, filter: DocumentFilter | None = None
+    user: UserId | None, filter: DocumentFilter | None = None, *, with_trash: bool = False
 ) -> list[ColumnElement[bool]]:
-    """What a document must meet: one `user` may read (None: any) that matches `filter`; the
-    same for every query and count of documents."""
+    """What a document must meet: one `user` may read (None: any) that matches `filter`, not in
+    the trash unless `with_trash`; the same for every query and count of documents."""
     return [
-        _IN_USE,
+        *([] if with_trash else [_IN_USE]),
         *([] if user is None else [visible_to(user)]),
         *([] if filter is None else _matching(filter, user)),
     ]
