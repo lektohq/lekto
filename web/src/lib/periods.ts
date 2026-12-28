@@ -171,11 +171,13 @@ const COUNTED: [string, RegExp][] = [
 ];
 
 /** The period `text` writes as the end of a span from `from`. A number and a year count what the
- * start counts: `12/2026` is a week after `KW 10`, a quarter after `Q1`, else a month. */
+ * start counts: `12/2026` is a week after `KW 10`, `3/2026` a quarter after `Q1`, else a month. A
+ * month too where there is no such quarter and the start names its own year: `Q1 2026 – 12/2026`. */
 function endOf(text: string, from: string): Period | null {
 	const bare = /^\d+\s*[/,.\s]\s*\d{4}$/.test(text);
 	const unit = bare && COUNTED.find(([, counts]) => counts.test(from))?.[0];
-	return readOne(unit ? `${unit} ${text}` : text);
+	const counted = unit ? readOne(`${unit} ${text}`) : null;
+	return counted ?? (unit && !readOne(from) ? null : readOne(text));
 }
 
 /** The period `text` writes as the start of a span to `end`, written `to`. The end says the year
