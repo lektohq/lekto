@@ -274,6 +274,19 @@ export function summaryOf(
 	};
 }
 
+/** Whether two stacks are the same edit: the pages in the same order, turned and cut alike. */
+function alike(a: Stack, b: Stack): boolean {
+	return (
+		a.length === b.length &&
+		a.every(
+			(page, index) =>
+				page.key === b[index].key &&
+				page.rotate === b[index].rotate &&
+				(index === 0 || page.cut === b[index].cut)
+		)
+	);
+}
+
 /** Earlier stacks to go back to, and those undone to go forward to again. */
 export class History {
 	#past: Stack[] = [];
@@ -289,8 +302,10 @@ export class History {
 		return this.#future.length > 0;
 	}
 
-	/** A change: the stack before it can be gone back to. */
+	/** A change: the stack before it can be gone back to. One that leaves it as it is (a page put
+	 * where it stands) is none. */
 	push(next: Stack): void {
+		if (alike(next, this.current)) return;
 		this.#past.push(this.current);
 		this.#future = [];
 		this.current = next;

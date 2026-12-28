@@ -139,6 +139,25 @@ describe('page-edit', () => {
 		expect(order(history.current)).toEqual([1, 2, 3, 4, 5, 6]);
 	});
 
+	it('counts a page put where it stands as no change', () => {
+		const history = new History(toggleCut(six(), 3));
+		history.push(remove(history.current, keys(6)));
+		history.undo();
+		history.push(moveTo(history.current, keys(1), 0));
+		history.push(moveTo(history.current, keys(2), 1));
+		expect(history.canUndo).toBe(false);
+		// What was undone can still be done again.
+		expect(history.canRedo).toBe(true);
+		// The first page of a part put at the end of the part before it: another cut.
+		history.push(moveTo(history.current, keys(4), 3));
+		expect(order(history.current)).toEqual([1, 2, 3, 4, 5, 6]);
+		expect(cuts(history.current)).toEqual([4]);
+		expect(history.canUndo).toBe(true);
+		// Two of the same turn and cut that change places.
+		history.push(moveTo(history.current, keys(2), 0));
+		expect(order(history.current)).toEqual([2, 1, 3, 4, 5, 6]);
+	});
+
 	it('counts the files first and the other documents after them, as the API does', () => {
 		// Added in turn: a document (1), a file (2), a document (3), a file (4).
 		const place = requestPlaces([false, true, false, true], new Set([1, 2, 3, 4]));
