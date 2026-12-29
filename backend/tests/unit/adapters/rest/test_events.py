@@ -5,7 +5,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 import asyncio
 import itertools
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from datetime import date, timedelta
 from typing import Any
@@ -50,6 +50,14 @@ from tests.builders import NOW, UNCERTAIN, settings_of
 from tests.unit.adapters.rest.support import Api, api_with, sample_file
 
 EVENTS = f"{PREFIX}/events"
+
+
+@pytest.fixture
+async def api() -> AsyncIterator[Api]:
+    """The API on an app of its own: these tests serve it, and a served app runs its
+    lifespan."""
+    async with api_with(own=True) as made:
+        yield made
 
 
 def heard_by(hub: EventHub, actor: Actor) -> AbstractAsyncContextManager[Listener]:
@@ -295,7 +303,7 @@ async def test_simultaneous_streams_keep_to_the_bound(api: Api) -> None:
 
 
 async def test_a_stream_ends_when_its_token_is_revoked() -> None:
-    async with api_with(recheck=timedelta(milliseconds=200)) as api:
+    async with api_with(own=True, recheck=timedelta(milliseconds=200)) as api:
         user = await api.admin()
         [token] = await api.services.auth.list_api_tokens(Actor(user.id))
         async with serving(api.app) as url, httpx2.AsyncClient(base_url=url, timeout=10) as client:
@@ -306,7 +314,7 @@ async def test_a_stream_ends_when_its_token_is_revoked() -> None:
 
 async def test_a_quiet_stream_pings() -> None:
     # Lekto's own keep-alive, not FastAPI's (`.knowledge/closed/events-keep-alive.md`).
-    async with api_with(keep_alive=timedelta(milliseconds=100)) as api:
+    async with api_with(own=True, keep_alive=timedelta(milliseconds=100)) as api:
         user = await api.user()
         async with serving(api.app) as url, httpx2.AsyncClient(base_url=url, timeout=10) as client:
             streams, (task,) = await listening(client, (user,))
@@ -373,7 +381,7 @@ async def test_the_meaning_of_a_query_reaches_only_its_searcher() -> None:
 
     gated = Gated()
     settings = settings_of(search_embed_timeout=timedelta(milliseconds=50))
-    async with api_with(adapters={"embeddings": gated}, settings=settings) as api:
+    async with api_with(own=True, adapters={"embeddings": gated}, settings=settings) as api:
         searcher, other = await api.admin(), await api.user()
         async with serving(api.app) as url, httpx2.AsyncClient(base_url=url, timeout=10) as client:
             streams, tasks = await listening(client, (searcher, other))

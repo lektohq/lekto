@@ -4,8 +4,9 @@ permission matrix (its actors and documents: `test_permission_matrix`). The MCP 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`.
 """
 
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
-from contextlib import asynccontextmanager
+import copy
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from pathlib import Path
@@ -15,10 +16,11 @@ from uuid import UUID
 import httpx2
 from fastapi import FastAPI
 
-from lekto.adapters.inbound.context import STREAM_KEEP_ALIVE, STREAM_RECHECK
+from lekto.adapters.inbound.context import STREAM_KEEP_ALIVE, STREAM_RECHECK, ApiContext
 from lekto.adapters.inbound.mcp import McpEndpoint
 from lekto.adapters.inbound.rest import MCP_PATH, PREFIX, create_app
 from lekto.adapters.inbound.rest.auth import CSRF_HEADER
+from lekto.adapters.inbound.rest.events import EventHub
 from lekto.adapters.inbound.services import Services
 from lekto.adapters.outbound.memory import ManualClock
 from lekto.composition.api import api_context
@@ -49,7 +51,7 @@ from tests.builders import PASSWORD, SAMPLES, UNCERTAIN, PlaceholderNode, Return
 MAX_UPLOAD = 1024 * 1024
 
 
-def make_app(
+def app_context(
     container: Container,
     services: Services,
     *,
@@ -58,13 +60,12 @@ def make_app(
     cookie_secure: bool = True,
     recheck: timedelta = STREAM_RECHECK,
     keep_alive: timedelta = STREAM_KEEP_ALIVE,
-    mcp: bool = False,
     ui_directory: Path | None = None,
     shortcut_url: str | None = None,
     health_checks: Mapping[str, Callable[[], Awaitable[None]]] | None = None,
-) -> FastAPI:
-    """The app as `composition.api` builds it from the shipped settings, with what a test
-    changes."""
+) -> ApiContext:
+    """The context of the app as `composition.api` builds it from the shipped settings, with
+    what a test changes."""
     context = replace(
         api_context(container, builders.DEFAULT_SETTINGS, services),
         max_upload_size=max_upload,
@@ -77,8 +78,77 @@ def make_app(
     )
     if health_checks is not None:
         context = replace(context, health_checks=dict(health_checks))
+    return context
+
+
+def _own_app(context: ApiContext, *, mcp: bool = False) -> FastAPI:
+    """A new app on `context`, with the MCP endpoint if `mcp`."""
     mounts = [McpEndpoint(context, path=MCP_PATH)] if mcp else []
     return create_app(context, mounts)
+
+
+TAKEN_FOR_GOOD = ("max_request_size", "ui_directory")
+"""What `create_app` takes from its context when it builds the app; all else it reads from the
+context of the request. Apps on contexts equal in these are shared."""
+
+_SHARED: dict[tuple[Any, ...], list[FastAPI]] = {}
+"""The shared apps no test holds, by `TAKEN_FOR_GOOD`."""
+
+
+@asynccontextmanager
+async def _no_lifespan(app: FastAPI) -> AsyncIterator[None]:
+    raise AssertionError(
+        "a shared app runs no lifespan (its dispatch of events): take one with `own=True`"
+    )
+    yield
+
+
+def _shared(app: FastAPI) -> FastAPI:
+    """Make a new app one to share: it runs no lifespan, and builds its OpenAPI document once,
+    of which each caller of `openapi()` gets a copy."""
+    app.router.lifespan_context = _no_lifespan
+    document = app.openapi
+
+    def copied() -> dict[str, Any]:
+        return copy.deepcopy(document())
+
+    app.openapi = copied  # type: ignore[method-assign]
+    return app
+
+
+def _bind(app: FastAPI, context: ApiContext) -> None:
+    """Point a shared app at `context`, as `create_app` does with a new one."""
+    hub = EventHub(context.services.documents)
+    hub.attach(context.event_bus)
+    if context.services.search is not None:
+        context.services.search.listen(hub.deliver)
+    app.state.context = context
+    app.state.hub = hub
+
+
+@contextmanager
+def lent_app(context: ApiContext, *, own: bool = False, mcp: bool = False) -> Iterator[FastAPI]:
+    """An app on `context` for one test: a shared one (`_shared`), which tests hold one after
+    the other, pointed at the context of each. `own` builds one, as does `mcp`, whose endpoint
+    holds the context. An app whose routes a test changed is not shared again."""
+    if own or mcp:
+        yield _own_app(context, mcp=mcp)
+        return
+    free = _SHARED.setdefault(tuple(getattr(context, name) for name in TAKEN_FOR_GOOD), [])
+    if free:
+        app = free.pop()
+        _bind(app, context)
+    else:
+        app = _shared(_own_app(context))
+    routes = list(app.router.routes)
+    try:
+        yield app
+    finally:
+        app.state.hub.close()
+        if len(app.router.routes) == len(routes) and all(
+            now is before for now, before in zip(app.router.routes, routes, strict=True)
+        ):
+            free.append(app)
 
 
 @dataclass
@@ -163,20 +233,24 @@ async def api_with(
     adapters: Mapping[str, Any] | None = None,
     settings: Settings | None = None,
     replaced: Mapping[str, Any] | None = None,
-    **options: Any,
+    own: bool = False,
+    mcp: bool = False,
+    **changed: Any,
 ) -> AsyncIterator[Api]:
     """The API as the fixture `api` builds it, with what a test changes: the container's
-    `adapters`, the `settings` of the container and the services, services `replaced`, and the
-    options of `make_app`. Its client speaks HTTPS, plain HTTP with insecure cookies."""
+    `adapters`, the `settings` of the container and the services, services `replaced`, and what
+    `app_context` takes. Its client speaks HTTPS, plain HTTP with insecure cookies. The app is
+    a shared one (`lent_app`); a test that runs its lifespan (serves it) asks for its `own`."""
     clock = ManualClock(builders.NOW)
     container = replace(build_memory_container(clock, settings), **(adapters or {}))
     services = replace(build_services(container, settings), **(replaced or {}))
     builders.skip_classification(services.pipeline)
-    app = make_app(container, services, **options)
-    base_url = "https://lekto" if options.get("cookie_secure", True) else "http://lekto"
-    transport = httpx2.ASGITransport(app=app)
-    async with httpx2.AsyncClient(transport=transport, base_url=base_url) as client:
-        yield Api(container, services, app, client, clock)
+    context = app_context(container, services, **changed)
+    base_url = "https://lekto" if context.cookie_secure else "http://lekto"
+    with lent_app(context, own=own, mcp=mcp) as app:
+        transport = httpx2.ASGITransport(app=app)
+        async with httpx2.AsyncClient(transport=transport, base_url=base_url) as client:
+            yield Api(container, services, app, client, clock)
 
 
 OWN_PROFILE = "/auth/me/profile"
