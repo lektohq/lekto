@@ -91,7 +91,15 @@ describe('periods', () => {
 		// Months, and a day to the end of a month.
 		['März–5/2026', '2026-03-01', '2026-05-31'],
 		['15.03.–5/2026', '2026-03-15', '2026-05-31'],
-		['Q1–Q2 2026', '2026-01-01', '2026-06-30']
+		['Q1–Q2 2026', '2026-01-01', '2026-06-30'],
+		// The start in the end's month stays in its year, also before a whole week or month.
+		['15.05.–5/2026', '2026-05-15', '2026-05-31'],
+		['08 – 10/2026', '2026-08-01', '2026-10-31'],
+		// A start of another kind, before new year.
+		['Q4 – März 2027', '2026-10-01', '2027-03-31'],
+		['15.12. – KW 2/2027', '2026-12-15', '2027-01-17'],
+		['Dezember bis 14.01.2027', '2026-12-01', '2027-01-14'],
+		['Dez./Jan. 2027', '2026-12-01', '2027-01-31']
 	])('reads %s, the year said once', (text, start, end) => {
 		expect(readPeriod(text)).toEqual({ start, end });
 	});
@@ -125,6 +133,14 @@ describe('periods', () => {
 		'KW17-2026',
 		// Days or months: the end does not say.
 		'1.-9.2026',
+		// A date to the core, and one of two days: no months.
+		'08-10/2026',
+		'08/10/2026',
+		'28.-03.01.2027',
+		'September 30-1, 2026',
+		'5. bis 6. Quartal 2026',
+		'KW 38/10/2026',
+		'20.12./10/2026',
 		// No quarter, and no month either.
 		'Q1–5/2026',
 		'Q1–12/2026',

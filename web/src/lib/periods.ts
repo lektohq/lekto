@@ -4,8 +4,9 @@
  * `2026-W17`, a day as `2026-03-31`, else its ends, `2026-03-01/2026-03-14`. Read are these forms
  * and those a document writes (`KW 17/2026`, `2. Quartal 2026`, `03/2026`, `März 2026`,
  * `31.03.2026`, `31. März 2026`), and a span of any two (`01.03.2026–14.03.2026`), its start
- * without what the end says for both (`01.03.–14.03.2026`, `1. bis 14. März 2026`). The core
- * reads them so in a document; both are held to `period-cases.json`.
+ * without what the end says for both (`01.03.–14.03.2026`, `1. bis 14. März 2026`, `08 bis
+ * 10/2026`), or the end without the month of the start (`March 1-14, 2026`). The core reads them
+ * so in a document; both are held to `period-cases.json`.
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents-lists.md`.
  */
@@ -170,25 +171,62 @@ const COUNTED: [string, RegExp][] = [
 	['Q', /^(?:(?:q|quartal|quarter)\s*\d|\d\.\s*quart(?:al|er)\b)/i]
 ];
 
+// A number and a year, without a word for what it counts.
+const BARE = /^\d+\s*[/,.\s]\s*\d{4}$/;
+
 /** The period `text` writes as the end of a span from `from`. A number and a year count what the
  * start counts: `12/2026` is a week after `KW 10`, `3/2026` a quarter after `Q1`, else a month. A
- * month too where there is no such quarter and the start names its own year: `Q1 2026 – 12/2026`. */
+ * month too where there is no such quarter and the start names its own year: `Q1 2026 – 12/2026`.
+ * After a day that names its month first, it is a day of that month: `September 1-30, 2026`. */
 function endOf(text: string, from: string): Period | null {
-	const bare = /^\d+\s*[/,.\s]\s*\d{4}$/.test(text);
-	const unit = bare && COUNTED.find(([, counts]) => counts.test(from))?.[0];
+	const unit = BARE.test(text) && COUNTED.find(([, counts]) => counts.test(from))?.[0];
 	const counted = unit ? readOne(`${unit} ${text}`) : null;
+	const month = /^(\p{L}+)\.?\s*\d{1,2}(?:st|nd|rd|th)?$/iu.exec(from)?.[1];
+	if (month && monthOf(month) && /^\d{1,2}(?:st|nd|rd|th)?(?:,\s*|\s+)\d{4}$/i.test(text))
+		return readOne(`${month} ${text}`);
 	return counted ?? (unit && !readOne(from) ? null : readOne(text));
 }
 
-/** The period `text` writes as the start of a span to `end`, written `to`. The end says the year
- * for both where the start has none (`01.09.` before `30.09.2026`), a day also its month (`1.`
- * before `30. September 2026`); a year alone says nothing for the start: `5-2026` is no span. */
-function startOf(text: string, to: string, end: Period): Period | null {
-	const whole = readOne(text);
-	const year = /\d{4}/.exec(to)![0];
-	if (whole || to === year) return whole;
+/** The period `text`, a start without a year, writes in `year` before the end `to`. A number
+ * alone is what the end counts: a day of its month (`1.` before `30. September 2026`), a quarter
+ * or week (`1.` before `3. Quartal 2026`), or where the two stand `apart` a month (`08 bis
+ * 10/2026`; `08-10/2026` and `08/10/2026` are dates in the core or in no country's one form). */
+function startIn(year: string, text: string, to: string, end: Period, apart: boolean) {
 	if (!/^\d{1,2}\.?$/.test(text)) return readOne(`${text} ${year}`);
-	return end.start === end.end ? day(+year, +end.start.slice(5, 7), parseInt(text)) : null;
+	const number = parseInt(text);
+	if (end.start === end.end) return day(+year, +end.start.slice(5, 7), number);
+	const unit = /^\d/.test(to) && COUNTED.find(([, counts]) => counts.test(to))?.[0];
+	if (unit) return readOne(`${unit} ${number} ${year}`);
+	const months = apart && !text.endsWith('.') && /^\d{1,2}\s*[/.]\s*\d{4}$/.test(to);
+	return months ? month(+year, number) : null;
+}
+
+// A year with every day and week of any: 29 February and week 53.
+const FULL_YEAR = '2020';
+
+/** The span from the period `from` to the period `to`, with `between` as `BETWEEN` finds it. The
+ * end says the year for both where the start has none (`01.09.` before `30.09.2026`), the year
+ * before where the start would lie after it (`01.12.` before `31.01.2027`), but not within one
+ * month (`30.09.-01.09.2026` is none), nor before a bare number after a `/`: `KW 38/10/2026`. A
+ * year alone says nothing for the start: `5-2026` is no span. */
+function readSpan(from: string, to: string, between: string): Period | null {
+	const last = endOf(to, from);
+	if (!last) return null;
+	const year = /\d{4}/.exec(to)![0];
+	let first = readOne(from);
+	if (!first && to !== year) {
+		const slash = between.includes('/');
+		const apart = !slash && !between.startsWith('-');
+		const inFullYear = to.replace(year, FULL_YEAR);
+		const end = endOf(inFullYear, from);
+		const start = end && startIn(FULL_YEAR, from, inFullYear, end, apart);
+		if (!start) return null;
+		const oneMonth = start.start === start.end && start.end.slice(0, 7) === end.end.slice(0, 7);
+		const before = start.start > end.end && !oneMonth;
+		if (before && slash && BARE.test(to)) return null;
+		first = startIn(before ? `${isoYear(+year - 1)}` : year, from, to, last, apart);
+	}
+	return first && first.start <= last.end ? { start: first.start, end: last.end } : null;
 }
 
 /** The period `text` writes in one of the forms above, or null. */
@@ -200,9 +238,8 @@ export function readPeriod(text: string): Period | null {
 	// A span: the first period's start to the second's end, at the first cut that reads.
 	for (const cut of plain.matchAll(BETWEEN)) {
 		const [from, to] = [plain.slice(0, cut.index), plain.slice(cut.index + cut[0].length)];
-		const last = endOf(to, from);
-		const first = last && startOf(from, to, last);
-		if (first && first.start <= last.end) return { start: first.start, end: last.end };
+		const span = readSpan(from, to, cut[0]);
+		if (span) return span;
 	}
 	return null;
 }
