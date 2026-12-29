@@ -36,7 +36,7 @@ let newest = 0;
 
 /** A stand-in for `goto` of `$app/navigation` that keeps the history entries:
  * `vi.mock('$app/navigation', () => import('#lib/testing/app-navigation.ts'))`, with
- * `history.back` spied on by `fakeBack`. As with SvelteKit's router, a navigation takes a while,
+ * `history.go` spied on by `fakeBack`. As with SvelteKit's router, a navigation takes a while,
  * and a newer one, also one that only changes the entry (`shallow`), ends it unfinished. */
 export async function fakeGoto(
 	url: string | URL,
@@ -54,7 +54,7 @@ export async function fakeGoto(
 	entries.push({ url: testPage.url, state: testPage.state });
 }
 
-/** A stand-in for `history.back`: the entry before. */
+/** A stand-in for a step back in the history: the entry before. */
 export function fakeBack(): void {
 	if (entries.length > 1) entries.pop();
 	[testPage.url, testPage.state] = [

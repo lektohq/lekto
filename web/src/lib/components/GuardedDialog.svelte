@@ -25,11 +25,11 @@
 	import { phoneFrame } from '#lib/phone.svelte.ts';
 
 	// The dialog around a form (`FormDialog`, `EditorShell`) with the questions it asks: before
-	// Escape, a click beside it, its X or leaving the page closes it over what was typed
-	// (`UnsavedGuard`; "Abbrechen" and saving close it at once), and before deleting. `children`
-	// hand it what the fields hear (`changed`) and place the button that deletes (`remove`): at
-	// the start of the footer, on a phone at the end of the body, there named in full. Once
-	// deleted the dialog stays open: `ondelete` closes it.
+	// Escape, the back button, a click beside it, its X or leaving the page closes it over what was
+	// typed (`UnsavedGuard`; "Abbrechen" and saving close it at once), and before deleting.
+	// `children` hand it what the fields hear (`changed`) and place the button that deletes
+	// (`remove`): at the start of the footer, on a phone at the end of the body, there named in
+	// full. Once deleted the dialog stays open: `ondelete` closes it.
 	let {
 		open = $bindable(false),
 		inEntry = false,
@@ -43,7 +43,8 @@
 	}: {
 		open?: boolean;
 		/** The history entry holds whether it is open (`lib/history-state.ts`): leaving the page
-		 * leaves it there, and the way back finds it open. */
+		 * leaves it there, and the way back finds it open; the back button leaves its entry,
+		 * unless something is unsaved or its action runs. */
 		inEntry?: boolean;
 		/** Its action runs: nothing closes it, and nothing deletes what it saves. */
 		held?: boolean;
@@ -54,6 +55,7 @@
 
 	/** Whether something was typed into the form since the dialog opened. */
 	let touched = $state(false);
+	const changes = $derived(open && !held && (dirty ?? touched));
 	let unsaved = $state<UnsavedGuard | null>(null);
 	let deleting = $state(false);
 
@@ -89,14 +91,17 @@
 	</Button>
 {/snippet}
 
-<Dialog.Root bind:open={() => open, (next) => (next ? (open = true) : unsaved?.close())}>
+<Dialog.Root
+	byEntry={inEntry && !held && !changes}
+	bind:open={() => open, (next) => (next ? (open = true) : unsaved?.close())}
+>
 	{@render children({ changed, remove: ondelete ? remove : undefined })}
 </Dialog.Root>
 
 <!-- Beside the dialog, not in it: questions over it, with a ground of their own. -->
 <UnsavedGuard
 	bind:this={unsaved}
-	dirty={open && !held && (dirty ?? touched)}
+	dirty={changes}
 	onclose={(leaving) => {
 		if (held) return;
 		if (!leaving || !inEntry) open = false;

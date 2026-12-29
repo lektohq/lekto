@@ -8,6 +8,7 @@
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import { entryState, ownState } from '#lib/entry-state.ts';
+import { goInHistory } from '#lib/open-layers.svelte.ts';
 
 type Key = 'beam' | 'identifier' | 'holders';
 
@@ -40,7 +41,7 @@ export function dropEntry(key: Key): void {
 	if (entryState()[key] === undefined) return;
 	if (pushed[key]) {
 		pushed[key] = false;
-		history.back();
+		goInHistory(-1);
 		return;
 	}
 	const state = ownState(entryState());
@@ -59,7 +60,7 @@ export async function leaveEntry(key: Key): Promise<void> {
 	const arrived = new Promise((resolve) =>
 		window.addEventListener('popstate', resolve, { once: true })
 	);
-	history.back();
+	goInHistory(-1);
 	await arrived;
 }
 

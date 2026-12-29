@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { kindLabel } from '#lib/identifiers.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { fakeApi, inTurn, newer, problem, type Route } from '#lib/testing/api.ts';
+import { stepStands } from '#lib/testing/back.ts';
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import HolderEvaluationCard from './HolderEvaluationCard.svelte';
 
@@ -170,6 +171,11 @@ describe('the cases behind a number of the holders', () => {
 		);
 		return within(await screen.findByRole('dialog'));
 	}
+
+	it('close with the step back itself, which leaves the entry they stand in', async () => {
+		await opened(() => found(1));
+		expect(await stepStands()).toBe(true);
+	});
 
 	it('says that they could not be read, and reads them on request', async () => {
 		const dialog = await opened(

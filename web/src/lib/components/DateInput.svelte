@@ -10,6 +10,7 @@
 	import { readIsoDay } from '#lib/dates.ts';
 	import { disabledWhen } from '#lib/disabled-when.ts';
 	import { getLocale, regionalLocale } from '#lib/i18n.ts';
+	import { closesOnBack } from '#lib/open-layers.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
 	import { onChange } from '#lib/watch.svelte.ts';
@@ -101,6 +102,10 @@
 	// the date is whole or none.
 	let partial = $state(false);
 	let calendar = $state(false);
+	closesOnBack(
+		() => calendar,
+		() => (calendar = false)
+	);
 	let within = $state(false);
 	let told = $state(false);
 	$effect(() => {

@@ -93,3 +93,7 @@ While the pages have the focus (click into them, or reach them with `Tab`):
 | `Esc` | closes the dialog |
 
 `⌘ Enter` acts in the editor of a template too, where `Enter` starts a new line.
+
+Going back in the browser or on a phone does what `Esc` does: it closes what is open over the
+page, the topmost first (a dialog, a sheet, a menu, a calendar), and asks before typed text is
+lost. Only when nothing is open does it leave the page.

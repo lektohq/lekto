@@ -149,7 +149,7 @@ function serve(more: Routes = {}) {
 beforeEach(() => {
 	forgetPipeline();
 	goTo('/ui/admin/master-data?tab=identifiers');
-	vi.spyOn(history, 'back').mockImplementation(fakeBack);
+	vi.spyOn(history, 'go').mockImplementation(fakeBack);
 	signIn('admin', { id: 'admin', username: 'admin' });
 	decisions = [];
 	confirmedRecommended = 0;
@@ -454,20 +454,20 @@ describe('IdentifiersPanel', () => {
 			source: { kind: 'open', identifier: 'customer_number', ref: CUSTOMER.ref }
 		});
 		// Back: first the Beam, then the dialog.
-		history.back();
+		fakeBack();
 		expect(testPage.state.beam).toBeUndefined();
 		expect(testPage.state.identifier).toBeTruthy();
-		history.back();
+		fakeBack();
 		await left('dialog');
 	});
 
 	it('leaves the dialog in its entry as a jump leaves the page, for the way back; Escape closes it', async () => {
 		const { user } = await openCustomerNumber();
 		expect(leave(new URL('http://lekto/ui/documents/d1'), { type: 'goto' })).toBe(false);
-		expect(history.back).not.toHaveBeenCalled();
+		expect(history.go).not.toHaveBeenCalled();
 		expect(testPage.state.identifier).toEqual({ kind: 'customer_number', ref: CUSTOMER.ref });
 		await user.keyboard('{Escape}');
-		expect(history.back).toHaveBeenCalledOnce();
+		expect(history.go).toHaveBeenCalledExactlyOnceWith(-1);
 		await left('dialog');
 	});
 

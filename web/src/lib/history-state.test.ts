@@ -32,20 +32,20 @@ describe('closing what stands in the history entry', () => {
 	const open = { identifier: { kind: 'iban' as const, ref: 'r1' } };
 
 	it('goes back over an entry this page made, and only once', () => {
-		const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+		const back = vi.spyOn(history, 'go').mockImplementation(() => {});
 		pushEntry('identifier', open.identifier);
 		goTo('/ui/admin/master-data', {}, open);
 		dropEntry('identifier');
-		expect(back).toHaveBeenCalledOnce();
+		expect(back).toHaveBeenCalledExactlyOnceWith(-1);
 		// The forward button brought it back: the entry before is no longer known to be this one's.
 		vi.mocked(goto).mockClear();
 		dropEntry('identifier');
-		expect(back).toHaveBeenCalledOnce();
+		expect(back).toHaveBeenCalledExactlyOnceWith(-1);
 		expect(vi.mocked(goto).mock.lastCall?.[1]).toMatchObject({ replace: true, state: {} });
 	});
 
 	it('does nothing where nothing is open', () => {
-		const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+		const back = vi.spyOn(history, 'go').mockImplementation(() => {});
 		vi.mocked(goto).mockClear();
 		dropEntry('identifier');
 		expect(goto).not.toHaveBeenCalled();
@@ -57,22 +57,22 @@ describe('leaving what stands in the history entry before a jump', () => {
 	const open = { identifier: { kind: 'iban' as const, ref: 'r1' } };
 
 	it('goes back over an entry this page made, once, and waits until the browser is there', async () => {
-		const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+		const back = vi.spyOn(history, 'go').mockImplementation(() => {});
 		pushEntry('identifier', open.identifier);
 		goTo('/ui/admin/master-data', {}, open);
 		const there = vi.fn();
 		const leaving = leaveEntry('identifier').then(there);
-		expect(back).toHaveBeenCalledOnce();
+		expect(back).toHaveBeenCalledExactlyOnceWith(-1);
 		await tick();
 		expect(there).not.toHaveBeenCalled();
 		window.dispatchEvent(new PopStateEvent('popstate'));
 		await leaving;
 		await leaveEntry('identifier');
-		expect(back).toHaveBeenCalledOnce();
+		expect(back).toHaveBeenCalledExactlyOnceWith(-1);
 	});
 
 	it('leaves an entry a reload restored, or none, as it is', async () => {
-		const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+		const back = vi.spyOn(history, 'go').mockImplementation(() => {});
 		goTo('/ui/admin/master-data', {}, open);
 		await leaveEntry('identifier');
 		// Left by the back button already.

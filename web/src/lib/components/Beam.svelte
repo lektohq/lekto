@@ -396,6 +396,7 @@
 </script>
 
 <Sheet.Root
+	byEntry
 	open={beam !== null}
 	onOpenChange={(next) => {
 		if (!next) closeBeam();

@@ -180,6 +180,17 @@ describe('the focus, once a layer over the page is gone', () => {
 		expect(await after(() => at('#dialog').remove())).toBe('jane-delete');
 	});
 
+	it('goes back to what opened it, where the layer is hidden a moment before it goes', async () => {
+		draw(people('jane', 'john'), '#jane-delete');
+		document.body.insertAdjacentHTML('beforeend', dialog);
+		at('#yes').focus();
+		// A browser takes the focus from what is hidden, with its next frame.
+		at('#yes').checkVisibility = () => false;
+		at('#yes').blur();
+		await settled();
+		expect(await after(() => at('#dialog').remove())).toBe('jane-delete');
+	});
+
 	it('goes back to a field, but not under a finger', async () => {
 		const search = `<input id="words"><div role="listbox" id="matches"><button role="option" id="match">Jane</button></div>`;
 		const take = async () => {

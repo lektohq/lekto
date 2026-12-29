@@ -29,13 +29,13 @@ describe('leaving a document that is gone', () => {
 
 	it('goes back where a jump came from', async () => {
 		signIn('user');
-		const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+		const back = vi.spyOn(history, 'go').mockImplementation(() => {});
 		await jumpTo('/ui/documents/d2', 'Mietvertrag');
 		const [href, options] = vi.mocked(goto).mock.lastCall!;
 		goTo(String(href), {}, options!.state);
 		vi.mocked(goto).mockClear();
 		await leaveDocument(false);
-		expect(back).toHaveBeenCalledOnce();
+		expect(back).toHaveBeenCalledExactlyOnceWith(-1);
 		expect(goto).not.toHaveBeenCalled();
 	});
 });

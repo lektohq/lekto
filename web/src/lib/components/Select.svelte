@@ -14,6 +14,7 @@
 	import { Select as SelectPrimitive } from 'bits-ui';
 	import { tick } from 'svelte';
 	import { disabledWhen, withoutDisabled } from '#lib/disabled-when.ts';
+	import { closesOnBack } from '#lib/open-layers.svelte.ts';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 	import { FIELD as FIELD_LOOK, FIELD_HEIGHT } from '#lib/components/ui/field-look.ts';
@@ -56,6 +57,11 @@
 	const fieldId = $derived(id ?? `${uid}-field`);
 	const listId = `${uid}-list`;
 	let system = $state<HTMLSelectElement | null>(null);
+	let open = $state(false);
+	closesOnBack(
+		() => open,
+		() => (open = false)
+	);
 
 	function picked(next: string) {
 		value = next;
@@ -122,6 +128,7 @@
 {:else}
 	<SelectPrimitive.Root
 		type="single"
+		bind:open
 		bind:value={() => value, picked}
 		{disabled}
 		items={[...options]}
