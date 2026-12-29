@@ -1138,6 +1138,26 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
+	it('names the Enter key of the keyboard of a phone wherever one types into a line', () => {
+		const natives = ['input', 'CommandPrimitive.Input'];
+		const unnamed = (source: string) => {
+			const node = elementsOf(source, ...natives).find((node) => {
+				const tag = tagOf(node, source);
+				return (
+					!/\s(?:type="(?:file|checkbox|radio|color|hidden)"|readonly|\{type\})/.test(tag) &&
+					!/\senterkeyhint=/.test(tag)
+				);
+			});
+			return node ? tagOf(node, source) : null;
+		};
+		expect(unnamed('<input bind:value />')).not.toBeNull();
+		expect(unnamed('<input type="file" /><input enterkeyhint="done" />')).toBeNull();
+		expect(offenders(unnamed, { files: components })).toEqual([]);
+		expect(components['/src/lib/components/ui/input/input.svelte']).toContain(
+			'enterkeyhint="done"'
+		);
+	});
+
 	it('keeps every field at one height, lower only in the editor of a lens', () => {
 		const fields = ['Select', 'Input', 'SearchSelect', 'DateInput', 'Textarea', 'SearchField'];
 		/** The first field of a height of its own, but for `allowed`. */

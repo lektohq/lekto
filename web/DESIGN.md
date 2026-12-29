@@ -346,6 +346,9 @@ eye, named "„…“ ansehen".
   wherever the pointer is a finger (a phone held sideways, a tablet), since iOS zooms the page into
   a field with smaller text. A field sets no size of its own but a larger one (the codes of the
   sign-in page); the editor of a template takes the same step (`design-system.test.ts`).
+- **The Enter key of a phone's keyboard** says what it does there (`enterkeyhint`): "Fertig" in an
+  `Input` and in the search of a picker, "Suchen" in a `SearchField`, "Öffnen" at the sign-in; in a
+  `ChipInput` it stays the plain one, which adds the next.
 - **Label:** `Label`, or `HintLabel` when the field has help (info button beside the label, see
   [Help](#help-and-tooltips)). Every field has a label.
   The info button (`InfoHint`) reaches over the label's line without making it higher: a label
