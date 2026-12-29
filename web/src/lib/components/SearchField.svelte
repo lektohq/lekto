@@ -40,6 +40,7 @@
 >
 	<SearchIcon class={cn('shrink-0', size === 'sm' ? 'size-3.5' : 'size-4')} aria-hidden="true" />
 	<input
+		enterkeyhint="search"
 		{...rest}
 		bind:this={ref}
 		bind:value

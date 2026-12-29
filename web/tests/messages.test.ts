@@ -414,9 +414,9 @@ describe('a text chosen by a name', () => {
 	}
 
 	/** A name as the key of a text writes it: `document.hidden` as `document_hidden` and `hidden`,
-	 * `notFound` as `not_found`. */
-	const written = (name: string): string[] =>
-		[name, name.replace(/^.*[.:/]/, '')].map((part) =>
+	 * `notFound` as `not_found`, `contact-groups` also as `contact_group`, `contact` and `group`. */
+	const written = (name: string): string[] => {
+		const forms = [name, name.replace(/^.*[.:/]/, '')].map((part) =>
 			part
 				.replace(/([a-z])([A-Z])/g, '$1_$2')
 				.toLowerCase()
@@ -424,6 +424,9 @@ describe('a text chosen by a name', () => {
 				.filter(Boolean)
 				.join('_')
 		);
+		const parts = name.includes('-') ? name.split('-') : [];
+		return [...forms, ...parts].flatMap((form) => [form, form.replace(/s$/, '')]);
+	};
 
 	/** The names of a table with the text of another one, though there is one of their own. */
 	function swapped(table: Choice[]): string[] {
@@ -431,6 +434,7 @@ describe('a text chosen by a name', () => {
 			table
 				.filter(([other]) => other !== name)
 				.flatMap(([other]) => written(other))
+				.filter((other) => !written(name).includes(other))
 				.some((other) =>
 					written(name).some((own) => {
 						const right = `_${text}_`.replace(`_${other}_`, `_${own}_`).slice(1, -1);
@@ -462,6 +466,10 @@ describe('a text chosen by a name', () => {
 			`const OPTIONS = [{ value: 'tls', label: m.${tls}() }, { value: 'starttls', label: m.mail_security_starttls() }];`;
 		expect(found(security('mail_security_tls'))).toEqual([]);
 		expect(found(security('mail_security_starttls'))).toEqual(['tls: mail_security_starttls']);
+		const nouns = (groups: string) =>
+			`const NOUN = { 'type-groups': m.tag_kind_type, 'contact-groups': m.${groups}, topics: m.tag_kind_topic };`;
+		expect(found(nouns('tag_kind_contact'))).toEqual([]);
+		expect(found(nouns('tag_kind_type'))).toEqual(['contact-groups: tag_kind_type']);
 	});
 
 	it('is the one called by that name, not the one of a name beside it', () => {

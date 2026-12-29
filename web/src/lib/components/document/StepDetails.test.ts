@@ -159,8 +159,10 @@ describe('StepDetails', () => {
 		expect(screen.getByText(m.details_page_characters({ page: '2', count: '11' }))).toBeTruthy();
 		unmount();
 		serve(400_001);
-		await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+		await waitFor(() => expect(fetchMock).toHaveBeenCalled());
 		await settled(fetchMock);
+		// The first piece says how long it is: the others are not asked for.
+		expect(fetchMock).toHaveBeenCalledTimes(1);
 		expect(screen.queryByText(m.details_characters())).toBeNull();
 	});
 
@@ -174,8 +176,9 @@ describe('StepDetails', () => {
 		await rerender({ ...props, entry: entry('parse', 2, { pages: 2, characters: 18 }) });
 		await settled();
 		expect(fetchMock).toHaveBeenCalledTimes(1);
-		// Another document: its text.
+		// Another document: its text, and until that is there not the numbers of the one before.
 		await rerender({ ...props, context: { ...context, documentId: 'doc-2' } });
+		expect(screen.queryByText(m.details_characters())).toBeNull();
 		await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
 		expect(calls(fetchMock)[1]).toMatch(/^GET \/api\/v1\/documents\/doc-2\/text/);
 	});

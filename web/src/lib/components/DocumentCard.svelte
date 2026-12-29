@@ -144,7 +144,7 @@
 				<span
 					id="{uid}-title"
 					class={cn(
-						'line-clamp-2 leading-snug font-semibold break-words hyphens-auto',
+						'line-clamp-2 leading-snug font-semibold hyphens-auto',
 						!onchoose && 'group-hover:underline'
 					)}
 				>

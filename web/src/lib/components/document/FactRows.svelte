@@ -21,7 +21,7 @@
 	{/each}
 </dd>
 <dt class="text-muted-foreground">{m.signal_identifiers()}</dt>
-<dd class="flex min-w-0 flex-col gap-0.5 break-words">
+<dd class="flex min-w-0 flex-col gap-0.5">
 	{#each facts.identifiers as line, index (index)}
 		<span>{line}</span>
 	{:else}
@@ -30,7 +30,7 @@
 </dd>
 {#if facts.unknown.length > 0}
 	<dt class="text-muted-foreground">{m.signal_unknown_identifiers()}</dt>
-	<dd class="flex min-w-0 flex-col gap-0.5 break-words">
+	<dd class="flex min-w-0 flex-col gap-0.5">
 		{#each facts.unknown as line, index (index)}<span>{line}</span>{/each}
 	</dd>
 {/if}

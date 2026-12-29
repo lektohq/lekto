@@ -29,6 +29,7 @@
 		)}
 		bind:ref
 		aria-controls={list}
+		enterkeyhint="done"
 		{...restProps}
 		bind:value
 	/>

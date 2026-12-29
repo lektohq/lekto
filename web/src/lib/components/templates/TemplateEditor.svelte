@@ -361,7 +361,7 @@
 			{/if}
 		</div>
 		<Sheet.Footer class="gap-3 border-t pb-[max(1rem,env(safe-area-inset-bottom))]">
-			<div class="min-h-5 text-sm break-words" aria-live="polite">
+			<div class="min-h-5 text-sm" aria-live="polite">
 				{#if preview?.error}
 					<span class="text-destructive">{previewError(preview)}</span>
 				{:else if !reference}

@@ -18,7 +18,7 @@
 	{onclick}
 >
 	<OfferIcon {proposes} />
-	<span class="min-w-0 break-words">
+	<span class="min-w-0">
 		{proposes ? m.propose_named({ name }) : m.create_named({ name })}
 	</span>
 </button>

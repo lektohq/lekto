@@ -5,11 +5,14 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { modeStorageKey } from 'mode-watcher';
 import { describe, expect, it } from 'vitest';
+import de from '../messages/de.json';
+import en from '../messages/en.json';
 import css from '../src/app.css?raw';
 import html from '../src/app.html?raw';
 import themeScript from '../static/theme.js?raw';
 import workerSource from '../src/service-worker/index.ts?raw';
 import manifestText from '../static/manifest.webmanifest?raw';
+import { PAGES } from '#lib/addresses.ts';
 import { sharePath } from '#lib/app-cache.ts';
 import { BASE } from '#lib/base.ts';
 import { ACCEPT, skipReason } from '#lib/intake.ts';
@@ -46,6 +49,10 @@ describe('the manifest', () => {
 		background_color: string;
 		theme_color: string;
 		icons: { src: string; sizes: string; type: string; purpose: string }[];
+		lang: string;
+		description: string;
+		description_localized: { de: string };
+		shortcuts: { name: string; name_localized: { de: string }; url: string }[];
 	};
 
 	it('starts the app below the base and keeps the sign-in by a provider in it', () => {
@@ -75,6 +82,18 @@ describe('the manifest', () => {
 		expect(manifest.icons.some((icon) => icon.sizes === '512x512' && icon.purpose === 'any')).toBe(
 			true
 		);
+	});
+
+	it('says in both languages what the app is and where its shortcuts lead', () => {
+		expect(manifest.lang).toBe('en');
+		expect(manifest.description).toBeTruthy();
+		expect(manifest.description_localized.de).toBeTruthy();
+		expect(
+			manifest.shortcuts.map(({ name, name_localized, url }) => [name, name_localized.de, url])
+		).toEqual([
+			[en.nav_inbox, de.nav_inbox, PAGES.inbox],
+			[en.nav_documents, de.nav_documents, PAGES.documents]
+		]);
 	});
 
 	it('is linked from the page with the colour of the bars', () => {

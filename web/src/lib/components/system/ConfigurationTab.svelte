@@ -312,7 +312,7 @@
 			{#each facts as fact, index (index)}
 				<div class="contents sm:flex sm:gap-2">
 					<dt class="text-muted-foreground">{fact.label}</dt>
-					<dd class={cn('break-words', fact.mono && 'font-mono')}>
+					<dd class={[fact.mono && 'font-mono']}>
 						{fact.text}
 						{#if fact.differs}
 							<span class="block text-xs {TONE_TEXT.yellow}">{fact.differs}</span>

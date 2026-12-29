@@ -8,7 +8,8 @@ from decimal import Decimal
 
 import pytest
 
-from lekto.core.domain.bulk import MAX_IDS, BulkAction, BulkKind
+from lekto.adapters.outbound.memory.rules import MemoryBulkOperationRepository
+from lekto.core.domain.bulk import MAX_IDS, BulkAction, BulkKind, BulkOperation
 from lekto.core.domain.errors import (
     ConcurrencyError,
     NotFoundError,
@@ -423,6 +424,30 @@ async def test_a_concurrent_change_while_the_job_is_held_runs_it_again_at_once(
         ProgressStatus.FAILED,
         "stopped by an internal error",
     )
+
+
+async def test_a_document_counts_as_changed_though_its_record_had_to_wait(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The document is hidden, then the database is held as that is recorded: it is recorded
+    again, not found hidden already."""
+    r = await rule_world(world)
+    owner = await world.user()
+    document = await r.arrive(owner)
+    bulk_service = service(r)
+    operation = await bulk_service.start(Actor(owner.id), ids(document), BulkAction(BulkKind.HIDE))
+    update = MemoryBulkOperationRepository.update
+    conflicts = [ConcurrencyError("the database is locked")]
+
+    async def held(self: MemoryBulkOperationRepository, operation: BulkOperation) -> None:
+        if conflicts:
+            raise conflicts.pop()
+        await update(self, operation)
+
+    monkeypatch.setattr(MemoryBulkOperationRepository, "update", held)
+    await builders.drain(bulk_service)
+    done = await bulk_service.get(Actor(owner.id), operation.id)
+    assert (done.changed, done.unchanged, conflicts) == (1, 0, [])
 
 
 async def test_a_selection_is_bounded(world: World, monkeypatch: pytest.MonkeyPatch) -> None:

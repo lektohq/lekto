@@ -78,4 +78,7 @@ with `http2 on;` beside `listen 443 ssl;`.
 
 The web UI is at `/ui/` (`/` leads there). Behind HTTPS the browser offers to install it ("Install"
 or "Add to Home Screen"); its service worker keeps the files of the web UI for a start without a
-connection, never an answer of the API. Over plain HTTP Lekto works as a website.
+connection, never an answer of the API. After an [update](../run/updating.md) of Lekto, a page that
+is open says **New version ready.** when the person comes back to it, or within half an hour;
+**Reload** loads the new web UI and asks first about what is not saved. Over plain HTTP Lekto works
+as a website.

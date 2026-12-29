@@ -32,8 +32,11 @@ Behind HTTPS, the web UI installs as an app (**Install the app**,
 [Reverse proxy](../start/reverse-proxy.md#the-web-ui-as-an-app)). Installed on a phone, it stands
 in the share menu: share a PDF or a photo from any app with Lekto, then choose **Upload** or
 **Discard**. Until then the files stay on the phone, for an hour at most, and the inbox says that
-they wait; signing out removes them. On iPhone, iPad and Mac the shortcut does the same from the
-share menu and from Finder: [Shortcut](shortcut.md).
+they wait; signing out removes them. At most 50 files of 500 MB together wait there: a new share
+takes what fits and says what it left out, and the oldest shares make room for it.
+
+On iPhone, iPad and Mac the shortcut does the same from the share menu and from Finder:
+[Shortcut](shortcut.md).
 
 ## Separator sheets
 

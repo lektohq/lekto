@@ -107,6 +107,12 @@
 	} & Deleting = $props();
 
 	let content = $state<HTMLElement | null>(null);
+	let guarded = $state<GuardedDialog | null>(null);
+
+	/** What was typed is stored, and the editor stays open: closing it asks nothing. */
+	export function stored() {
+		guarded?.stored();
+	}
 
 	let staying = false;
 	let scroller = $state<HTMLElement | null>(null);
@@ -223,6 +229,7 @@
 {/snippet}
 
 <GuardedDialog
+	bind:this={guarded}
 	bind:open
 	held={saving.busy}
 	{dirty}

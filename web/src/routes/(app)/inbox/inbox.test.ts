@@ -14,6 +14,8 @@ import { phone } from '#lib/phone.svelte.ts';
 import { returnTo } from '#lib/return-to.svelte.ts';
 import { scope } from '#lib/scope.svelte.ts';
 import { session, type User } from '#lib/session.svelte.ts';
+import { skippedDialog } from '#lib/skipped-dialog.svelte.ts';
+import BulkSkipped from '#lib/components/BulkSkipped.svelte';
 import {
 	acceptedOf,
 	inboxItem,
@@ -324,11 +326,12 @@ describe('inbox rows', () => {
 				),
 				inboxItem('new', { id: 'n1', title: 'Neu da' })
 			],
-			summaryOf({ review: 1, new: 1, groups: { contact: 1, document_type: 1, new: 1 } })
+			// Of the contact's documents this page has the first.
+			summaryOf({ review: 41, new: 1, groups: { contact: 41, document_type: 1, new: 1 } })
 		);
 		const contact = await screen.findByRole('region', { name: m.inbox_group_contact() });
 		const type = screen.getByRole('region', { name: m.inbox_group_document_type() });
-		expect(within(contact).getByRole('heading').textContent).toContain('1');
+		expect(within(contact).getByRole('heading').textContent).toContain('41');
 		// Each says what it asks without the field its title names; the lane only once, beside it.
 		expect(within(contact).getAllByText('Nur ein Signal nennt „Muster Bank“')).toHaveLength(2);
 		expect(within(type).getAllByText('Die Signale sind uneins')).toHaveLength(2);
@@ -535,6 +538,7 @@ describe('inbox rows', () => {
 		await user.click(screen.getByRole('button', { name: m.inbox_all_seen() }));
 		const dialog = await screen.findByRole('alertdialog');
 		expect(dialog.textContent).toContain(m.inbox_all_seen_text({ count: 2 }));
+		expect(dialog.textContent).not.toContain(m.inbox_all_seen_text_one());
 		await user.click(within(dialog).getByRole('button', { name: m.cancel() }));
 		expect(calls(api).some((call) => call.startsWith('POST'))).toBe(false);
 		// bits-ui gives the page its pointer back once the dialog is gone.
@@ -548,6 +552,13 @@ describe('inbox rows', () => {
 		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/inbox/seen'));
 		await left('alertdialog');
 		await waitFor(() => expect(document.body.style.pointerEvents).not.toBe('none'));
+	});
+
+	it('speaks of the one new document as one', async () => {
+		start([inboxItem('new')], summaryOf({ new: 1 }));
+		await userEvent.click(await screen.findByRole('button', { name: m.inbox_all_seen() }));
+		const dialog = await screen.findByRole('alertdialog');
+		expect(dialog.textContent).toContain(m.inbox_all_seen_text_one());
 	});
 
 	it('lists and marks what all users have while an admin includes them, and only then', async () => {
@@ -564,6 +575,13 @@ describe('inbox rows', () => {
 
 	it('offers "mark all as seen" only while something is new', async () => {
 		start([inboxItem('review')], summaryOf({ review: 1 }));
+		await screen.findByText(m.lane_yellow());
+		expect(screen.queryByRole('button', { name: m.inbox_all_seen() })).toBeNull();
+	});
+
+	it('offers it in no tab that shows none of the new ones', async () => {
+		goTo('/ui/inbox?tab=review');
+		start([inboxItem('review')], summaryOf({ review: 1, new: 2 }));
 		await screen.findByText(m.lane_yellow());
 		expect(screen.queryByRole('button', { name: m.inbox_all_seen() })).toBeNull();
 	});
@@ -997,8 +1015,34 @@ describe('choosing documents of the inbox to process them again', () => {
 		// Done: the mode stays with nothing chosen, and the bar keeps the way to the skipped.
 		await vi.advanceTimersByTimeAsync(POLL);
 		await waitFor(() => expect(bar(0).textContent).toContain(m.bulk_skipped({ count: '1' })));
+		render(BulkSkipped); // the app's layout shows it
+		onTestFinished(() => skippedDialog.close());
 		await userEvent.click(within(bar(0)).getByRole('button', { name: m.bulk_details() }));
-		expect(await screen.findByRole('dialog', { name: m.bulk_details_title() })).toBeTruthy();
+		const dialog = await screen.findByRole('dialog', { name: m.bulk_details_title() });
+		expect(dialog.textContent).toContain('Strom'); // by the title the list has, without asking
+	});
+
+	it('reads the list once after an action, its last events and its end together', async () => {
+		const send = streamEvents();
+		onTestFinished(() => events.stop());
+		FakeEventSource.last.onopen?.();
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		open();
+		await userEvent.click(await mode());
+		await userEvent.click(screen.getByText('Strom'));
+		const lists = () =>
+			calls(fetch as ReturnType<typeof fakeApi>).filter((call) =>
+				call.startsWith('GET /api/v1/inbox?')
+			).length;
+		await reprocess(1, userEvent.setup({ advanceTimers: vi.advanceTimersByTime }));
+		await screen.findByRole('progressbar');
+		const before = lists();
+		send('document.lane_changed', { document_id: 'd1' });
+		await vi.advanceTimersByTimeAsync(POLL);
+		await waitFor(() => expect(screen.queryByRole('progressbar')).toBeNull());
+		expect(lists()).toBe(before);
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(lists()).toBe(before + 1);
 	});
 
 	it('keeps the loaded ones when one is taken out of all', async () => {

@@ -215,9 +215,7 @@ describe('Übersicht', () => {
 		const title = screen
 			.getByRole('region', { name: m.nav_inbox() })
 			.querySelector('[data-slot="card-title"]')!;
-		expect(title.className.split(' ')).toEqual(
-			expect.arrayContaining(['hyphens-auto', 'break-words'])
-		);
+		expect(title.className.split(' ')).toContain('hyphens-auto');
 		expect(title.className.split(' ')).not.toContain('truncate');
 	});
 

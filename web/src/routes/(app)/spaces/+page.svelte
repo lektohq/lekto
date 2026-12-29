@@ -192,7 +192,7 @@
 		{/snippet}
 		{#snippet lines()}
 			{#if space.description}
-				<span class="text-sm break-words">{space.description}</span>
+				<span class="text-sm">{space.description}</span>
 			{/if}
 			<span class="text-sm text-muted-foreground">
 				{members ? m.space_members_line({ names: members }) : m.space_only_you()}

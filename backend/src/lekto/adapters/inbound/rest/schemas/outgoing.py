@@ -14,8 +14,7 @@ from lekto.adapters.inbound.rest.schemas.common import Secret
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.tasks import TaskKind
-from lekto.core.domain.webhooks import RULE_ASK, RULE_SEND, TEST_EVENT, event_type_names
-from lekto.core.services.classification.external import EXTRACT_CONTRACT, PROPOSE_CONTRACT
+from lekto.core.domain.webhooks import TEST_EVENT, event_type_names
 
 
 class Sent(BaseModel):
@@ -110,7 +109,7 @@ class RuleSendBody(Sent):
     rule is applied to existing documents."""
 
     id: UUID
-    type: Literal["rule.send"] = RULE_SEND  # type: ignore[assignment]
+    type: Literal["rule.send"]
     occurred_at: datetime
     document_id: UUID
     rule: SentRule
@@ -122,7 +121,7 @@ class RuleAskBody(Sent):
     JSON) is `steps.<name>` for the steps after it."""
 
     id: UUID = Field(description="The task's id.")
-    type: Literal["rule.ask"] = RULE_ASK  # type: ignore[assignment]
+    type: Literal["rule.ask"]
     occurred_at: datetime
     document_id: UUID
     rule: SentRule
@@ -207,7 +206,7 @@ class ProposeContext(Sent):
     answer without `facts` and `holders` is taken too: the document then keeps no facts of the
     model."""
 
-    contract: Literal["propose-ext-1"] = PROPOSE_CONTRACT  # type: ignore[assignment]
+    contract: Literal["propose-ext-1"]
     task: ModelCallTask
     document: ModelCallDocument
     contacts: list[ListedContact] = Field(description="The 20 contacts the text names most.")
@@ -231,7 +230,7 @@ class ExtractContext(Sent):
     judge decided another type, or there is no proposal). Lekto checks the answer as a
     language model's."""
 
-    contract: Literal["extract-ext-1"] = EXTRACT_CONTRACT  # type: ignore[assignment]
+    contract: Literal["extract-ext-1"]
     task: ModelCallTask
     document: ModelCallDocument
     document_type: str | None

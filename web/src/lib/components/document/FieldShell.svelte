@@ -298,7 +298,7 @@
 	{#if calm && check}
 		<div class="flex items-center gap-2">
 			<Lightbulb class="size-4 shrink-0 text-brand" aria-hidden="true" strokeWidth={2.2} />
-			<label id={labelId} for={inputId} class="max-w-full font-semibold break-words">
+			<label id={labelId} for={inputId} class="max-w-full font-semibold">
 				{@render labelText()}
 			</label>
 		</div>
@@ -313,7 +313,7 @@
 				aria-hidden="true"
 				strokeWidth={2.2}
 			/>
-			<label id={labelId} for={inputId} class="max-w-full font-semibold break-words">
+			<label id={labelId} for={inputId} class="max-w-full font-semibold">
 				{@render labelText()}
 			</label>
 		</div>
@@ -369,7 +369,7 @@
 					<span class="shrink-0 text-muted-foreground">
 						{kind === 'derived' ? m.source_derived() : m.review_evidence()}
 					</span>
-					<q class="min-w-0 flex-1 break-words italic">{check.evidence}</q>
+					<q class="min-w-0 flex-1 italic">{check.evidence}</q>
 				</span>
 				{#if places.length > 0}
 					<span class="flex flex-wrap gap-1">{@render chips()}</span>
@@ -381,7 +381,7 @@
 			<label
 				id={labelId}
 				for={inputId}
-				class="max-w-full text-sm font-medium break-words text-muted-foreground"
+				class="max-w-full text-sm font-medium text-muted-foreground"
 			>
 				{@render labelText()}
 			</label>

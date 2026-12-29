@@ -1,6 +1,6 @@
 <script lang="ts" module>
 	import type { components } from '#lib/api/schema.ts';
-	import { readText } from '#lib/document-text.ts';
+	import { readWhole } from '#lib/document-text.ts';
 	import type { Node } from '#lib/pipeline.ts';
 	import type { RankKind } from '#lib/step-details.ts';
 
@@ -72,17 +72,18 @@
 		count === 1 ? m.details_file_pages_one() : m.details_file_pages({ count: formatNumber(count) });
 
 	// The characters of each page, from the text (only for the latest reading of it, and only
-	// as long as it comes in a few pieces).
+	// as long as it comes in a few pieces); none until it is read.
 	const MAX_TEXT = 400_000;
 	let characters = $state<number[] | null>(null);
 	$effect(() => {
+		characters = null;
 		if (node !== 'parse' || !latest) return;
 		const id = documentId;
 		let stale = false;
 		void (async () => {
 			try {
-				const { text, total } = await readText(id, MAX_TEXT);
-				if (!stale && total <= MAX_TEXT) characters = pageCharacters(text);
+				const text = await readWhole(id, MAX_TEXT);
+				if (!stale && text !== null) characters = pageCharacters(text);
 			} catch {
 				// Without the text the details keep the totals.
 			}

@@ -62,6 +62,10 @@
 	$effect(() => {
 		if (open) touched = false;
 	});
+	/** What was typed is stored, and the dialog stays open. */
+	export function stored() {
+		touched = false;
+	}
 
 	/** An `input` event of the form. Typing counts; a search, a tick or a choice does not. */
 	function changed(event: Event) {

@@ -25,6 +25,7 @@ import { reasonOf } from '#lib/testing/reasons.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
 import { formatMoment, quoted } from '#lib/i18n.ts';
+import BulkSkipped from '#lib/components/BulkSkipped.svelte';
 import { usageLabel } from '#lib/components/UsageCount.svelte';
 import { DOUBLE_MS } from '#lib/view-or-open.ts';
 import Page from './+page.svelte';
@@ -670,6 +671,34 @@ describe('the trash', () => {
 		expect(screen.queryByRole('region', { name: /ausgewählt|selected/ })).toBeNull();
 	});
 
+	it('reads the list once after an action, its last events and its end together', async () => {
+		signIn('user', { id: OWNER });
+		const send = streamEvents();
+		onTestFinished(() => events.stop());
+		FakeEventSource.last.onopen?.();
+		const api = start([trashed('d1', 'Werbung'), trashed('d2', 'Prospekt')], {
+			'POST /api/v1/documents/bulk': () => operationOf({ kind: 'restore', total: 1 }),
+			'GET /api/v1/documents/bulk/op-1': () =>
+				operationOf({ kind: 'restore', status: 'done', total: 1 })
+		});
+		await userEvent.click(await screen.findByRole('button', { name: m.bulk_mode() }));
+		await settled(api);
+		fakeTime(); // the next look at the action and the wait for a burst pass at once
+		await fireEvent.click(
+			screen.getByRole('checkbox', { name: m.bulk_select_document({ title: 'Werbung' }) })
+		);
+		const lists = () =>
+			calls(api).filter((call) => call.split('?')[0] === 'GET /api/v1/documents/trash').length;
+		const before = lists();
+		await fireEvent.click(screen.getByRole('button', { name: m.trash_restore() }));
+		await elapse(100);
+		send('document.restored', { document_id: 'd1' });
+		await elapse(POLL);
+		expect(lists()).toBe(before);
+		await elapse(10_000);
+		expect(lists()).toBe(before + 1);
+	});
+
 	it('chooses the page or none from the menu of the bar, as the documents list does', async () => {
 		signIn('user', { id: OWNER });
 		start([trashed('d1', 'Werbung'), trashed('d2', 'Prospekt')]);
@@ -860,6 +889,8 @@ describe('the trash', () => {
 			await userEvent.keyboard('{Escape}');
 			await left(dialog);
 		};
+		// The app's layout shows it, over whatever page stands.
+		render(BulkSkipped);
 		action.onClick();
 		await named();
 		// The bar keeps it until the next action.

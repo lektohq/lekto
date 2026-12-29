@@ -98,6 +98,7 @@
 			aria-label={inputLabel}
 			placeholder={inputLabel}
 			{maxlength}
+			enterkeyhint="enter"
 			class="h-8 w-52 max-w-full rounded-full border border-ring bg-card px-3 text-field outline-none max-sm:h-11"
 			onkeydown={keydown}
 			onpaste={paste}

@@ -710,7 +710,11 @@
 
 	// The bar of the inbox, idle: nothing starts here.
 	const nothing = () => {};
-	const bulkRun = new BulkRun({ onended: nothing, onchanged: nothing, ondetails: nothing });
+	const bulkRun = new BulkRun({
+		onended: nothing,
+		onchanged: nothing,
+		names: () => ({ documents: [], lookup: null })
+	});
 </script>
 
 <svelte:head><title>{m.dev_components_title()} · {m.app_name()}</title></svelte:head>

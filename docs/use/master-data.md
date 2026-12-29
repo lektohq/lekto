@@ -323,7 +323,8 @@ needs the right to maintain it. **New lens**, **New webhook** and **New rule** o
       taken.
     - A thing Lekto could not save as a whole (a choice field without choices, a rule that sets
       an amount to a word, a webhook whose URL is none) is **not taken** either, with its line
-      and why, and nothing that needs it. One here that it would overwrite stays as it is.
+      and why, and nothing that needs it. A type, tag or field can be mended with **Edit**, a
+      webhook with another URL. One here that it would overwrite stays as it is.
     - Two presets that hold the same thing bring it once. Its types, groups, choices and
       headers are joined, so a field that several type presets bring is one of all their
       types; where the two differ in another setting, the first is taken and a note says so.

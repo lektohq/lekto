@@ -296,6 +296,7 @@
 		label={m.filter_search()}
 		size={phone.current ? 'md' : 'sm'}
 		role="combobox"
+		enterkeyhint="done"
 		aria-expanded={words !== ''}
 		aria-controls="{id}-list"
 		aria-autocomplete="list"

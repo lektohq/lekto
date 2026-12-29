@@ -233,7 +233,7 @@
 					{#each found as proposal (proposal.id)}
 						<li class="flex flex-col gap-2 px-4 py-3" data-row>
 							<span class="flex min-w-0 flex-col gap-0.5">
-								<span class="font-medium break-words">{proposal.name}</span>
+								<span class="font-medium">{proposal.name}</span>
 								{#if proposal.exists}
 									<span class="text-meta text-muted-foreground">
 										{m.proposals_exists({ name: proposal.exists.name })}

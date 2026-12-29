@@ -279,6 +279,11 @@
 		scroll-padding-top: calc(var(--clear-top, 4rem) + 0.75rem);
 		scroll-padding-bottom: calc(var(--clear-bottom, 0px) + 0.75rem);
 	}
+	/* A word wider than its box breaks (web/DESIGN.md, "Long words"): a name somebody gives may be
+	   one long word. */
+	body {
+		overflow-wrap: break-word;
+	}
 	/* A visible focus everywhere the keyboard lands. */
 	:focus-visible {
 		@apply outline-2 outline-offset-2 outline-ring;

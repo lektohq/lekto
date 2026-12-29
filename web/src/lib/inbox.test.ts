@@ -57,6 +57,7 @@ describe('inbox badge', () => {
 	it('cuts a long number short', () => {
 		expect(badgeText(7)).toBe('7');
 		expect(badgeText(99)).toBe('99');
+		expect(badgeText(100)).toBe('99+');
 		expect(badgeText(1234)).toBe('99+');
 	});
 });
@@ -199,6 +200,21 @@ describe('inbox summary', () => {
 		}
 		await elapse(10_000);
 		expect(calls(api)).toHaveLength(before + 3);
+	});
+
+	it('is followed once, however often it is started', async () => {
+		fakeTime();
+		const send = streamEvents();
+		onTestFinished(() => events.stop());
+		inbox.start();
+		inbox.start();
+		await elapse(0);
+		expect(calls(api)).toHaveLength(1);
+		inbox.stop();
+		send('document.filed', { document_id: 'd1' });
+		window.dispatchEvent(new Event('focus'));
+		await elapse(10_000);
+		expect(calls(api)).toHaveLength(1);
 	});
 
 	it('is not fetched for a window that is out of view, nor after signing out', async () => {

@@ -164,6 +164,12 @@ export function isUnkept(params: { has(name: string): boolean }): boolean {
 	return params.has('unkept');
 }
 
+/** Whether an address says that a share came to Lekto itself (`rest/ui.py`), which keeps none:
+ * there was no service worker on the device. */
+export function isMissed(params: { has(name: string): boolean }): boolean {
+	return params.has('missed');
+}
+
 /** A share as the device keeps it: when it came, its files and their bytes, and the user it
  * belongs to; null until the app has seen it with someone signed in. */
 export interface KeptShare {

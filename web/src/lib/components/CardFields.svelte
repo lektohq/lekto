@@ -46,7 +46,7 @@
 					{#if line.due}
 						{@render deadline(line.due, line.name)}
 					{:else}
-						<span class="ml-auto min-w-0 text-right break-words tabular-nums">{line.text}</span>
+						<span class="ml-auto min-w-0 text-right tabular-nums">{line.text}</span>
 					{/if}
 				</div>
 			{/if}

@@ -214,7 +214,7 @@
 							<Badge variant="muted"><Lock aria-hidden="true" />{m.role_builtin()}</Badge>
 						{/snippet}
 						{#snippet lines()}
-							<span class="text-sm break-words text-muted-foreground">
+							<span class="text-sm text-muted-foreground">
 								{m.role_admin_line()} · {membersCount(admins)}
 							</span>
 						{/snippet}
@@ -222,7 +222,7 @@
 					{#each roles as role (role.id)}
 						<ListRow name={role.name} onclick={() => (editing = role)}>
 							{#snippet lines()}
-								<span class="text-sm break-words text-muted-foreground">
+								<span class="text-sm text-muted-foreground">
 									{roleSummary(role.rights)} · {membersCount(role.members.length)}
 								</span>
 							{/snippet}
@@ -253,7 +253,7 @@
 						{/snippet}
 						{#snippet lines()}
 							<!-- Wraps rather than cuts: on a phone the role and the date stay. -->
-							<span class="text-sm break-words text-muted-foreground">
+							<span class="text-sm text-muted-foreground">
 								{[
 									userLabel(user) === user.username ? null : user.username,
 									roleLine(user),
@@ -290,7 +290,7 @@
 								{/snippet}
 								{#snippet lines()}
 									<!-- Wraps rather than cuts: on a phone the role and the date stay. -->
-									<span class="text-sm break-words text-muted-foreground">
+									<span class="text-sm text-muted-foreground">
 										{[
 											plainName(user) === user.username ? null : user.username,
 											roleLine(user),

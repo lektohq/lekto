@@ -136,7 +136,7 @@
 							/>
 						</span>
 					{/if}
-					<span class="text-sm break-words text-muted-foreground">
+					<span class="text-sm text-muted-foreground">
 						{[
 							how(version),
 							version.created_by ? userName(lookup?.users ?? [], version.created_by) : null,

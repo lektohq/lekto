@@ -31,12 +31,11 @@
 	import ActiveFilters from '#lib/components/ActiveFilters.svelte';
 	import DocumentCard from '#lib/components/DocumentCard.svelte';
 	import DocumentRow from '#lib/components/DocumentRow.svelte';
-	import BulkSkipped from '#lib/components/BulkSkipped.svelte';
 	import DocumentsBulkBar from '#lib/components/DocumentsBulkBar.svelte';
 	import { countTypes, hitTypes, type TypeCount } from '#lib/components/BulkFieldDialog.svelte';
 	import PageEditor from '#lib/components/document/PageEditorOnDemand.svelte';
 	import { mergeBlocked, type Mergeable } from '#lib/merge.ts';
-	import { BulkRun, type BulkOperation, type BulkSelection } from '#lib/bulk.svelte.ts';
+	import { BulkRun, type BulkSelection } from '#lib/bulk.svelte.ts';
 	import { MAX_DOCUMENTS, MAX_HITS } from '#lib/bulk.ts';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { desktop, wideDesktop } from '#lib/desktop.svelte.ts';
@@ -57,7 +56,7 @@
 	import Segmented from '#lib/components/Segmented.svelte';
 	import SortMenu from '#lib/components/SortMenu.svelte';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
-	import { coalesced, LIST_PAUSE_MS } from '#lib/coalesce.ts';
+	import { coalesced } from '#lib/coalesce.ts';
 	import { without } from '#lib/entries.ts';
 	import { entryState } from '#lib/entry-state.ts';
 	import { replaceEntry } from '#lib/history-state.ts';
@@ -166,11 +165,15 @@
 	const filters = $derived(parseFilters(params));
 	// The user's lenses; the open one is in the URL (`lens`).
 	let lenses = $state<Lens[]>([]);
+	let lensesRead = $state(false);
 	const lens = $derived(lenses.find((entry) => entry.id === params.get('lens')) ?? null);
 	// The words of the search live in the history entry, never in the URL (`lib/words.ts`); a
 	// plain link to a lens opens it with the lens's words.
 	const query = $derived(entryWords() ?? lens?.query?.trim() ?? '');
 	const searching = $derived(query !== '');
+	// An address names a lens the page has not read yet: its words and its layout are not known.
+	const lensAwaited = $derived(!lensesRead && params.has('lens'));
+	const wordsAwaited = $derived(lensAwaited && entryWords() === undefined);
 	// The documents a link selected (an assistant's, `?ids=`); words search everything.
 	const selected = $derived(searching ? [] : selectionOf(params));
 	// Where the entry holds no words, those of its lens search, and it may get or lose them later:
@@ -183,13 +186,25 @@
 	function keepSort() {
 		if (unnamedSort && entryState()[sortKey] !== unnamedSort) replaceEntry(sortKey, unnamedSort);
 	}
-	// The remembered filters are on their way into the address (`onMount`), with the sort: a change
-	// of the entry now would end that navigation (`replaceEntry`).
-	let restoring = false;
+	// Opened without filters, words or a lens: the filters this browser last set apply, in the URL
+	// as if the link had brought them (`onMount`). A link's own filters, its words and a lens go
+	// first; whoever comes back to a list finds it as it was; within the page (a chip removed, "All
+	// documents" from a lens) nothing applies.
+	const remembered = filtersToApply();
+	function filtersToApply(): Filters | null {
+		const comesBack = navigating.type === 'popstate' || entryState().place !== undefined;
+		const plain = !isFiltered(filters) && !searching && selected.length === 0;
+		if (comesBack || !plain || params.has('lens')) return null;
+		return rememberedFilters(session.user?.id);
+	}
+	// They are on their way into the address, with the sort: a change of the entry now would end
+	// that navigation (`replaceEntry`).
+	let restoring = $state(remembered !== null);
 	afterNavigate(() => {
 		if (!restoring) keepSort();
-		restoring = false;
 	});
+	// Until then, and until the lens of the address is read, the page does not know what it lists.
+	const waiting = $derived(restoring || lensAwaited);
 	const sortField = $derived(sortFieldOf(params, searching));
 	// The search field follows the URL (back button, links) until the user types.
 	let text = $derived(query);
@@ -346,10 +361,11 @@
 
 	// Opening a lens shows its layout, without remembering it.
 	let shownLens: string | null = null;
-	$effect(() => {
+	function takeLayout() {
 		if (lens && lens.id !== shownLens) layout = lens.layout;
 		shownLens = lens?.id ?? null;
-	});
+	}
+	$effect(takeLayout);
 	// The chips above the list stand while values are chosen and the filter bar does not stand
 	// beside the list (a desktop, not collapsed).
 	const barBeside = $derived(desktop.current && !collapsed);
@@ -376,16 +392,20 @@
 		const current = beginLenses();
 		try {
 			const found = await learnLensFacts(unwrap(api.GET('/api/v1/lenses')));
-			if (!current()) return;
+			if (!current() || gone) return;
 			lenses = found;
+			// Before the page stands in another one, which would read its documents for nothing.
+			takeLayout();
+			lensesRead = true;
 		} catch {
-			if (!current()) return;
+			if (!current() || gone) return;
 			// Without lenses the documents stand as ever.
 			lenses = [];
+			lensesRead = true;
 		}
 		// Whether a lens searches shows only now. Not once the person goes on: that would end their
 		// navigation, or change the entry of the next page.
-		if (!gone && lens && !navigating.to) keepSort();
+		if (lens && !navigating.to) keepSort();
 		void loadLensCounts();
 	}
 
@@ -685,10 +705,8 @@
 			else if (takenFrom === asking) letGo();
 		},
 		onchanged: refreshAll,
-		ondetails: (operation) => (skipped = operation)
+		names: () => ({ documents: list.items.map((item) => item.document), lookup })
 	});
-	// The action whose skipped documents are shown ("Details").
-	let skipped = $state<BulkOperation | null>(null);
 	onDestroy(() => bulk.stop());
 	// The bar shows from the start of the mode, and while an action runs; not in the stream.
 	const showBar = $derived((selecting || bulk.busy) && !streaming);
@@ -722,6 +740,7 @@
 	// While the stream stands instead of the list, the list waits, and loads once it is back.
 	let shown: { key: string; allUsers: boolean; listed: boolean } | null = null;
 	$effect(() => {
+		if (waiting) return;
 		const key = keyOfList(params, query, sort);
 		const now = { key, allUsers: scope.allUsers, listed: !streaming };
 		const wanted = pageNumber;
@@ -735,7 +754,8 @@
 			// The same list on the same page: the link took the page the pager is on, after a resize.
 			const there = same && before?.listed && wanted === list.page;
 			if (there || (same && !now.listed)) return;
-			round.begin();
+			// The first list belongs to the round the page opened with.
+			if (before) round.begin();
 			if (now.listed) void list.go(otherReach ? 1 : wanted);
 			if (!same) void loadFacets();
 			if (otherReach && wanted !== 1) void goToPage(1, true);
@@ -747,16 +767,19 @@
 	// the stream) for an event that may change them, after a reconnect of the event stream and
 	// after an action of the page, whose own event comes with it.
 	let numbers = false;
-	const refresh = coalesced(() => {
-		if (numbers) round.begin();
-		if (!streaming) void list.refresh();
-		if (!numbers) return;
-		numbers = false;
-		void loadFacets();
-		void loadLensCounts();
-		void loadArchive();
-		streamVersion += 1;
-	}, LIST_PAUSE_MS);
+	const refresh = coalesced(
+		() => {
+			if (numbers) round.begin();
+			if (!streaming) void list.refresh();
+			if (!numbers) return;
+			numbers = false;
+			void loadFacets();
+			void loadLensCounts();
+			void loadArchive();
+			streamVersion += 1;
+		},
+		() => bulk.pause
+	);
 	function refreshAll() {
 		if (gone) return; // an action taken back from its toast, later
 		numbers = true;
@@ -794,15 +817,9 @@
 	onMount(() => {
 		place.want(entryState().place);
 		place.cameFrom(returnTo.takeDocument());
-		// Opened without filters, words or a lens: the filters this browser last set apply, in
-		// the URL as if the link had brought them. A link's own filters, its words and a lens go
-		// first; within the page (a chip removed, "All documents" from a lens) nothing applies.
-		const remembered = rememberedFilters(session.user?.id);
-		const plain = !isFiltered(filters) && !searching && selected.length === 0;
-		if (remembered && plain && !params.has('lens')) {
+		if (remembered) {
 			const next = writeFilters(new URLSearchParams(page.url.search), remembered);
-			restoring = true;
-			void go(next, query, { replace: true });
+			void go(next, query, { replace: true }).finally(() => (restoring = false));
 		}
 		void pageLookup.load();
 		void loadLenses();
@@ -837,14 +854,18 @@
 		dropChanges();
 	});
 
-	/** Show the list of `next`, searching for `words` (the words searched for so far): another
-	 * list from its first page on. A new entry in the history, unless it is to `replace` this.
-	 * Done once the address holds it. */
-	async function go(next: URLSearchParams, words = query, entry: { replace?: true } = {}) {
+	/** Show the list of `next`, searching for `words` (the words searched for so far; those of a
+	 * lens not read yet stay its own): another list from its first page on. A new entry in the
+	 * history, unless it is to `replace` this. Done once the address holds it. */
+	async function go(
+		next: URLSearchParams,
+		words: string | undefined = wordsAwaited ? undefined : query,
+		entry: { replace?: true } = {}
+	) {
 		if (gone) return;
 		// Between a list and a search the remembered sort of the mode holds.
-		const kept = (words !== '') === searching ? unnamedSort : undefined;
-		if (keyOfList(next, words, kept) !== keyOfList(params, query, sort)) next.delete('page');
+		const kept = Boolean(words) === searching ? unnamedSort : undefined;
+		if (keyOfList(next, words ?? '', kept) !== keyOfList(params, query, sort)) next.delete('page');
 		const search = next.toString();
 		const url = search ? `?${search}` : page.url.pathname;
 		await gotoSearching(url, words, { ...entry, sort: kept, reset: false });
@@ -1034,7 +1055,7 @@
 
 {#snippet snippetLine(item: Item)}
 	{#if item.snippet.length > 0}
-		<span class="line-clamp-2 text-sm break-words text-muted-foreground">
+		<span class="line-clamp-2 text-sm text-muted-foreground">
 			{#each item.snippet as part, index (index)}
 				{#if part.match}
 					<Mark>{part.text}</Mark>
@@ -1051,7 +1072,9 @@ row of filters, on a desktop narrow by the title. -->
 	<form
 		role="search"
 		novalidate
-		class={compact ? cn('w-64', places.title) : cn('flex min-w-0 flex-1', places.phone)}
+		class={compact
+			? cn('w-64', places.title)
+			: cn('flex min-w-0 flex-1 max-[360px]:basis-full', places.phone)}
 		onsubmit={(event) => {
 			event.preventDefault();
 			search(text.trim());
@@ -1326,7 +1349,7 @@ is its own. -->
 				bind:this={toolRow}
 				bind:offsetHeight={toolRowHeight}
 				class={[
-					'-mx-4 -my-2 flex items-center justify-end gap-2 bg-background px-4 py-2 sm:-mx-8 sm:px-8 lg:hidden',
+					'-mx-4 -my-2 flex items-center justify-end gap-2 bg-background px-4 py-2 max-[360px]:flex-wrap sm:-mx-8 sm:px-8 lg:hidden',
 					rowStuck && !rowAside.hidden ? 'border-b' : 'border-b border-transparent',
 					!barOnTop && 'sticky top-16 z-30 motion-safe:transition-transform',
 					rowAside.hidden && '-translate-y-full'
@@ -1472,7 +1495,7 @@ is its own. -->
 			{/if}
 
 			{#if showBar && !phone.current}{@render bulkBar()}{/if}
-			{#if streaming}
+			{#if streaming && !waiting}
 				<StreamView
 					query={streamQuery}
 					{lookup}
@@ -1587,7 +1610,7 @@ is its own. -->
 						</section>
 					{/each}
 				</div>
-				{#if list.loading && !list.loaded}
+				{#if (waiting || list.loading) && !list.loaded}
 					<Loading />
 				{/if}
 				<Pagination
@@ -1603,8 +1626,6 @@ is its own. -->
 		</div>
 	</div>
 </div>
-
-<BulkSkipped operation={skipped} {lookup} onclose={() => (skipped = null)} />
 
 <OnDemand
 	load={() => import('#lib/components/LensEditor.svelte')}

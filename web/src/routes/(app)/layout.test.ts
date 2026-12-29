@@ -1,5 +1,5 @@
 // The frame of the signed-in app: what it asks when it starts.
-import { fireEvent, render, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { isNetworkError } from '#lib/errors.ts';
@@ -7,15 +7,20 @@ import { events } from '#lib/events.svelte.ts';
 import { inbox } from '#lib/inbox.svelte.ts';
 import { intakeOf } from '#lib/intake.ts';
 import { loginHref } from '#lib/navigation.ts';
+import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
+import { shortcutsDialog } from '#lib/shortcuts-dialog.svelte.ts';
+import { skippedDialog } from '#lib/skipped-dialog.svelte.ts';
 import { calls, fakeApi, held, masterData, noAnswer, offline, problem } from '#lib/testing/api.ts';
 import { pushBrowser } from '#lib/testing/browser.ts';
 import { fakeCaches } from '#lib/testing/caches.ts';
+import { HERE, leave } from '#lib/testing/leaving.ts';
 import { FakeEventSource, streamEvents } from '#lib/testing/events.ts';
 import { summaryOf } from '#lib/testing/documents.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { meOf, signIn } from '#lib/testing/session.ts';
 import { unsaved } from '#lib/unsaved.svelte.ts';
+import { uploadDialog } from '#lib/upload-dialog.svelte.ts';
 import { uploads } from '#lib/upload.svelte.ts';
 import Layout from './+layout.svelte';
 import { load as loadPages } from './+layout.ts';
@@ -141,6 +146,41 @@ describe('the app frame after someone left for a page elsewhere, asked nothing',
 		expect(unsaved.leaving).toBe(true);
 		await shown();
 		expect(unsaved.leaving).toBe(false);
+	});
+});
+
+// Before the modules are loaded anew below: what is loaded on demand is of this one app.
+describe('what stands over the page without being part of it', () => {
+	function start() {
+		streamEvents();
+		signIn('user', { id: 'u1', username: 'jane' });
+		goTo('/ui/inbox');
+		const summary = { 'GET /api/v1/inbox/summary': () => summaryOf() };
+		vi.stubGlobal('fetch', fakeApi({ ...masterData(), ...summary }, noAnswer));
+		render(Layout, { children: createRawSnippet(() => ({ render: () => '<p>Seite</p>' })) });
+	}
+
+	it('shows what an action skipped, whatever page stands', async () => {
+		start();
+		const reason = { code: 'in_trash', params: { id: 'd1' } } as const;
+		const names = { titles: { d1: 'Strom' }, lookup: null };
+		skippedDialog.show([{ document_id: 'd1', reason }], names);
+		const dialog = await screen.findByRole('dialog', { name: m.bulk_details_title() });
+		expect(dialog.textContent).toContain('Strom');
+	});
+
+	it('closes with the page, not with a change of its own address', async () => {
+		start();
+		const open = () => {
+			shortcutsDialog.open = uploadDialog.open = true;
+			skippedDialog.show([], { titles: {}, lookup: null });
+		};
+		const stands = () => [shortcutsDialog.open, uploadDialog.open, skippedDialog.shown !== null];
+		open();
+		leave(new URL('?tab=review', HERE), { type: 'popstate', delta: 1 });
+		expect(stands()).toEqual([true, true, true]);
+		leave(new URL('/ui/documents', HERE), { type: 'popstate', delta: 1 });
+		expect(stands()).toEqual([false, false, false]);
 	});
 });
 

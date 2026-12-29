@@ -351,7 +351,7 @@
 				</span>
 				<span
 					class={cn(
-						'font-mono text-meta break-words',
+						'font-mono text-meta',
 						fact.state === 'rejected' && 'text-muted-foreground line-through'
 					)}
 				>
@@ -409,7 +409,7 @@
 				</span>
 				<span
 					class={cn(
-						'text-sm break-words',
+						'text-sm',
 						identifier && 'font-mono text-meta',
 						identifier?.state === 'rejected' && 'text-muted-foreground line-through'
 					)}
@@ -676,7 +676,7 @@
 						<span class="text-xs font-medium text-muted-foreground">
 							{strengthLabel(person.strength)}
 						</span>
-						<span class="text-sm break-words">{person.name}</span>
+						<span class="text-sm">{person.name}</span>
 						<span class="text-xs text-muted-foreground">
 							{person.evidence.map(evidenceLabel).join(' · ')}
 						</span>

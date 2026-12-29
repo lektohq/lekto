@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { laneOf, streamDocumentOf } from '#lib/testing/documents.ts';
 import {
 	axisOf,
 	inMonth,
@@ -10,32 +11,10 @@ import {
 	type StreamOut
 } from './stream.ts';
 
-/** A document that stands on `date`: without a date of its own and received on another day, so
- * only the day the API names (`day`) puts it there. */
-const doc = (id: string, date: string, type: string | null = 't1') => ({
-	id,
-	title: id,
-	document_date: null,
-	created_at: '2020-01-15T10:00:00Z',
-	day: date,
-	contact_id: 'c1',
-	document_type_id: type,
-	lane: 'green' as const
-});
+const doc = (id: string, date: string, type: string | null = 't1') =>
+	streamDocumentOf(id, date, { document_type_id: type });
 
-const lane = (changes: Partial<StreamLane>): StreamLane => ({
-	kind: 'series',
-	documents: [],
-	contact_id: 'c1',
-	document_type_id: 't1',
-	number: null,
-	target: null,
-	expected: null,
-	parent: null,
-	joins: null,
-	folded: false,
-	...changes
-});
+const lane = ({ documents, ...changes }: Partial<StreamLane>) => laneOf(documents, changes);
 
 const stream = (lanes: StreamLane[]): StreamOut => ({ lanes, truncated: false });
 

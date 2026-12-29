@@ -177,18 +177,20 @@
 
 {#snippet expected(lane: StreamLane)}
 	{#if lane.expected}
+		{@const overdue = lane.expected.state === 'overdue'}
 		<div
 			class={[
 				'flex items-center gap-1 rounded-lg border border-dashed px-2 py-1 text-xs',
-				lane.expected.state === 'overdue'
-					? 'border-destructive text-destructive'
-					: 'text-muted-foreground'
+				overdue ? 'border-destructive text-destructive' : 'text-muted-foreground'
 			]}
 		>
 			<CalendarClock class="size-3.5 shrink-0" aria-hidden="true" />
-			<span class="truncate">
-				{m.stream_expected({ date: formatDate(lane.expected.next_date) })}
-			</span>
+			<div class="flex min-w-0 flex-col">
+				{#if overdue}<span class="truncate font-medium">{m.expected_overdue()}</span>{/if}
+				<span class="truncate">
+					{m.stream_expected({ date: formatDate(lane.expected.next_date) })}
+				</span>
+			</div>
 		</div>
 	{/if}
 {/snippet}
@@ -326,11 +328,11 @@
 												aria-hidden="true"
 											/>
 										{/if}
-										<CutText text={laneTitle(lane, lookup)} class="line-clamp-2 break-words" />
+										<CutText text={laneTitle(lane, lookup)} class="line-clamp-2" />
 									</span>
 									<!-- What a branch refers to stands there, as on a phone: not only on hover. -->
 									{#if joined(lane)}
-										<span class="line-clamp-2 pl-3 text-xs break-words text-muted-foreground">
+										<span class="line-clamp-2 pl-3 text-xs text-muted-foreground">
 											{joined(lane)}
 										</span>
 									{:else if lane.number}

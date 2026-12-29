@@ -17,6 +17,7 @@ import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
 import { session } from '#lib/session.svelte.ts';
+import { skippedDialog } from '#lib/skipped-dialog.svelte.ts';
 import { BulkRun, POLL, type BulkOperation } from './bulk.svelte.ts';
 import { bulkResult } from './bulk.ts';
 
@@ -27,7 +28,11 @@ const operation = (
 ) => operationOf({ status, done, ...changes });
 
 /** A page that hears of the actions it runs. */
-const pageOf = () => ({ onended: vi.fn(), onchanged: vi.fn(), ondetails: vi.fn() });
+const pageOf = () => ({
+	onended: vi.fn(),
+	onchanged: vi.fn(),
+	names: () => ({ documents: [{ id: 'd1', title: 'Strom' }], lookup: null })
+});
 
 /** The buttons of a toast. */
 type Buttons = {
@@ -38,6 +43,7 @@ type Buttons = {
 const locale = getLocale();
 
 afterEach(() => {
+	skippedDialog.close();
 	setLocale(locale, { reload: false });
 });
 
@@ -185,7 +191,8 @@ describe('an action on many documents, as the page follows it', () => {
 			expect(success).not.toHaveBeenCalled();
 			expect(warning).toHaveBeenCalledOnce();
 			(warning.mock.calls[0][1] as unknown as Buttons).action?.onClick();
-			expect(page.ondetails).toHaveBeenCalledExactlyOnceWith(skipped);
+			const shown = { skipped: skipped.skipped, titles: { d1: 'Strom' }, lookup: null };
+			expect(skippedDialog.shown).toEqual(shown);
 			run.stop();
 		}
 	);
@@ -451,7 +458,13 @@ describe('taking deleted documents back from the toast', () => {
 				skipped: [{ document_id: 'd2', reason: reasonOf('skip_not_available') }]
 			},
 			'warning',
-			[m.bulk_restored({ changed: '1' }), { description: m.bulk_skipped({ count: '1' }) }]
+			[
+				m.bulk_restored({ changed: '1' }),
+				{
+					description: m.bulk_skipped({ count: '1' }),
+					action: { label: m.bulk_details(), onClick: expect.any(Function) }
+				}
+			]
 		],
 		[
 			'that it failed',
@@ -475,6 +488,9 @@ describe('taking deleted documents back from the toast', () => {
 			await vi.advanceTimersByTimeAsync(POLL);
 			expect(said).toHaveBeenLastCalledWith(...words);
 			expect(page.onchanged).not.toHaveBeenCalled();
+			const { action } = (said.mock.lastCall?.[1] ?? {}) as Partial<Buttons>;
+			action?.onClick();
+			expect(skippedDialog.shown?.skipped ?? []).toEqual(kind === 'warning' ? end.skipped : []);
 		}
 	);
 

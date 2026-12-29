@@ -54,7 +54,7 @@ interface Gap {
 }
 
 let now: Stand | null = null;
-/** An heir got the focus since a key went down. */
+/** Since a key went down, an heir got the focus, or it went into a layer or out of one. */
 let handed = false;
 
 const nowhere = () =>
@@ -244,6 +244,7 @@ function came({ target }: FocusEvent) {
 	let same = now;
 	while (same && same.layer !== layer) same = same.from;
 	const from = same ? same.from : layer ? now : null;
+	if (now && now.layer !== layer) handed = true;
 	now = { element: target, layer, from, path: location.pathname };
 }
 
@@ -257,7 +258,8 @@ function left({ target, relatedTarget }: FocusEvent) {
 	}, 0);
 }
 
-/** A key still held repeats: what it pressed is gone, and it presses its heir no more. */
+/** A key still held repeats: what it pressed is gone, and it presses neither its heir nor what
+ * opened the layer it closed (which would open it again). */
 function pressed(event: KeyboardEvent) {
 	if (!event.repeat) handed = false;
 	else if (handed && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();

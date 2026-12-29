@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import { PAGES } from '#lib/addresses.ts';
 	import {
+		isMissed,
 		isUnkept,
 		leftOut,
 		SHARED_MAX_BYTES,
@@ -86,6 +87,7 @@
 		const still = here();
 		const params = page.url.searchParams;
 		const unkept = isUnkept(params);
+		const missed = isMissed(params);
 		asked = params.get('id');
 		left = leftOut(params);
 		let waiting: Share[] = [];
@@ -100,6 +102,7 @@
 		const first = (share: Share) => (share.id === asked ? 0 : 1);
 		shares = waiting.sort((a, b) => first(a) - first(b));
 		if (unkept) gone = m.share_unkept();
+		else if (missed) gone = m.share_missed();
 		else if (asked && shares[0]?.id !== asked) gone = missing();
 		if (gone) await goto(sharePath(BASE), { replace: true });
 	}

@@ -12,6 +12,7 @@ from lekto.adapters.inbound.problems import PROBLEM_JSON
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.adapters.inbound.rest.headers import UI_FILE_HEADERS, UI_HEADERS
 from lekto.adapters.inbound.rest.ui import IMMUTABLE, REVALIDATE
+from tests import builders
 from tests.unit.adapters.rest.support import api_with
 
 INDEX = "<!doctype html><title>lekto</title>"
@@ -158,6 +159,16 @@ async def test_only_reading_is_allowed(client: httpx2.AsyncClient, path: str) ->
     assert response.status_code == 405
     assert response.headers["content-type"] == PROBLEM_JSON
     assert response.json()["title"] == "Method Not Allowed"
+
+
+async def test_files_shared_without_a_service_worker_lead_to_the_page_that_says_so(
+    build: Path,
+) -> None:
+    """However large: nothing reads them. The page says so at this address (`share.test.ts`)."""
+    async with api_with(ui_directory=build) as api:
+        size = 1 + int(builders.DEFAULT_SETTINGS.api_max_request_size)
+        response = await api.client.post("/ui/share", files={"files": ("a.pdf", bytes(size))})
+    assert (response.status_code, response.headers["location"]) == (303, "/ui/share?missed")
 
 
 async def test_an_unchanged_file_is_not_sent_again(client: httpx2.AsyncClient) -> None:

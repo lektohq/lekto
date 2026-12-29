@@ -335,17 +335,17 @@
 				<div class="mx-4 mb-3 flex flex-col gap-0.5 rounded-xl bg-surface px-3 py-2.5 text-sm">
 					{#if made.camera}
 						<span class="text-xs text-muted-foreground">{m.files_camera()}</span>
-						<span class="font-medium break-words">{made.camera}</span>
+						<span class="font-medium">{made.camera}</span>
 					{/if}
 					{#if made.creator}
 						<span class="text-xs text-muted-foreground">{m.files_made_with()}</span>
-						<span class="font-medium break-words">{made.creator}</span>
+						<span class="font-medium">{made.creator}</span>
 					{/if}
 					{#if made.producer}
 						<span class="text-xs text-muted-foreground">
 							{made.creator ? m.files_converted_with() : m.files_made_with()}
 						</span>
-						<span class="font-medium break-words">{made.producer}</span>
+						<span class="font-medium">{made.producer}</span>
 					{/if}
 				</div>
 			{/if}
@@ -557,7 +557,7 @@
 											<Table.Cell class="px-2.5 py-2 font-mono text-meta break-all">
 												{entry.key}
 											</Table.Cell>
-											<Table.Cell class="px-2.5 py-2 break-words whitespace-pre-line">
+											<Table.Cell class="px-2.5 py-2 whitespace-pre-line">
 												{entry.value}
 											</Table.Cell>
 											<Table.Cell class="px-2.5 py-2">

@@ -122,8 +122,9 @@ The scale is defined in `@theme`. Use these steps only:
 - **Long words** (German compounds) break with hyphens: titles use `hyphens-auto` and `<html lang>`
   follows the UI language. A title is never cut mid-word without hyphenation. A name somebody gives
   may be one long word, and never sticks out of its box: in a text that wraps it breaks
-  (`break-words`, which the heads of a page, a row and a dialog hand on), clamped in a column
-  that aligns at the start (`items-start`) with `max-w-full` as well; a button with a name in it
+  (`overflow-wrap` at the `body`, no class of its own), clamped in a column
+  that aligns at the start (`items-start`) with `max-w-full` as well; in a row the box gives way
+  with `min-w-0`, or its words break with `wrap-anywhere`; a button with a name in it
   wraps, a badge cuts it. Words for a screen reader in a text that is cut off stand in a `relative`
   box there, so that they are cut off with it.
 
@@ -345,6 +346,9 @@ eye, named "„…“ ansehen".
   wherever the pointer is a finger (a phone held sideways, a tablet), since iOS zooms the page into
   a field with smaller text. A field sets no size of its own but a larger one (the codes of the
   sign-in page); the editor of a template takes the same step (`design-system.test.ts`).
+- **The Enter key of a phone's keyboard** says what it does there (`enterkeyhint`): "Fertig" in an
+  `Input` and in the search of a picker, "Suchen" in a `SearchField`, "Öffnen" at the sign-in; in a
+  `ChipInput` it stays the plain one, which adds the next.
 - **Label:** `Label`, or `HintLabel` when the field has help (info button beside the label, see
   [Help](#help-and-tooltips)). Every field has a label.
   The info button (`InfoHint`) reaches over the label's line without making it higher: a label
@@ -766,7 +770,10 @@ action runs in the background, owned by the page (`BulkRun`), not by the bar: th
 actions from the click on (`busy`), then shows a
 `Progress` with "412 von 1.234 …" in their place; at the end a toast says what it did,
 and where documents were skipped, "Details" opens them with their reasons: in the toast, and in the
-bar (the result and "Details" as a text button in its hint) until the next action starts. What the
+bar (the result and "Details" as a text button in its hint) until the next action starts. The
+app's frame holds that dialog (`lib/skipped-dialog.svelte.ts`), so that the toast
+opens it on every page; it names the documents by the titles the list showed, and asks for the
+others. What the
 action took is let go of when it ends; what was chosen while it ran stays. The mode
 stays after an action and when the filters change (the choice is let go) until the person ends it.
 
@@ -863,7 +870,7 @@ never the button alone.
 **Detail list** (`DetailList`): a few facts of one thing, each a label and a
 value, where a table would be too much: the origin of a mail (`OriginCard`), what a file says of
 itself (`DocumentFiles`). A `<dl>` as a grid: the labels in a column of 7.5 rem,
-`text-muted-foreground`, the values beside them breaking where they must (`break-words`),
+`text-muted-foreground`, the values beside them breaking where they must,
 `text-sm`, `gap-x-3 gap-y-1.5`. A fact without a value is left out, not shown empty. The card
 around it gives the padding (`px-1 pb-1` in a `sm` card, `px-4 pb-4` otherwise). A value is text, or a snippet where
 it shows more than words (chips, a value before and after).
@@ -949,7 +956,8 @@ list pages the same way (see [Lists](#lists)).
   and "Fertig".
 - **Sheet from the bottom:** `PhoneSheet`, on `ui/sheet` with `side="bottom"`: a grab handle,
   the title and its close button (an X, "Fertig") fixed on top, 85 % of the screen high (the
-  maintenance, whose rows stay, as high as it needs up to that: `fit`), what stays at the bottom in `footer`;
+  maintenance, whose rows stay, as high as it needs up to that: `fit`), what stays at the bottom in
+  `footer`, whose buttons go below each other where they do not fit;
   `text-base`; no field takes the focus when it opens (the sheet itself does). Pulled down by the
   handle or the title it follows the finger and closes past 96 px or when flicked, else it springs
   back; the close button stays the way for everyone. The pickers (`PickerShell`, `TagPickerDialog`)
@@ -1239,7 +1247,8 @@ started a job. Badges on a tile are not links. The way to the
 documents is no tile: "Zu den Dokumenten" (`outline`, `FileText`) stands in the page's head.
 While a tile loads it shows a `Skeleton` in the place of the number.
 
-On the phone a tile stays flat: padding `p-4`, the word beside the number
+On the phone a tile stays flat: padding `p-4`, below 390 px its name under icon and chevron, on a
+line of its own; the word beside the number
 (under it only where it does not fit), a lane's badge with icon and number, its word for screen
 readers, all lanes in one row; a failed kind is cut short, "Kein Worker nimmt Jobs" wraps. The
 whole tile is the way there: the link takes the tile (`absolute inset-0`), its words for screen
@@ -1459,7 +1468,8 @@ above the footer, on the phone under the bar on top.
   with `closesOnBack` (`lib/open-layers.svelte.ts`), in the roots of `ui/` and wherever a component
   takes one of the library itself. What stands in the history entry (the Beam) says `byEntry`: the
   step closes it. The app's own steps in the history go through `goInHistory`. Forward and a jump
-  over several entries leave the page as a link does.
+  over several entries leave the page as a link does. What the app's frame holds over the page
+  ("Tastenkürzel", "Hochladen", the skipped documents) closes with the page too.
 - **An answer takes nobody back.** Who went on while something was saved, deleted or switched stays
   where they are, and what they see now keeps its state; a toast says what became of it, an error
   too (`stillHere`, `lib/still-here.ts`). What is shown once and nobody saw (the secret of a
@@ -1856,7 +1866,8 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
     it leads: "Anlegen und bei Microsoft anmelden", "Speichern und anmelden", "Speichern und neu
     anmelden" where the access no longer counts, else "Anlegen" or "Speichern"; on the phone
     "Anmelden". The provider sends the browser back to "Eingangskanäle", with a toast or an `Alert`
-    (`caution`) with the reason. Without `LEKTO_PUBLIC_URL` an `Alert` stands in place of the
+    (`caution`) with the reason. "Neu anmelden" stores what was typed first; whoever comes back
+    without having signed in finds the dialog as it opens. Without `LEKTO_PUBLIC_URL` an `Alert` stands in place of the
     address, and the submit only saves.
     "Verbindung testen" (`outline`) with what it found in a
     line beside it (`role="status"`; a change of server, port, encryption, user or password
@@ -1985,6 +1996,11 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
   keeps the one it showed, so that "back" finds it as it was. A detail page reached from a list
   carries that URL and entry back (`from`), and its `BackLink` returns there. The inbox's
   previous/next works the same way.
+- **The remembered filters** of the document list apply when it is opened without filters, words or
+  a lens: by the menu, a shortcut, a bookmark. They stand in the URL before the first documents are
+  read. Whoever comes back to a list (the back button, the way back from a document) finds it as it
+  was, the whole list too. A lens opened by its link shows its documents once its words and its
+  layout are known.
 - **Previous/next from the document list**: a document opened from the list
   (a double click, or "Dokument öffnen" in the Beam; `?from=list`) shows the `Stepper` "Dokument 4 von 33 ‹ ›"
   with previous/next in its head, as one from the inbox shows its place there: the list's own
@@ -2168,6 +2184,8 @@ Things from a preset (lekto-presets, or YAML pasted) come in through one dialog,
   A type, tag or field to make has "Bearbeiten" (`outline`, `Pencil`): its full editor
   (`MasterDataDialog`, `FieldDialog` with `draft`) filled in from the preset, its name fixed,
   "In die Vorschau" instead of "Speichern"; what the pickers offer holds what the import makes.
+  One Lekto could not save as the preset has it ("nicht übernommen") has it too, to mend it; one
+  that waits for an assignment or that the person may not create has none.
   A webhook to make asks for its "Ziel-URL" and its header values. A rule has its `Switch` at the
   row's end, held while the rule waits for what it names. A preset that holds a thing another
   holds too takes it once, without a note, unless the two differ. The counts stand only in the
@@ -2265,7 +2283,8 @@ The documents list keeps its tools and the group at hand:
   titles stick below the bar. In the document the tools follow the title and the search;
   their holder of no height is placed before the head by
   `order`, where it sticks.
-- **Below the desktop**: the row of search, filters, sort, "Auswählen" and layout sticks below
+- **Below the desktop**: the row of search, filters, sort, "Auswählen" and layout (below 360 px
+  the search on a line of its own above the rest) sticks below
   the header (`top-16`, across the page, `bg-background`, a line below once it stands there).
   Scrolling down it steps aside behind the header, scrolling up it comes back
   (`sticky-head.ts`): only once it stands at the top, not for a few pixels, never while one types
@@ -2305,7 +2324,7 @@ or a dialog reach nothing, and a screen reader stands nowhere.
   comes in its place, else to the same control of the next row or chip, else of the one before, else
   to what follows in a named group (`role="group"`: the button that adds another), else to the
   control or heading right before it, never into a field one types in. A key still held presses
-  nothing there.
+  nothing there, nor where a layer that opened or closed under it put the focus.
 - **A layer gives it back** (a dialog, a sheet, a menu, the box of an info button) to what opened it,
   also to a button its step disabled, which is held then; or to what stands in that one's place by
   then.
@@ -2384,7 +2403,9 @@ worker, and Lekto works as a website.
 - **Manifest** (`static/manifest.webmanifest`): "Lekto", starts at `/ui/`, scope `/`,
   `standalone`. Icons, rendered from
   `favicon.svg`: the owl's head alone at 192 and 512 px, a maskable one on the panel tone with
-  the owl inside the safe circle, and the favicon itself.
+  the owl inside the safe circle, and the favicon itself. What the app is and its shortcuts
+  ("Posteingang", "Dokumente": a long press on its icon) stand there in English with the German
+  beside it (`…_localized`, which Chrome and Edge read from 148 on).
 - **The colour of the bars** (`theme-color`) is the header's ground, `--card`, light or dark as
   the app shows itself: `static/theme.js` before the first paint, `lib/theme-color.ts` after.
 - **What the device keeps:** the service worker (`src/service-worker/`) keeps, of one version
@@ -2418,8 +2439,9 @@ worker, and Lekto works as a website.
     how many files the limits left out (`left=n`, a count that names no file), and the card says so
     in an `Alert` `warning`, with the limits and that they can be shared again once these are
     uploaded ("3 geteilte Dateien wurden ausgelassen: …"). Where none fitted, the device could
-    keep none (`unkept`) or the share is gone by now, the page says that: in an `Alert` `warning`
-    above the shares that wait, else in its empty note.
+    keep none (`unkept`), had no worker to take them (`missed`: the share came to Lekto itself,
+    which reads none of it) or the share is gone by now, the page says that: in an `Alert`
+    `warning` above the shares that wait, else in its empty note.
   - **What still waits** (nobody answered, or a new share or a closed app broke its upload off) the
     inbox says below the summary of the uploads: `SharedWaiting`, an `Alert` `warning` with
     "Zeigen", which leads to `/share`. What the summary names is not said twice.

@@ -25,6 +25,8 @@ IMMUTABLE = "public, max-age=31536000, immutable"
 REVALIDATE = "no-cache"
 # Files the build writes with a content hash in their name.
 _IMMUTABLE_DIRECTORY = "_app/immutable/"
+SHARE_PATH = f"{UI_PREFIX}/share"
+"""Where a phone sends the files shared with the installed app (`share_target` of the manifest)."""
 # The app's own files; a missing one is an error, not a page.
 _APP_DIRECTORY = "_app/"
 
@@ -39,6 +41,11 @@ def ui_routes(directory: Path) -> list[BaseRoute]:
 
     async def without_slash(request: Request) -> Response:
         return RedirectResponse(f"{UI_PREFIX}/", status_code=308)
+
+    async def missed(request: Request) -> Response:
+        """Files shared while the app has no service worker on the device, which takes them there:
+        the page says so. They are not read."""
+        return RedirectResponse(f"{SHARE_PATH}?missed", status_code=303)
 
     async def serve(request: Request) -> Response:
         # Without empty segments: `//_app/x` is `_app/x`.
@@ -59,6 +66,7 @@ def ui_routes(directory: Path) -> list[BaseRoute]:
     return [
         Route("/", start, methods=["GET"], include_in_schema=False),
         Route(UI_PREFIX, without_slash, methods=["GET"], include_in_schema=False),
+        Route(SHARE_PATH, missed, methods=["POST"], include_in_schema=False),
         Route(f"{UI_PREFIX}/{{path:path}}", serve, methods=["GET"], include_in_schema=False),
     ]
 

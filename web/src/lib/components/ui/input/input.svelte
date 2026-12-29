@@ -47,6 +47,7 @@
 			className
 		)}
 		{type}
+		enterkeyhint="done"
 		bind:value
 		{...restProps}
 	/>

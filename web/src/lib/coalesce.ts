@@ -11,20 +11,20 @@ const LONGEST_WAIT_MS = 3000;
 
 /**
  * `coalesced(run)` runs `run` once, `wait` ms after the last of a burst of calls, instead of
- * once for each; where the burst goes on, every `LONGEST_WAIT_MS`. `flush()` runs a call still
- * waiting at once, `cancel()` drops it.
+ * once for each; where the burst goes on, every `LONGEST_WAIT_MS`. `wait` may be a function,
+ * asked at each call. `flush()` runs a call still waiting at once, `cancel()` drops it.
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
  */
 export function coalesced(
 	run: () => void,
-	wait: number = BURST_PAUSE_MS
+	wait: number | (() => number) = BURST_PAUSE_MS
 ): { (): void; cancel(): void; flush(): void } {
 	let pause: ReturnType<typeof setTimeout> | undefined;
 	let longest: ReturnType<typeof setTimeout> | undefined;
 	const call = () => {
 		clearTimeout(pause);
-		pause = setTimeout(call.flush, wait);
+		pause = setTimeout(call.flush, typeof wait === 'function' ? wait() : wait);
 		longest ??= setTimeout(call.flush, LONGEST_WAIT_MS);
 	};
 	call.cancel = () => {

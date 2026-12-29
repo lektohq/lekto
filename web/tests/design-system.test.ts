@@ -3,6 +3,7 @@
 // where it breaks a rule of the tokens; the lists of exceptions may only shrink.
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
+import css from '../src/app.css?raw';
 import { describe, expect, it } from 'vitest';
 import de from '../messages/de.json';
 import en from '../messages/en.json';
@@ -769,26 +770,13 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(offenders(both)).toEqual([]);
 	});
 
-	it('breaks a long word where a text wraps: in the head of a dialog and in lines cut off', () => {
+	it('breaks a long word wherever a text wraps, by one rule for the whole app', () => {
 		// "Typography", long words: a name somebody gives may be one word, wider than its box.
-		const breaks = ({ core, variants }: Utility) =>
-			variants.length === 0 && /^(?:break-words|break-all|wrap-anywhere)$/.test(core);
-		const whole = elementRule(
-			[],
-			(classes) => sets(classes, /^line-clamp-(?!none$)/) && !classes.some(breaks)
-		);
-		shows(
-			whole,
-			['line-clamp-2 text-sm', 'sm:line-clamp-3', 'line-clamp-2 sm:break-words'],
-			['line-clamp-2 text-sm break-words', 'text-sm']
-		);
-		expect(offenders(whole)).toEqual([]);
-		const heads = Object.entries(components).filter(([path]) =>
-			/\/ui\/(?:dialog|alert-dialog|sheet)\/[\w-]+-(?:title|description)\.svelte$/.test(path)
-		);
-		expect(heads).toHaveLength(6);
-		const broken = classRule(breaks);
-		for (const [path, source] of heads) expect(broken(source, path), path).not.toBeNull();
+		expect(css).toMatch(/\n\tbody \{\s*overflow-wrap: break-word;\s*\}/);
+		// A class of its own says the same again; one may break sooner (`wrap-anywhere`).
+		const again = classRule(({ core }) => core === 'break-words' || core === 'wrap-normal');
+		shows(again, ['text-sm break-words', 'sm:break-words'], ['text-sm wrap-anywhere', 'break-all']);
+		expect(offenders(again)).toEqual([]);
 	});
 
 	it('puts a destructive action of a menu last, behind a line', () => {
@@ -1150,6 +1138,26 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
+	it('names the Enter key of the keyboard of a phone wherever one types into a line', () => {
+		const natives = ['input', 'CommandPrimitive.Input'];
+		const unnamed = (source: string) => {
+			const node = elementsOf(source, ...natives).find((node) => {
+				const tag = tagOf(node, source);
+				return (
+					!/\s(?:type="(?:file|checkbox|radio|color|hidden)"|readonly|\{type\})/.test(tag) &&
+					!/\senterkeyhint=/.test(tag)
+				);
+			});
+			return node ? tagOf(node, source) : null;
+		};
+		expect(unnamed('<input bind:value />')).not.toBeNull();
+		expect(unnamed('<input type="file" /><input enterkeyhint="done" />')).toBeNull();
+		expect(offenders(unnamed, { files: components })).toEqual([]);
+		expect(components['/src/lib/components/ui/input/input.svelte']).toContain(
+			'enterkeyhint="done"'
+		);
+	});
+
 	it('keeps every field at one height, lower only in the editor of a lens', () => {
 		const fields = ['Select', 'Input', 'SearchSelect', 'DateInput', 'Textarea', 'SearchField'];
 		/** The first field of a height of its own, but for `allowed`. */
@@ -1404,6 +1412,7 @@ describe('the design system (web/DESIGN.md)', () => {
 		// stands, neither itself nor through another module. `/dev/components` shows them all.
 		const PARTS = [
 			'Beam',
+			'BulkSkipped',
 			'FilterConditions',
 			'IconPickerPanel',
 			'LensEditor',

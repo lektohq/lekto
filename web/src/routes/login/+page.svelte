@@ -132,6 +132,7 @@
 								id="username"
 								name="username"
 								autocomplete="username"
+								enterkeyhint="go"
 								required
 								bind:value={username}
 								bind:ref={usernameInput}
@@ -147,6 +148,7 @@
 								name="password"
 								type="password"
 								autocomplete="current-password"
+								enterkeyhint="go"
 								required
 								bind:value={password}
 								aria-invalid={message ? true : undefined}
@@ -162,6 +164,7 @@
 								name="code"
 								inputmode="numeric"
 								autocomplete="one-time-code"
+								enterkeyhint="go"
 								maxlength={8}
 								required
 								bind:value={code}
@@ -178,6 +181,7 @@
 								id="recovery"
 								name="recovery"
 								autocomplete="off"
+								enterkeyhint="go"
 								spellcheck={false}
 								required
 								bind:value={code}
