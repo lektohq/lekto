@@ -65,15 +65,20 @@ describe('how long the trash keeps it', () => {
 		expect(keptFor(trashOf({ purge_at: '2026-12-09T12:00:00Z' }))).toBe(
 			m.trash_kept_hours({ count: '2' })
 		);
+		// Less than half an hour is an hour still, not none.
+		expect(keptFor(trashOf({ purge_at: '2026-12-09T10:10:00Z' }))).toBe(m.trash_kept_hours_one());
 	});
 
 	it('says how long is left, and "shortly" in the last hour or when due', () => {
 		const now = Date.parse('2026-12-09T10:00:00Z');
 		expect(leftUntil('2027-01-08T10:00:00Z', now)).toBe(m.trash_left_days({ count: '30' }));
+		// Deleted a minute ago, it is the period still.
+		expect(leftUntil('2027-01-08T09:59:00Z', now)).toBe(m.trash_left_days({ count: '30' }));
 		expect(leftUntil('2026-12-10T12:00:00Z', now)).toBe(m.trash_left_days_one());
-		// A whole day left is a day, not 24 hours.
+		// A whole day left is a day, not 24 hours, also a minute later.
 		expect(leftUntil('2026-12-10T10:00:00Z', now)).toBe(m.trash_left_days_one());
-		expect(leftUntil('2026-12-09T15:30:00Z', now)).toBe(m.trash_left_hours({ count: '5' }));
+		expect(leftUntil('2026-12-10T09:59:00Z', now)).toBe(m.trash_left_days_one());
+		expect(leftUntil('2026-12-09T15:20:00Z', now)).toBe(m.trash_left_hours({ count: '5' }));
 		expect(leftUntil('2026-12-09T11:10:00Z', now)).toBe(m.trash_left_hours_one());
 		expect(leftUntil('2026-12-09T10:20:00Z', now)).toBe(m.trash_left_soon());
 		expect(leftUntil('2026-12-09T09:00:00Z', now)).toBe(m.trash_left_soon());

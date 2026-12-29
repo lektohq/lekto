@@ -99,20 +99,18 @@ export function keptFor(trash: Trash): string {
 }
 
 /** How long until Lekto deletes it for good, from `now`: "in 30 Tagen", "in 5 Stunden", "in
- * Kürze" (within the hour, or due: the next cleanup takes it). */
+ * Kürze" (within the hour, or due: the next cleanup takes it). To the nearest, as the period is
+ * (`keptFor`): right after deleting both say the same. */
 export function leftUntil(purgeAt: string, now: number = Date.now()): string {
 	const left = Date.parse(purgeAt) - now;
-	if (left >= DAY_MS) {
-		const days = Math.floor(left / DAY_MS);
-		return days === 1 ? m.trash_left_days_one() : m.trash_left_days({ count: formatNumber(days) });
-	}
-	if (left >= HOUR) {
-		const hours = Math.floor(left / HOUR);
+	if (left < HOUR) return m.trash_left_soon();
+	const hours = Math.round(left / HOUR);
+	if (hours * HOUR < DAY_MS)
 		return hours === 1
 			? m.trash_left_hours_one()
 			: m.trash_left_hours({ count: formatNumber(hours) });
-	}
-	return m.trash_left_soon();
+	const days = daysBetween(now, now + left);
+	return days === 1 ? m.trash_left_days_one() : m.trash_left_days({ count: formatNumber(days) });
 }
 
 /** What lies in the trash after deleting: one by its title, else how many. */
