@@ -73,6 +73,10 @@ describe('StreamView', () => {
 		const day = formatDate('2026-07-15', { day: '2-digit', month: '2-digit' });
 		expect(within(table).getByRole('link', { name: /Abschlag a/ }).textContent).toContain(day);
 		expect(within(table).getByText(/V-1/)).toBeTruthy();
+		// Overdue by a word, not by its colour alone.
+		expect(within(table).getByText(m.expected_overdue())).toBeTruthy();
+		const expected = m.stream_expected({ date: formatDate('2026-09-15') });
+		expect(within(table).getByText(expected)).toBeTruthy();
 		expect(screen.getByText(m.stream_truncated())).toBeTruthy();
 		expect(calls(api)).toContain('GET /api/v1/documents/stream?contact_id=c1');
 	});
