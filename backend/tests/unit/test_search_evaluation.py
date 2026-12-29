@@ -26,7 +26,7 @@ from lekto.composition.search_evaluation import parse_ratios, run_search_evaluat
 from lekto.composition.settings import Settings
 from tests.builders import service_settings, settings_of
 from tests.repository import EVALUATION, ROOT
-from tests.unit.evaluation_support import Closing, broken
+from tests.unit.evaluation_support import Closing, broken, small_set
 
 EXAMPLES = ROOT / "examples" / "documents"
 
@@ -73,7 +73,7 @@ async def test_a_document_is_not_found_by_the_name_of_its_case(tmp_path: Path) -
     )
     result = await run_search_evaluation(
         settings_of(),
-        cases=EVALUATION,
+        cases=small_set(tmp_path),
         queries=queries,
         fake=True,
         ratios=[0.0],
@@ -86,7 +86,11 @@ async def test_a_document_is_not_found_by_the_name_of_its_case(tmp_path: Path) -
 
 async def test_words_only_runs_without_embeddings(tmp_path: Path) -> None:
     result = await run_search_evaluation(
-        settings_of(), cases=EVALUATION, fake=True, words_only=True, output=tmp_path / "r.md"
+        settings_of(),
+        cases=small_set(tmp_path, "03-handwerkerrechnung"),  # an exact query expects it
+        fake=True,
+        words_only=True,
+        output=tmp_path / "r.md",
     )
     (model,) = result.models
     assert model.name == "words"
@@ -231,12 +235,14 @@ async def test_a_query_for_an_unknown_case_stops_the_run(tmp_path: Path) -> None
 
 def test_the_command(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     report = tmp_path / "report.md"
-    arguments = ["evaluate-search", "--fake", "--cases", str(EVALUATION), "--output", str(report)]
+    cases = small_set(tmp_path)
+    queries = json.loads((cases / "search" / "queries.json").read_text(encoding="utf-8"))
+    arguments = ["evaluate-search", "--fake", "--cases", str(cases), "--output", str(report)]
     assert main([*arguments, "--ratios", "0,1"]) == 0
     assert report.exists()
     assert "queries at ratio 1" in capsys.readouterr().out
     assert main([*arguments, "--words-only"]) == 0
-    assert "words: 103 queries at ratio 0" in capsys.readouterr().out
+    assert f"words: {len(queries['queries'])} queries at ratio 0" in capsys.readouterr().out
     assert main([*arguments, "--ratios", "2"]) == 1
     assert main([*arguments, "--models", "x"]) == 1
     assert main(["evaluate-search", "--cases", str(tmp_path)]) == 1

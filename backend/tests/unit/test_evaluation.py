@@ -54,7 +54,7 @@ from lekto.core.services.relations import Direction, DocumentRelations, Related
 from tests import builders
 from tests.builders import settings_of
 from tests.repository import EVALUATION
-from tests.unit.evaluation_support import Closing, broken
+from tests.unit.evaluation_support import ONE_CASE, Closing, broken, small_set
 
 if TYPE_CHECKING:
     from lekto.adapters.inbound.evaluation.runner import CaseResult, Environment
@@ -216,13 +216,13 @@ def test_the_set_takes_aliases_and_descriptions(tmp_path: Path) -> None:
 
 
 async def test_green_with_a_wrong_value_counts(tmp_path: Path) -> None:
-    shutil.copytree(EVALUATION, tmp_path / "set", ignore=shutil.ignore_patterns("reports"))
-    case = tmp_path / "set" / "cases" / "01-stromrechnung.json"
+    cases = small_set(tmp_path)
+    case = cases / "cases" / f"{ONE_CASE}.json"
     data = json.loads(case.read_text(encoding="utf-8"))
     data["expected"]["document_date"] = "2026-01-01"
     case.write_text(json.dumps(data), encoding="utf-8")
     evaluation = await run_evaluation(
-        settings_of(), cases=tmp_path / "set", fake=True, output=tmp_path / "r.md"
+        settings_of(), cases=cases, fake=True, output=tmp_path / "r.md"
     )
     assert evaluation.green_but_wrong == 2  # cold and trained
     assert "01-stromrechnung (document_date)" in (tmp_path / "r.md").read_text(encoding="utf-8")
@@ -236,19 +236,11 @@ def test_the_command(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     report = tmp_path / "report.md"
-    assert main(["evaluate", "--fake", "--cases", str(EVALUATION), "--output", str(report)]) == 0
+    cases = str(small_set(tmp_path))
+    assert main(["evaluate", "--fake", "--cases", cases, "--output", str(report)]) == 0
     assert report.exists()
     assert "cold: 01-stromrechnung: green" in capsys.readouterr().out
-    cold = [
-        "evaluate",
-        "--fake",
-        "--runs",
-        "cold",
-        "--cases",
-        str(EVALUATION),
-        "--output",
-        str(report),
-    ]
+    cold = ["evaluate", "--fake", "--runs", "cold", "--cases", cases, "--output", str(report)]
     assert main(cold) == 0
     assert "trained:" not in capsys.readouterr().out
     with pytest.raises(SystemExit):
@@ -260,11 +252,11 @@ def test_the_command(
     assert main(["evaluate", "--cases", str(tmp_path)]) == 1
 
 
-async def test_the_trained_run_learns_from_the_corpus() -> None:
+async def test_the_trained_run_learns_from_the_corpus(tmp_path: Path) -> None:
     """The corpus is taken over and trained on: identifiers that stand on one contact's letters
     only are learned, the household's IBAN (on letters of many) and the utility's (also on the
     bank statements) are not. The sender known only by its identifiers is then green."""
-    evaluation = load_set(EVALUATION)
+    evaluation = load_set(small_set(tmp_path, "31-absender-nur-kennung"))
     container = evaluation_container(Run.TRAINED)
     environment = build_environment(
         container,
@@ -464,7 +456,8 @@ async def test_the_report_names_anthropic_s_effort_not_the_settings_it_ignores(
 ) -> None:
     settings = settings_of(llm_type="anthropic", llm_anthropic_effort="medium")
     report = tmp_path / "r.md"
-    await run_evaluation(settings, cases=EVALUATION, fake=True, output=report, runs=[Run.COLD])
+    cases = small_set(tmp_path)
+    await run_evaluation(settings, cases=cases, fake=True, output=report, runs=[Run.COLD])
     text = report.read_text(encoding="utf-8")
     assert "- LEKTO_LLM_TYPE: `anthropic`" in text
     assert "- LEKTO_LLM_ANTHROPIC_EFFORT: `medium`" in text
