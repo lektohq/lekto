@@ -19,6 +19,7 @@ from lekto.core.domain.errors import (
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.filters import conditions_from_json
 from lekto.core.domain.jobs import JobStatus
+from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.lenses import Grouping, Lens, LensChanges, LensFilter
 from lekto.core.domain.master_data import Assignment, TagScope
 from lekto.core.domain.presets import MAX_PRESET_BYTES, MAX_THINGS, PresetFile, PresetKind
@@ -500,6 +501,31 @@ tags:
 """
     result = await world.presets.import_(admin, Source(yaml=text))
     assert (len(result.things), result.refused) == (4, ())
+
+
+async def test_what_cannot_be_saved_is_taken_once_its_settings_are_mended(world: World) -> None:
+    admin = Actor((await world.user(role=Role.ADMIN)).id)
+    source = Source(
+        yaml="""
+fields:
+  - {name: State, data_type: choice}
+lenses:
+  - {name: By state, card_fields: [State]}
+"""
+    )
+    state, _ = (await world.presets.preview(admin, source)).things
+    assert state.refused is not None and state.refused.code is ReasonCode.PRESET_REFUSED
+    problem = state.refused.params["problem"]
+    assert isinstance(problem, dict) and problem["code"] == "choice_needs_choices"
+
+    settings: JsonObject = {**state.settings, "choices": ["open", "paid"]}
+    mended = Decision(PresetKind.FIELD, "State", PresetTarget.CREATE, settings=settings)
+    plan = await world.presets.preview(admin, source, [mended])
+    assert [thing.refused for thing in plan.things] == [None, None]
+    result = await world.presets.import_(admin, source, [mended])
+    assert ([thing.name for thing in result.things], result.refused) == (["State", "By state"], ())
+    (field,) = await world.master_data.list_fields(admin)
+    assert list(field.choices) == ["open", "paid"]
 
 
 async def test_one_here_stays_as_it_is_if_the_overwrite_cannot_be_saved(world: World) -> None:

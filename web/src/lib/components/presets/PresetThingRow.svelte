@@ -66,6 +66,13 @@
 	// Refused for good: no choice here makes it readable. What the person may not make can still be
 	// assigned or left out, what they may not overwrite be kept.
 	const fixed = $derived(thing.refused?.code === 'preset_unreadable');
+	// What its editor can mend, or is made in: what waits for another or may not be made, it cannot.
+	const mendable = $derived(
+		!thing.refused ||
+			thing.refused.code === 'preset_refused' ||
+			!thing.in_preset ||
+			Boolean(decision?.settings)
+	);
 	const here = $derived(thing.existing_id !== null);
 	const targets = $derived([
 		here
@@ -333,8 +340,7 @@
 					{/if}
 				{/if}
 
-				<!-- One not taken as the preset has it says why; one made or edited here stays editable. -->
-				{#if onedit && target === 'create' && (!thing.refused || !thing.in_preset || decision?.settings)}
+				{#if onedit && target === 'create' && mendable}
 					<div class="flex flex-wrap items-center gap-2">
 						<Button type="button" variant="outline" size="sm" onclick={onedit}>
 							<Pencil aria-hidden="true" />

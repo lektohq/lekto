@@ -2168,6 +2168,8 @@ Things from a preset (lekto-presets, or YAML pasted) come in through one dialog,
   A type, tag or field to make has "Bearbeiten" (`outline`, `Pencil`): its full editor
   (`MasterDataDialog`, `FieldDialog` with `draft`) filled in from the preset, its name fixed,
   "In die Vorschau" instead of "Speichern"; what the pickers offer holds what the import makes.
+  One Lekto could not save as the preset has it ("nicht übernommen") has it too, to mend it; one
+  that waits for an assignment or that the person may not create has none.
   A webhook to make asks for its "Ziel-URL" and its header values. A rule has its `Switch` at the
   row's end, held while the rule waits for what it names. A preset that holds a thing another
   holds too takes it once, without a note, unless the two differ. The counts stand only in the
