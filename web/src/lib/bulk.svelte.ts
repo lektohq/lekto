@@ -13,6 +13,7 @@ import { unwrap } from '#lib/api/call.ts';
 import type { components } from '#lib/api/schema.ts';
 import type { apiQuery } from '#lib/filters.ts';
 import { bulkResult } from '#lib/bulk.ts';
+import { LIST_PAUSE_MS } from '#lib/coalesce.ts';
 import { isPassing, reportError } from '#lib/errors.ts';
 import { formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -66,6 +67,13 @@ export class BulkRun {
 	 * shows how far it has come. */
 	get busy(): boolean {
 		return this.#starting || this.operation !== null;
+	}
+
+	/** How long the events of a burst may pause before the page reads its list (`coalesced`): while
+	 * an action runs, until the next poll has told whether it ended, so that its last events and
+	 * its end read the list once. */
+	get pause(): number {
+		return this.busy ? POLL + LIST_PAUSE_MS : LIST_PAUSE_MS;
 	}
 
 	/** Start `action` on `selection` and follow it until it ends; nothing while another runs.

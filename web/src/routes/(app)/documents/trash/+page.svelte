@@ -18,7 +18,7 @@
 	import BulkHint from '#lib/components/BulkHint.svelte';
 	import BulkSkipped from '#lib/components/BulkSkipped.svelte';
 	import DocumentLink from '#lib/components/DocumentLink.svelte';
-	import { coalesced, LIST_PAUSE_MS } from '#lib/coalesce.ts';
+	import { coalesced } from '#lib/coalesce.ts';
 	import { desktop } from '#lib/desktop.svelte.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
@@ -150,7 +150,7 @@
 	}
 	// An event reads the list again where it stands, at most once in a while; so do an action of
 	// the page, whose own event comes with it, and a reconnect of the event stream.
-	const refreshSoon = coalesced(refresh, LIST_PAUSE_MS);
+	const refreshSoon = coalesced(refresh, () => run.pause);
 	onChange(() => events.generation, refreshSoon);
 
 	$effect(() => {

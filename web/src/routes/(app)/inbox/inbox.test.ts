@@ -1001,6 +1001,29 @@ describe('choosing documents of the inbox to process them again', () => {
 		expect(await screen.findByRole('dialog', { name: m.bulk_details_title() })).toBeTruthy();
 	});
 
+	it('reads the list once after an action, its last events and its end together', async () => {
+		const send = streamEvents();
+		onTestFinished(() => events.stop());
+		FakeEventSource.last.onopen?.();
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		open();
+		await userEvent.click(await mode());
+		await userEvent.click(screen.getByText('Strom'));
+		const lists = () =>
+			calls(fetch as ReturnType<typeof fakeApi>).filter((call) =>
+				call.startsWith('GET /api/v1/inbox?')
+			).length;
+		await reprocess(1, userEvent.setup({ advanceTimers: vi.advanceTimersByTime }));
+		await screen.findByRole('progressbar');
+		const before = lists();
+		send('document.lane_changed', { document_id: 'd1' });
+		await vi.advanceTimersByTimeAsync(POLL);
+		await waitFor(() => expect(screen.queryByRole('progressbar')).toBeNull());
+		expect(lists()).toBe(before);
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(lists()).toBe(before + 1);
+	});
+
 	it('keeps the loaded ones when one is taken out of all', async () => {
 		open();
 		await userEvent.click(await mode());

@@ -87,6 +87,11 @@ class Inbox {
 		}
 	}
 
+	/** Fetch it again with the events of what just changed. */
+	refreshSoon(): void {
+		this.#later();
+	}
+
 	/** Follow the event stream and the window while someone is signed in. */
 	start(): void {
 		if (this.#stop) return;

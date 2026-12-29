@@ -35,7 +35,7 @@
 		type BulkSelection
 	} from '#lib/bulk.svelte.ts';
 	import { Chosen } from '#lib/chosen.svelte.ts';
-	import { coalesced, LIST_PAUSE_MS } from '#lib/coalesce.ts';
+	import { coalesced } from '#lib/coalesce.ts';
 	import { entryState, ownState } from '#lib/entry-state.ts';
 	import { describeError, reportError } from '#lib/errors.ts';
 	import { events } from '#lib/events.svelte.ts';
@@ -131,9 +131,17 @@
 		void list.reload();
 	});
 
-	// An event reads the list again where it stands, at most once in a while; so does a reconnect
-	// of the event stream. The pages shown so far stay, and with them what is chosen.
-	const refresh = coalesced(() => void refreshed(), LIST_PAUSE_MS);
+	// An event reads the list again where it stands, at most once in a while; so do an action on
+	// many, whose own events come with it, and a reconnect of the event stream. The pages shown so
+	// far stay, and with them what is chosen.
+	const refresh = coalesced(
+		() => void refreshed(),
+		() => run.pause
+	);
+	function changedMany() {
+		refresh();
+		inbox.refreshSoon();
+	}
 	onChange(() => events.generation, refresh);
 
 	// Again when an admin switches the reach.
@@ -202,7 +210,7 @@
 			if (taken) chosen.drop(taken);
 			else all = false;
 		},
-		onchanged: () => void changed(),
+		onchanged: changedMany,
 		ondetails: (operation) => (skipped = operation)
 	});
 	// The action whose skipped documents are shown ("Details").
@@ -297,7 +305,7 @@
 			api.POST('/api/v1/inbox/seen', { params: { query: { all_users: scope.query } } })
 		);
 		toast.success(m.inbox_all_seen_done({ count: formatNumber(marked) }));
-		void changed();
+		changedMany();
 	}
 
 	// J, K, Shift+Enter, X and M through the list (`lib/list-keys.ts`): X turns on the selection

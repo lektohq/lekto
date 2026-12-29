@@ -57,7 +57,7 @@
 	import Segmented from '#lib/components/Segmented.svelte';
 	import SortMenu from '#lib/components/SortMenu.svelte';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
-	import { coalesced, LIST_PAUSE_MS } from '#lib/coalesce.ts';
+	import { coalesced } from '#lib/coalesce.ts';
 	import { without } from '#lib/entries.ts';
 	import { entryState } from '#lib/entry-state.ts';
 	import { replaceEntry } from '#lib/history-state.ts';
@@ -770,16 +770,19 @@
 	// the stream) for an event that may change them, after a reconnect of the event stream and
 	// after an action of the page, whose own event comes with it.
 	let numbers = false;
-	const refresh = coalesced(() => {
-		if (numbers) round.begin();
-		if (!streaming) void list.refresh();
-		if (!numbers) return;
-		numbers = false;
-		void loadFacets();
-		void loadLensCounts();
-		void loadArchive();
-		streamVersion += 1;
-	}, LIST_PAUSE_MS);
+	const refresh = coalesced(
+		() => {
+			if (numbers) round.begin();
+			if (!streaming) void list.refresh();
+			if (!numbers) return;
+			numbers = false;
+			void loadFacets();
+			void loadLensCounts();
+			void loadArchive();
+			streamVersion += 1;
+		},
+		() => bulk.pause
+	);
 	function refreshAll() {
 		if (gone) return; // an action taken back from its toast, later
 		numbers = true;

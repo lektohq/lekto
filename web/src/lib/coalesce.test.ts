@@ -33,6 +33,19 @@ describe('coalesced', () => {
 		expect(ran).toEqual([3000, 6000, 7100]);
 	});
 
+	it('waits as long as it is told at each call', () => {
+		const run = vi.fn();
+		let wait = 300;
+		const later = coalesced(run, () => wait);
+		later();
+		wait = 1000;
+		later();
+		vi.advanceTimersByTime(999);
+		expect(run).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(1);
+		expect(run).toHaveBeenCalledOnce();
+	});
+
 	it('counts the three seconds from the first call of each burst', () => {
 		const began = Date.now();
 		const ran: number[] = [];

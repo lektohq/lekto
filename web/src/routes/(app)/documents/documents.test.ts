@@ -824,6 +824,24 @@ describe('the archive page', () => {
 		expect([box('Strom').checked, box('Gas').checked]).toEqual([false, true]);
 	});
 
+	it('reads the list once after an action, its last events and its end together', async () => {
+		const send = streamEvents();
+		FakeEventSource.last.onopen?.();
+		const { user, box, confirm, end } = await acting();
+		await user.click(box('Strom'));
+		await confirm();
+		const lists = () =>
+			calls(fetch as ReturnType<typeof fakeApi>).filter((call) =>
+				call.startsWith('GET /api/v1/documents?')
+			).length;
+		const before = lists();
+		send('document.updated', { document_id: 'd1' });
+		await end();
+		expect(lists()).toBe(before);
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(lists()).toBe(before + 1);
+	});
+
 	it('lets go of all after an action on every hit, one taken out of them meanwhile or not', async () => {
 		const { user, bar, box, confirm, end } = await acting();
 		const chooser = within(bar()).getByRole('button', { name: m.bulk_mode() });
