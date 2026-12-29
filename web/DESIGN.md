@@ -2317,7 +2317,7 @@ or a dialog reach nothing, and a screen reader stands nowhere.
   comes in its place, else to the same control of the next row or chip, else of the one before, else
   to what follows in a named group (`role="group"`: the button that adds another), else to the
   control or heading right before it, never into a field one types in. A key still held presses
-  nothing there.
+  nothing there, nor where a layer that opened or closed under it put the focus.
 - **A layer gives it back** (a dialog, a sheet, a menu, the box of an info button) to what opened it,
   also to a button its step disabled, which is held then; or to what stands in that one's place by
   then.

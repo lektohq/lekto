@@ -312,6 +312,24 @@ describe('a key still held once the focus went on', () => {
 		expect(presses(key, true)).toBe(true);
 	});
 
+	it('opens no layer again that it closed, nor closes one it opened', () => {
+		draw(`${button('open')}<div role="dialog">${button('done')}</div>`, '#open');
+		expect(presses('Enter', false)).toBe(true);
+		at('#done').focus();
+		expect(presses('Enter', true)).toBe(false);
+		expect(presses('Enter', false)).toBe(true);
+		at('#open').focus();
+		expect(presses('Enter', true)).toBe(false);
+		expect(presses('Enter', false)).toBe(true);
+	});
+
+	it('goes on where the focus stays on the page', () => {
+		draw(people('jane', 'john'), '#jane-delete');
+		expect(presses('Enter', false)).toBe(true);
+		at('#john-delete').focus();
+		expect(presses('Enter', true)).toBe(true);
+	});
+
 	it('moves on where it moves', async () => {
 		draw(people('jane', 'john'), '#jane-delete');
 		await after(() => at('#jane').remove());
