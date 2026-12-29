@@ -25,6 +25,7 @@ import { reasonOf } from '#lib/testing/reasons.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
 import { formatMoment, quoted } from '#lib/i18n.ts';
+import BulkSkipped from '#lib/components/BulkSkipped.svelte';
 import { usageLabel } from '#lib/components/UsageCount.svelte';
 import { DOUBLE_MS } from '#lib/view-or-open.ts';
 import Page from './+page.svelte';
@@ -888,6 +889,8 @@ describe('the trash', () => {
 			await userEvent.keyboard('{Escape}');
 			await left(dialog);
 		};
+		// The app's layout shows it, over whatever page stands.
+		render(BulkSkipped);
 		action.onClick();
 		await named();
 		// The bar keeps it until the next action.

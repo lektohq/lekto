@@ -13,7 +13,6 @@
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
-	import BulkSkipped from '#lib/components/BulkSkipped.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import RuleApplyBar from '#lib/components/rules/RuleApplyBar.svelte';
@@ -48,6 +47,7 @@
 	} from '#lib/rules/apply.ts';
 	import { RuleLoader } from '#lib/rules/page.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
+	import { skippedDialog } from '#lib/skipped-dialog.svelte.ts';
 	import { stillHere } from '#lib/still-here.ts';
 	import { cn } from '#lib/utils.ts';
 	import { Choice, ChoiceBox } from '#lib/components/ui/choice/index.ts';
@@ -95,7 +95,6 @@
 	let busy = $state(false);
 	let application = $state<Application | null>(null);
 	let summary = $state<JobsSummary | null>(null);
-	let details = $state<Application | null>(null);
 	const stop = new AbortController();
 	onDestroy(() => stop.abort());
 	const here = stillHere();
@@ -294,6 +293,14 @@
 		}
 	}
 
+	/** Shows the documents `finished` passed by, by the titles of the dry run; also once the page
+	 * is left. */
+	function detailsOf({ skipped }: Application): () => void {
+		const titles = Object.fromEntries(items.map((item) => [item.document_id, item.title]));
+		const names = { titles, lookup };
+		return () => skippedDialog.show(skipped, names);
+	}
+
 	function tell(last: Application) {
 		const result = applicationResult(last);
 		if (last.status === 'failed') {
@@ -301,7 +308,7 @@
 		} else if (last.skipped.length > 0) {
 			toast.warning(m.rule_apply_done(), {
 				description: result,
-				action: { label: m.bulk_details(), onClick: () => (details = last) }
+				action: { label: m.bulk_details(), onClick: detailsOf(last) }
 			});
 		} else {
 			toast.success(m.rule_apply_done(), { description: result });
@@ -374,7 +381,7 @@
 		onstop={() => (loadingAll = false)}
 		onmore={() => void all()}
 		onapply={(switchOn) => void apply(switchOn)}
-		ondetails={(finished) => (details = finished)}
+		ondetails={(finished) => detailsOf(finished)()}
 	/>
 {/snippet}
 
@@ -544,5 +551,3 @@
 		{#if showBar && phone.current}{@render bar()}{/if}
 	{/if}
 </div>
-
-<BulkSkipped operation={details} {lookup} onclose={() => (details = null)} />

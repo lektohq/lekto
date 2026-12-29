@@ -14,6 +14,8 @@ import { phone } from '#lib/phone.svelte.ts';
 import { returnTo } from '#lib/return-to.svelte.ts';
 import { scope } from '#lib/scope.svelte.ts';
 import { session, type User } from '#lib/session.svelte.ts';
+import { skippedDialog } from '#lib/skipped-dialog.svelte.ts';
+import BulkSkipped from '#lib/components/BulkSkipped.svelte';
 import {
 	acceptedOf,
 	inboxItem,
@@ -997,8 +999,11 @@ describe('choosing documents of the inbox to process them again', () => {
 		// Done: the mode stays with nothing chosen, and the bar keeps the way to the skipped.
 		await vi.advanceTimersByTimeAsync(POLL);
 		await waitFor(() => expect(bar(0).textContent).toContain(m.bulk_skipped({ count: '1' })));
+		render(BulkSkipped); // the app's layout shows it
+		onTestFinished(() => skippedDialog.close());
 		await userEvent.click(within(bar(0)).getByRole('button', { name: m.bulk_details() }));
-		expect(await screen.findByRole('dialog', { name: m.bulk_details_title() })).toBeTruthy();
+		const dialog = await screen.findByRole('dialog', { name: m.bulk_details_title() });
+		expect(dialog.textContent).toContain('Strom'); // by the title the list has, without asking
 	});
 
 	it('reads the list once after an action, its last events and its end together', async () => {

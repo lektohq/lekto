@@ -12,11 +12,10 @@
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import { bulkDocuments } from '#lib/bulk.ts';
-	import { BulkRun, type BulkOperation } from '#lib/bulk.svelte.ts';
+	import { BulkRun } from '#lib/bulk.svelte.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
 	import { Chosen } from '#lib/chosen.svelte.ts';
 	import BulkHint from '#lib/components/BulkHint.svelte';
-	import BulkSkipped from '#lib/components/BulkSkipped.svelte';
 	import DocumentLink from '#lib/components/DocumentLink.svelte';
 	import { coalesced } from '#lib/coalesce.ts';
 	import { desktop } from '#lib/desktop.svelte.ts';
@@ -89,12 +88,8 @@
 		// What was chosen while the action ran stays.
 		onended: (taken) => chosen.drop(taken ?? []),
 		onchanged: () => refreshSoon(),
-		ondetails: (operation) => (skipped = operation)
+		names: () => ({ documents: list.items, lookup: lookup.value })
 	});
-	// The action whose skipped documents are shown ("Details"), and the titles of all the page
-	// ran actions on: a skipped one may have left the list since.
-	let skipped = $state<BulkOperation | null>(null);
-	let titles = $state.raw<Record<string, string>>({});
 
 	const users = $derived(lookup.value?.users ?? []);
 	const admin = $derived(session.isAdmin);
@@ -216,7 +211,6 @@
 
 	/** Run an action on the chosen ones. */
 	function start(kind: 'restore' | 'purge') {
-		titles = { ...titles, ...Object.fromEntries(list.items.map((item) => [item.id, item.title])) };
 		return run.start({ ids: selection, query: {} }, { kind });
 	}
 
@@ -520,5 +514,3 @@ box instead, which starts it: a tap chooses it. -->
 	confirmLabel={m.trash_purge()}
 	onconfirm={() => start('purge')}
 />
-
-<BulkSkipped operation={skipped} lookup={lookup.value} {titles} onclose={() => (skipped = null)} />

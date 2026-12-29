@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
+	import { onNavigate } from '$app/navigation';
 	import { setAppBadge } from '#lib/app-badge.ts';
 	import { retryDelay } from '#lib/backoff.ts';
 	import AppShell from '#lib/components/AppShell.svelte';
@@ -10,7 +11,10 @@
 	import { inbox } from '#lib/inbox.svelte.ts';
 	import { closeWaiting, settleSubscription } from '#lib/push-device.ts';
 	import { recheckSession, session } from '#lib/session.svelte.ts';
+	import { shortcutsDialog } from '#lib/shortcuts-dialog.svelte.ts';
+	import { skippedDialog } from '#lib/skipped-dialog.svelte.ts';
 	import { unsaved } from '#lib/unsaved.svelte.ts';
+	import { uploadDialog } from '#lib/upload-dialog.svelte.ts';
 	import { uploads } from '#lib/upload.svelte.ts';
 	import { whileVisible } from '#lib/visible.ts';
 
@@ -67,6 +71,15 @@
 		};
 	});
 
+	// What stands over the page without being part of it goes with the page, however it is left
+	// (the forward button, a jump in the history); a form does so itself (`UnsavedGuard`).
+	onNavigate(({ from, to }) => {
+		if (from?.url.pathname === to?.url.pathname) return;
+		shortcutsDialog.open = false;
+		uploadDialog.open = false;
+		skippedDialog.close();
+	});
+
 	// Attempts in a row that the API closed; the wait before the next one grows with them.
 	let failures = 0;
 	$effect(() => {
@@ -120,5 +133,10 @@
 		load={() => import('#lib/components/MasterDataDialogHost.svelte')}
 		wanted={masterDataDialogs.request !== null || masterDataDialogs.nested.length > 0}
 		onfail={() => masterDataDialogs.closeAll()}
+	/>
+	<OnDemand
+		load={() => import('#lib/components/BulkSkipped.svelte')}
+		wanted={skippedDialog.shown !== null}
+		onfail={() => skippedDialog.close()}
 	/>
 {/if}

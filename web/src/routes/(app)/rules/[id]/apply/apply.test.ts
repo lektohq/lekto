@@ -1,14 +1,15 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
 import { toast } from 'svelte-sonner';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { bulkDocuments } from '#lib/bulk.ts';
 import { formatDate } from '#lib/i18n.ts';
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
+import { skippedDialog } from '#lib/skipped-dialog.svelte.ts';
 import { calls, fakeApi, held, inTurn, masterData, problem, sentTo } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { applicationResult } from '#lib/rules/apply.ts';
@@ -486,6 +487,12 @@ describe("a rule's dry run", () => {
 			description: applicationResult(done),
 			action: { label: m.bulk_details(), onClick: expect.any(Function) }
 		});
+		// It shows them also once the page is left.
+		cleanup();
+		onTestFinished(() => skippedDialog.close());
+		const { action } = warned.mock.calls[0][1] as unknown as { action: { onClick: () => void } };
+		action.onClick();
+		expect(skippedDialog.shown?.skipped).toEqual(done.skipped);
 		warned.mockRestore();
 	});
 

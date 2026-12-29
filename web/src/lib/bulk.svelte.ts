@@ -16,8 +16,10 @@ import { bulkResult } from '#lib/bulk.ts';
 import { LIST_PAUSE_MS } from '#lib/coalesce.ts';
 import { isPassing, reportError } from '#lib/errors.ts';
 import { formatNumber } from '#lib/i18n.ts';
+import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
+import { skippedDialog, type Names } from '#lib/skipped-dialog.svelte.ts';
 import { trashedToast } from '#lib/trash.ts';
 
 export type BulkOperation = components['schemas']['BulkOperationOut'];
@@ -41,8 +43,9 @@ export interface BulkPage {
 	onended: (taken: readonly string[] | null) => void;
 	/** Documents changed, by its action or by taking deleted ones back: the list loads again. */
 	onchanged: () => void;
-	/** "Details" of an action that skipped documents: the page shows them (`BulkSkipped`). */
-	ondetails: (operation: BulkOperation) => void;
+	/** What it names its documents by, asked for as an action starts: what the action skips may
+	 * have left the list by then, or the person the page ("Details", `lib/skipped-dialog.svelte.ts`). */
+	names: () => { documents: Iterable<{ id: string; title: string }>; lookup: Lookup | null };
 }
 
 /** How long between two polls of a running operation. */
@@ -57,6 +60,8 @@ export class BulkRun {
 	/** An action is asked for, and not answered yet. */
 	#starting = $state(false);
 	#left = false;
+	/** Of every document the page listed as an action began. */
+	#names: Names = { titles: {}, lookup: null };
 	#page: BulkPage;
 
 	constructor(page: BulkPage) {
@@ -81,6 +86,9 @@ export class BulkRun {
 	async start(selection: BulkSelection, action: BulkAction): Promise<void> {
 		if (this.busy) return;
 		this.#starting = true;
+		const { documents, lookup } = this.#page.names();
+		const listed = Array.from(documents, ({ id, title }) => [id, title] as const);
+		this.#names = { titles: { ...this.#names.titles, ...Object.fromEntries(listed) }, lookup };
 		try {
 			const operation = await begin(selection, action);
 			if (this.#left) return;
@@ -94,7 +102,11 @@ export class BulkRun {
 
 	/** Show what the `last` action skipped. */
 	details(): void {
-		if (this.last) this.#page.ondetails(this.last);
+		if (this.last) this.#show(this.last);
+	}
+
+	#show({ skipped }: BulkOperation): void {
+		skippedDialog.show(skipped, this.#names);
 	}
 
 	/** Stop following: no poll changes the state after this (the page is left). */
@@ -144,9 +156,7 @@ export class BulkRun {
 		} else if (skipped > 0) {
 			toast.warning(bulkResult(operation), {
 				description,
-				...(!this.#left && {
-					action: { label: m.bulk_details(), onClick: () => this.#page.ondetails(operation) }
-				})
+				action: { label: m.bulk_details(), onClick: () => this.#show(operation) }
 			});
 		} else {
 			toast.success(allDone(operation) ?? bulkResult(operation));

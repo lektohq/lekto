@@ -766,7 +766,10 @@ action runs in the background, owned by the page (`BulkRun`), not by the bar: th
 actions from the click on (`busy`), then shows a
 `Progress` with "412 von 1.234 …" in their place; at the end a toast says what it did,
 and where documents were skipped, "Details" opens them with their reasons: in the toast, and in the
-bar (the result and "Details" as a text button in its hint) until the next action starts. What the
+bar (the result and "Details" as a text button in its hint) until the next action starts. The
+app's frame holds that dialog (`lib/skipped-dialog.svelte.ts`), so that the toast
+opens it on every page; it names the documents by the titles the list showed, and asks for the
+others. What the
 action took is let go of when it ends; what was chosen while it ran stays. The mode
 stays after an action and when the filters change (the choice is let go) until the person ends it.
 
@@ -1459,7 +1462,8 @@ above the footer, on the phone under the bar on top.
   with `closesOnBack` (`lib/open-layers.svelte.ts`), in the roots of `ui/` and wherever a component
   takes one of the library itself. What stands in the history entry (the Beam) says `byEntry`: the
   step closes it. The app's own steps in the history go through `goInHistory`. Forward and a jump
-  over several entries leave the page as a link does.
+  over several entries leave the page as a link does. What the app's frame holds over the page
+  ("Tastenkürzel", "Hochladen", the skipped documents) closes with the page too.
 - **An answer takes nobody back.** Who went on while something was saved, deleted or switched stays
   where they are, and what they see now keeps its state; a toast says what became of it, an error
   too (`stillHere`, `lib/still-here.ts`). What is shown once and nobody saw (the secret of a

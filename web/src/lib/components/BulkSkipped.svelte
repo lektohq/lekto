@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
-	import type { components } from '#lib/api/schema.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
 	import BeamTitle from '#lib/components/BeamTitle.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
@@ -10,39 +9,29 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { loader } from '#lib/loader.svelte.ts';
-	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { labelled, reasonText } from '#lib/reasons.ts';
 	import { session } from '#lib/session.svelte.ts';
-
-	type Skipped = components['schemas']['SkippedOut'];
+	import { skippedDialog, type Skipped } from '#lib/skipped-dialog.svelte.ts';
 
 	// The documents an action on many or a rule's application left as they were, each with why
-	// ("Details" of its toast): the first `SHOWN` by title (one the caller no longer reads by its
-	// reason alone), the rest counted. The reasons stand at once, the titles follow.
-	let {
-		operation,
-		lookup,
-		titles: known = null,
-		onclose
-	}: {
-		operation: { skipped: Skipped[] } | null;
-		/** Names the fields a reason speaks of. */
-		lookup: Lookup | null;
-		/** The titles by id, where the page knows them (`GET /documents` names none in the
-		 * trash); without them the dialog asks. */
-		titles?: Readonly<Record<string, string>> | null;
-		onclose: () => void;
-	} = $props();
+	// ("Details" of its toast and of the page's bar; `lib/skipped-dialog.svelte.ts`): the first
+	// `SHOWN` by title (one the caller no longer reads by its reason alone), the rest counted. The
+	// reasons stand at once, and the titles the page knew; the others follow.
 
 	const SHOWN = 50;
 
-	const rows = $derived(operation?.skipped.slice(0, SHOWN) ?? []);
-	const more = $derived(Math.max(0, (operation?.skipped.length ?? 0) - SHOWN));
+	const shown = $derived(skippedDialog.shown);
+	const rows = $derived(shown?.skipped.slice(0, SHOWN) ?? []);
+	const more = $derived(Math.max(0, (shown?.skipped.length ?? 0) - SHOWN));
+	/** The documents the page knew no title of. */
+	const unnamed = $derived(
+		rows.map((row) => row.document_id).filter((id) => shown?.titles[id] === undefined)
+	);
 
-	// The titles of the rows in one request (the list takes up to 100 ids, every lane, the hidden
-	// ones on demand); a document it does not bring is gone or not readable. An admin sees every
-	// user's titles, as the action reached them.
+	// Their titles in one request (the list takes up to 100 ids, every lane, the hidden ones on
+	// demand); a document it does not bring is gone, in the trash or not readable. An admin sees
+	// every user's titles, as the action reached them.
 	let found = $state.raw<Record<string, string> | null>(null);
 	const asked = loader(
 		() =>
@@ -50,7 +39,7 @@
 				api.GET('/api/v1/documents', {
 					params: {
 						query: {
-							ids: rows.map((row) => row.document_id),
+							ids: unnamed,
 							hidden: 'any',
 							limit: SHOWN,
 							all_users: session.isAdmin || undefined
@@ -61,35 +50,35 @@
 		({ items }) => (found = Object.fromEntries(items.map((item) => [item.id, item.title])))
 	);
 	$effect(() => {
-		if (known || rows.length === 0) return;
+		if (unnamed.length === 0) return;
 		found = null;
 		void asked.load();
 	});
-	/** Null until they are known. */
-	const titles = $derived(known ?? found);
+	const titleOf = (row: Skipped) => shown?.titles[row.document_id] ?? found?.[row.document_id];
 
 	/** Whether the Beam can show the document of `row`: it has a title, and is not gone. */
 	const open = (row: Skipped) =>
-		titles?.[row.document_id] !== undefined && row.reason.code !== 'skip_not_available';
+		titleOf(row) !== undefined && row.reason.code !== 'skip_not_available';
+	const close = () => skippedDialog.close();
 </script>
 
-<Dialog.Root open={operation !== null} onOpenChange={(open) => !open && onclose()}>
+<Dialog.Root open={shown !== null} onOpenChange={(open) => !open && close()}>
 	<Dialog.Content size="md">
 		<Dialog.Header>
 			<Dialog.Title>{m.bulk_details_title()}</Dialog.Title>
 			<Dialog.Description>
-				{m.bulk_skipped({ count: formatNumber(operation?.skipped.length ?? 0) })}
+				{m.bulk_skipped({ count: formatNumber(shown?.skipped.length ?? 0) })}
 			</Dialog.Description>
 		</Dialog.Header>
-		{#if !titles && asked.problem}
+		{#if unnamed.length > 0 && asked.problem}
 			<LoadProblem problem={asked.problem} onretry={asked.load} />
 		{/if}
 		<ul class="flex max-h-[60vh] flex-col divide-y overflow-y-auto">
 			{#each rows as row (row.document_id)}
+				{@const title = titleOf(row)}
 				<li class="flex flex-col gap-0.5 py-2">
-					{#if titles}
-						{@const title = titles[row.document_id]}
-						{#if open(row)}
+					{#if title !== undefined || found}
+						{#if title !== undefined && open(row)}
 							<BeamTitle
 								{title}
 								class="max-w-full self-start"
@@ -111,7 +100,7 @@
 						</span>
 					{/if}
 					<span class="text-sm text-muted-foreground">
-						{reasonText(row.reason, labelled(lookup))}
+						{reasonText(row.reason, labelled(shown?.lookup ?? null))}
 					</span>
 				</li>
 			{/each}
@@ -122,7 +111,7 @@
 			</p>
 		{/if}
 		<Dialog.Footer>
-			<Button onclick={onclose}>{m.close()}</Button>
+			<Button onclick={close}>{m.close()}</Button>
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

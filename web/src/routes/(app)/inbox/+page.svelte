@@ -15,7 +15,6 @@
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
-	import BulkSkipped from '#lib/components/BulkSkipped.svelte';
 	import InboxBulkBar from '#lib/components/InboxBulkBar.svelte';
 	import InboxRow from '#lib/components/InboxRow.svelte';
 	import SelectionMode from '#lib/components/SelectionMode.svelte';
@@ -28,12 +27,7 @@
 	import UploadSummary from '#lib/components/UploadSummary.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { MAX_CHOSEN } from '#lib/bulk.ts';
-	import {
-		BulkRun,
-		type BulkAction,
-		type BulkOperation,
-		type BulkSelection
-	} from '#lib/bulk.svelte.ts';
+	import { BulkRun, type BulkAction, type BulkSelection } from '#lib/bulk.svelte.ts';
 	import { Chosen } from '#lib/chosen.svelte.ts';
 	import { coalesced } from '#lib/coalesce.ts';
 	import { entryState, ownState } from '#lib/entry-state.ts';
@@ -211,10 +205,8 @@
 			else all = false;
 		},
 		onchanged: changedMany,
-		ondetails: (operation) => (skipped = operation)
+		names: () => ({ documents: list.items.map((item) => item.document), lookup: lookup.value })
 	});
-	// The action whose skipped documents are shown ("Details").
-	let skipped = $state<BulkOperation | null>(null);
 	const loaded = $derived(documentsOnce(list.items));
 	const total = $derived(deciding === null ? null : (inbox.summary?.[deciding] ?? null));
 	// "Alle … auswählen" is worth offering: more stand there than are loaded, or more are loaded
@@ -473,8 +465,6 @@
 
 	{#if selecting && phone.current}{@render bulkBar()}{/if}
 </div>
-
-<BulkSkipped operation={skipped} lookup={lookup.value} onclose={() => (skipped = null)} />
 
 <ConfirmDialog
 	bind:open={askAll}

@@ -1392,6 +1392,7 @@ describe('the design system (web/DESIGN.md)', () => {
 			return null;
 		};
 		expect(bare("const panel = () => import('./Panel.svelte');")).not.toBeNull();
+			'BulkSkipped',
 		expect(bare("{#await import('./Panel.svelte') then { default: Panel }}")).not.toBeNull();
 		expect(bare("<OnDemand load={() => import('./Panel.svelte')} {wanted} />")).toBeNull();
 		expect(bare("await loadPart(() => import('./library.ts'))")).toBeNull();

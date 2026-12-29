@@ -31,12 +31,11 @@
 	import ActiveFilters from '#lib/components/ActiveFilters.svelte';
 	import DocumentCard from '#lib/components/DocumentCard.svelte';
 	import DocumentRow from '#lib/components/DocumentRow.svelte';
-	import BulkSkipped from '#lib/components/BulkSkipped.svelte';
 	import DocumentsBulkBar from '#lib/components/DocumentsBulkBar.svelte';
 	import { countTypes, hitTypes, type TypeCount } from '#lib/components/BulkFieldDialog.svelte';
 	import PageEditor from '#lib/components/document/PageEditorOnDemand.svelte';
 	import { mergeBlocked, type Mergeable } from '#lib/merge.ts';
-	import { BulkRun, type BulkOperation, type BulkSelection } from '#lib/bulk.svelte.ts';
+	import { BulkRun, type BulkSelection } from '#lib/bulk.svelte.ts';
 	import { MAX_DOCUMENTS, MAX_HITS } from '#lib/bulk.ts';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { desktop, wideDesktop } from '#lib/desktop.svelte.ts';
@@ -706,10 +705,8 @@
 			else if (takenFrom === asking) letGo();
 		},
 		onchanged: refreshAll,
-		ondetails: (operation) => (skipped = operation)
+		names: () => ({ documents: list.items.map((item) => item.document), lookup })
 	});
-	// The action whose skipped documents are shown ("Details").
-	let skipped = $state<BulkOperation | null>(null);
 	onDestroy(() => bulk.stop());
 	// The bar shows from the start of the mode, and while an action runs; not in the stream.
 	const showBar = $derived((selecting || bulk.busy) && !streaming);
@@ -1627,8 +1624,6 @@ is its own. -->
 		</div>
 	</div>
 </div>
-
-<BulkSkipped operation={skipped} {lookup} onclose={() => (skipped = null)} />
 
 <OnDemand
 	load={() => import('#lib/components/LensEditor.svelte')}

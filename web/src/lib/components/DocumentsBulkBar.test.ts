@@ -15,6 +15,7 @@ import { fakeApi, held, ruleDates } from '#lib/testing/api.ts';
 import { BulkRun, type BulkAction } from '#lib/bulk.svelte.ts';
 import { HOME, JOHN, householdOf } from '#lib/testing/master-data.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
+import { skippedDialog } from '#lib/skipped-dialog.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { MAX_CHOSEN, MODEL_CALLS, WARN_ABOVE } from '#lib/bulk.ts';
 import { isOff } from '#lib/testing/greyed.ts';
@@ -43,10 +44,13 @@ function renderBar(
 	sums: string | null = null,
 	props: { capped?: number; lookup?: Lookup } = {}
 ) {
-	const ondetails = vi.fn();
 	const onclear = vi.fn();
 	const onend = vi.fn();
-	const run = new BulkRun({ onended: vi.fn(), onchanged: vi.fn(), ondetails });
+	const run = new BulkRun({
+		onended: vi.fn(),
+		onchanged: vi.fn(),
+		names: () => ({ documents: [], lookup: null })
+	});
 	// The page stops its run when it is left; here the test ends it.
 	onTestFinished(() => run.stop());
 	const rendered = render(DocumentsBulkBar, {
@@ -66,7 +70,7 @@ function renderBar(
 		onend,
 		...props
 	});
-	return { ...rendered, run, ondetails, onclear, onend };
+	return { ...rendered, run, onclear, onend };
 }
 
 /** What opens the menu of further actions. */
@@ -85,7 +89,8 @@ async function reprocessDialog(count: number) {
 
 describe('the selection bar of the documents', () => {
 	it('keeps "Details" of what the last action skipped, until the next one', async () => {
-		const { run, ondetails } = renderBar(0);
+		const { run } = renderBar(0);
+		onTestFinished(() => skippedDialog.close());
 		expect(screen.queryByRole('button', { name: m.bulk_details() })).toBeNull();
 		const last = operationOf({
 			kind: 'confirm',
@@ -99,7 +104,7 @@ describe('the selection bar of the documents', () => {
 		const details = await screen.findByRole('button', { name: m.bulk_details() });
 		expect(screen.getByText(new RegExp(m.bulk_skipped({ count: '1' })))).toBeTruthy();
 		await userEvent.click(details);
-		expect(ondetails).toHaveBeenCalledExactlyOnceWith(last);
+		expect(skippedDialog.shown?.skipped).toEqual(last.skipped);
 		run.last = null;
 		await waitFor(() =>
 			expect(screen.queryByRole('button', { name: m.bulk_details() })).toBeNull()
