@@ -1985,6 +1985,11 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
   keeps the one it showed, so that "back" finds it as it was. A detail page reached from a list
   carries that URL and entry back (`from`), and its `BackLink` returns there. The inbox's
   previous/next works the same way.
+- **The remembered filters** of the document list apply when it is opened without filters, words or
+  a lens: by the menu, a shortcut, a bookmark. They stand in the URL before the first documents are
+  read. Whoever comes back to a list (the back button, the way back from a document) finds it as it
+  was, the whole list too. A lens opened by its link shows its documents once its words and its
+  layout are known.
 - **Previous/next from the document list**: a document opened from the list
   (a double click, or "Dokument öffnen" in the Beam; `?from=list`) shows the `Stepper` "Dokument 4 von 33 ‹ ›"
   with previous/next in its head, as one from the inbox shows its place there: the list's own

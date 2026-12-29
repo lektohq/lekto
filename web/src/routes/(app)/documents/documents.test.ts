@@ -169,7 +169,7 @@ afterEach(() => {
 describe('the archive page', () => {
 	/** The page on an open event stream, the waits for a burst passing at once: the addresses it
 	 * asked the API for as it `opened`, and those it asks for after `act` (`asked(act)`). */
-	async function follow() {
+	async function follow(routes: Routes = {}) {
 		const api = archiveApi({
 			'GET /api/v1/documents': () => ({
 				items: [listedOf({ id: 'd1', title: 'Eins' })],
@@ -177,7 +177,8 @@ describe('the archive page', () => {
 			}),
 			'GET /api/v1/documents/count': () => ({ total: 120 }),
 			'GET /api/v1/documents/stream': () => ({ lanes: [], truncated: false }),
-			'GET /api/v1/lenses': () => [lensOf({ filter: { tag_ids: ['t1'] } })]
+			'GET /api/v1/lenses': () => [lensOf({ filter: { tag_ids: ['t1'] } })],
+			...routes
 		});
 		vi.stubGlobal('fetch', api);
 		fakeTime();
@@ -217,6 +218,36 @@ describe('the archive page', () => {
 		const listed = pathsOf(opened).includes('GET /api/v1/documents');
 		expect(listed).toBe(!search.includes('stream'));
 	});
+
+	it.each(['list', 'stream'] as const)(
+		'reads what the remembered filters leave, and nothing before (%s)',
+		async (layout) => {
+			rememberLayout(layout);
+			rememberFilters({ ...NO_FILTERS, tags: ['t1'] }, OWNER);
+			vi.mocked(goto).mockImplementation(fakeGoto);
+			onTestFinished(() => void vi.mocked(goto).mockReset());
+			const { opened } = await follow();
+			expect(repeated(opened)).toEqual([]);
+			const path = layout === 'list' ? '/documents?' : '/documents/stream?';
+			const read = opened.filter((call) => call.startsWith(`GET /api/v1${path}`));
+			expect(read).toHaveLength(1);
+			expect(read[0]).toContain('tag_id=t1');
+		}
+	);
+
+	it.each(['list', 'stream'] as const)(
+		'reads a lens opened by a link only in its own layout (%s)',
+		async (layout) => {
+			rememberLayout(layout === 'list' ? 'stream' : 'list');
+			testPage.url = new URL('http://lekto/ui/documents?lens=l1&tag=t1');
+			const { opened } = await follow({
+				'GET /api/v1/lenses': () => [lensOf({ layout, filter: { tag_ids: ['t1'] } })]
+			});
+			expect(repeated(opened)).toEqual([]);
+			expect(pathsOf(opened).includes('GET /api/v1/documents')).toBe(layout === 'list');
+			expect(pathsOf(opened).includes('GET /api/v1/documents/stream')).toBe(layout === 'stream');
+		}
+	);
 
 	it.each([
 		['the list', ''],
@@ -1604,6 +1635,30 @@ describe('the archive page', () => {
 		}
 	);
 
+	it.each<[string, () => void]>([
+		[
+			'the back button',
+			() => {
+				navigating.type = 'popstate';
+				onTestFinished(() => void (navigating.type = null));
+			}
+		],
+		[
+			'the way back of a document',
+			() => (testPage.state = { words: '', place: { y: 0 }, by: OWNER })
+		]
+	])('shows the whole list one comes back to as it was, by %s', async (_, comeBack) => {
+		rememberFilters({ ...NO_FILTERS, contacts: ['c1'] }, OWNER);
+		comeBack();
+		const api = archiveApi();
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		await waitFor(() => expect(pathsOf(calls(api))).toContain('GET /api/v1/documents'));
+		expect(vi.mocked(goto).mock.calls.some(([url]) => String(url).includes('contact'))).toBe(false);
+		// The next opening finds them again.
+		expect(rememberedFilters(OWNER)).toEqual({ ...NO_FILTERS, contacts: ['c1'] });
+	});
+
 	it('opens with a fact of a link whose kind is what every object has', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?fact=__proto__%3AvalueOf');
 		vi.stubGlobal('fetch', archiveApi());
@@ -2579,7 +2634,7 @@ describe('the page in the link', () => {
 	it('cuts nobody off who goes on before the lenses are read', async () => {
 		const slow = held();
 		await open('?lens=l1', { 'GET /api/v1/lenses': slow.route });
-		await screen.findByText('Seite 1, -document_date');
+		await waitFor(() => expect(slow.asked).toBe(1));
 		navigating.to = { url: new URL('http://lekto/ui/documents/d1') };
 		onTestFinished(() => void (navigating.to = null));
 		vi.mocked(goto).mockClear();
@@ -2587,6 +2642,28 @@ describe('the page in the link', () => {
 		expect(await screen.findByText('Seite 1, relevance')).toBeTruthy();
 		await answered();
 		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('keeps the words of a lens that is not read yet when one filters or sorts', async () => {
+		const slow = held();
+		const lens = lensOf({ layout: 'list', query: 'Strom', filter: { tag_ids: ['t1', 't2'] } });
+		const { user, lists } = await open('?lens=l1&tag=t1&tag=t2', {
+			'GET /api/v1/lenses': slow.route
+		});
+		const chips = await screen.findByRole('group', { name: m.filters_active() });
+		await user.click(
+			within(chips).getByRole('button', { name: m.filter_tag_remove({ name: 't2' }) })
+		);
+		await waitFor(() => expect(testPage.url.search).toBe('?lens=l1&tag=t1'));
+		expect(testPage.state.words).toBeUndefined();
+		await sortByTitle();
+		await waitFor(() => expect(testPage.url.search).toContain('sort=title'));
+		expect(lists()).toBe(0);
+		slow.answer([lens]);
+		expect(await screen.findByText('Seite 1, t1, title')).toBeTruthy();
+		expect(screen.getAllByDisplayValue('Strom').length).toBeGreaterThan(0);
+		await answered();
+		expect(lists()).toBe(1);
 	});
 
 	it('goes for the first when an admin switches the reach, in the same history entry', async () => {
@@ -2733,18 +2810,53 @@ describe('the archive as its search, its sort and its links change', () => {
 		);
 	});
 
-	it('takes over the layout its lens was saved with', async () => {
+	it('takes over the layout and the sort its lens was saved with', async () => {
 		const lens = lensOf();
 		const user = at('/ui/documents?lens=l1', {
 			'GET /api/v1/lenses': () => [lens],
 			'GET /api/v1/documents/stream': () => ({ lanes: [], truncated: false }),
-			'PATCH /api/v1/lenses/l1': () => ({ ...lens, layout: 'stream' })
+			'PATCH /api/v1/lenses/l1': () => ({ ...lens, layout: 'stream', sort: 'title' })
 		});
 		await screen.findByText('Strom');
 		await user.click((await screen.findAllByRole('button', { name: m.lens_edit() }))[0]);
 		const editor = await screen.findByRole('dialog', { name: m.lens_edit() });
 		await user.click(within(editor).getByRole('button', { name: m.save() }));
 		expect(await screen.findByText(m.stream_none())).toBeTruthy();
+		await waitFor(() => expect(testPage.url.search).toBe('?lens=l1&sort=title'));
+	});
+
+	it.each([
+		['the index is not reachable', 'search_index_unavailable', true],
+		['the search fails otherwise', 'search_not_configured', false]
+	] as const)('offers the list without words where %s: %s', async (_, code, offered) => {
+		testPage.state = { words: 'Strom', by: OWNER };
+		const user = at('/ui/documents', {
+			'POST /api/v1/documents/search': () => problem(503, { code })
+		});
+		await screen.findByRole('button', { name: m.retry() });
+		const without = screen.queryByRole('button', { name: m.search_without_words() });
+		expect(without !== null).toBe(offered);
+		if (!without) return;
+		await user.click(without);
+		expect(await screen.findByText('Strom')).toBeTruthy(); // the document, listed
+		expect(testPage.state.words).toBe('');
+	});
+
+	it.each([
+		['the list', {}, true],
+		['a search', { words: 'Strom', by: OWNER }, false]
+	])('counts the documents in the filter bar beside %s: %s, %s', async (_, entry, counted) => {
+		desktop.override(true);
+		onTestFinished(() => desktop.override(null));
+		testPage.state = entry;
+		at('/ui/documents', {
+			'GET /api/v1/documents/facets': () => ({ ...NO_FACETS, total: 200 })
+		});
+		await screen.findByText('Strom');
+		await answered();
+		const bar = within(await screen.findByRole('complementary', { name: m.filters_title() }));
+		const count = bar.queryByText(m.documents_total({ count: '200' }));
+		expect(count !== null).toBe(counted);
 	});
 
 	it('says nothing of the meaning of a search where the installation searches by words', async () => {
