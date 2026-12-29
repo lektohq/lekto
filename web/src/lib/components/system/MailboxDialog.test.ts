@@ -505,6 +505,46 @@ describe('MailboxDialog', () => {
 			});
 		});
 
+		it('asks nothing about what is stored once the sign-in fails', async () => {
+			// The API answers with the name as it stores it.
+			const named = { ...MICROSOFT, name: 'Haushalt neu' };
+			serve({
+				[`PATCH /api/v1/mailboxes/${STORED.id}`]: () => named,
+				[SIGN_IN]: () => problem(500)
+			});
+			const failed = vi.spyOn(toast, 'error').mockReturnValue('');
+			const user = userEvent.setup();
+			open(MICROSOFT);
+			const name = (await screen.findByLabelText(m.field_name())) as HTMLInputElement;
+			await user.type(name, '  neu ');
+			await user.click(await screen.findByRole('button', { name: m.mail_sign_in_again() }));
+			await waitFor(() => expect(failed).toHaveBeenCalledOnce());
+			expect(name.value).toBe(named.name);
+			await user.keyboard('{Escape}');
+			await left('dialog');
+			expect(screen.queryByRole('alertdialog')).toBeNull();
+		});
+
+		it('keeps what is typed while it is saved, and asks about it', async () => {
+			const saving = held();
+			serve({
+				[`PATCH /api/v1/mailboxes/${STORED.id}`]: saving.route,
+				[SIGN_IN]: () => problem(500)
+			});
+			const failed = vi.spyOn(toast, 'error').mockReturnValue('');
+			const user = userEvent.setup();
+			open(MICROSOFT);
+			const name = (await screen.findByLabelText(m.field_name())) as HTMLInputElement;
+			await user.click(await screen.findByRole('button', { name: m.mail_sign_in_again() }));
+			await waitFor(() => expect(saving.asked).toBe(1));
+			await user.type(name, ' 2');
+			saving.answer(MICROSOFT);
+			await waitFor(() => expect(failed).toHaveBeenCalledOnce());
+			expect(name.value).toBe(`${MICROSOFT.name} 2`);
+			await user.keyboard('{Escape}');
+			expect(await screen.findByRole('alertdialog')).toBeTruthy();
+		});
+
 		it.each([
 			['it is saved', `PATCH /api/v1/mailboxes/${STORED.id}`, () => MICROSOFT],
 			['the address is asked for', SIGN_IN, () => ({ authorization_url: AT_PROVIDER })]

@@ -1860,7 +1860,8 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
     it leads: "Anlegen und bei Microsoft anmelden", "Speichern und anmelden", "Speichern und neu
     anmelden" where the access no longer counts, else "Anlegen" or "Speichern"; on the phone
     "Anmelden". The provider sends the browser back to "Eingangskanäle", with a toast or an `Alert`
-    (`caution`) with the reason. Without `LEKTO_PUBLIC_URL` an `Alert` stands in place of the
+    (`caution`) with the reason. "Neu anmelden" stores what was typed first; whoever comes back
+    without having signed in finds the dialog as it opens. Without `LEKTO_PUBLIC_URL` an `Alert` stands in place of the
     address, and the submit only saves.
     "Verbindung testen" (`outline`) with what it found in a
     line beside it (`role="status"`; a change of server, port, encryption, user or password

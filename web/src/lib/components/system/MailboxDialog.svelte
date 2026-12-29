@@ -204,7 +204,9 @@
 	}
 
 	let signingIn = $state(false);
-	/** "Neu anmelden" where the access still counts: what was typed is stored first. */
+	let shell = $state<EditorShell | null>(null);
+	/** "Neu anmelden" where the access still counts: what was typed is stored first. Whoever comes
+	 * back without having signed in finds the dialog as it opens. */
 	async function signInAgain() {
 		if (!mailbox) return;
 		const still = here();
@@ -212,7 +214,7 @@
 		const { name } = dialog.form;
 		signingIn = true;
 		try {
-			await dialog.save();
+			if (await dialog.saveOpen()) shell?.stored();
 			await signIn({ id, name }, still);
 		} catch (error) {
 			reportError(error);
@@ -288,6 +290,7 @@
 </script>
 
 <EditorShell
+	bind:this={shell}
 	bind:open
 	{title}
 	shortTitle={m.mailbox_short()}

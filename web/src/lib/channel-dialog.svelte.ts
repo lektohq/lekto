@@ -119,6 +119,20 @@ export class ChannelDialog<Channel extends { id: string }, Form, Found> {
 		}
 	};
 
+	/** Save a stored channel whose dialog stays open: the form starts anew with what the API
+	 * answered, unless something was typed meanwhile. Whether it did. */
+	saveOpen = async (): Promise<boolean> => {
+		const { channel, formOf, patch, onsaved } = this.#settings;
+		const stored = channel();
+		if (!stored) return false;
+		const sent = JSON.stringify(this.form);
+		const changed = await patch(stored.id, this.form);
+		onsaved(changed);
+		if (JSON.stringify(this.form) !== sent) return false;
+		this.form = formOf(changed);
+		return true;
+	};
+
 	remove = async (): Promise<void> => {
 		const channel = this.#settings.channel();
 		if (!channel) return;
