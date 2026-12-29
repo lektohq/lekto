@@ -230,6 +230,12 @@ _WHOLE_MONTH = rf"(?<![^\W\d_]){_MONTH}(?![^\W\d_])"
 _WEEK_WORD = rf"(?:{_words(WEEK_WORDS)})\.?"
 _QUARTER_WORD = rf"(?:{_words(QUARTER_WORDS)})"
 _QUARTER_SIGN = QUARTER_ABBREVIATION.lower()
+_UNCOUNTED = rf"(?=\d)(?<![\d.])(?<!\b{_QUARTER_SIGN})" + "".join(
+    rf"(?<!\b{re.escape(word)}{gap})"
+    for word in (*WEEK_WORDS, *QUARTER_WORDS)
+    for gap in ("", " ", r"\. ")
+)
+"""Before a day or a month: a number that no word counts (the 4 of `Q4`, the 5 of `KW 5`)."""
 # A month, week or quarter with its year, or without one (`für September`, `KW 38`).
 _PERIOD_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # September 2026, Sept. 2026, september, 2026
@@ -238,7 +244,7 @@ _PERIOD_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
         "month name",
     ),
     # 09/2026, 9.2026 (not inside a date: 01.09.2026)
-    (re.compile(rf"(?<![\d./-])(\d{{1,2}})[./]{_YEAR}(?![\d./])"), "month number"),
+    (re.compile(rf"(?<![/-]){_UNCOUNTED}(\d{{1,2}})[./]{_YEAR}(?![\d./])"), "month number"),
     # 2026-09 (not a date: 2026-09-30)
     (re.compile(rf"(?<![\d./-]){_YEAR}-(\d{{1,2}})(?![\d]|[-/]\d)"), "iso month"),
     # KW 38/2026, KW 38 2026, Kalenderwoche 38, week 38, 2026
@@ -270,7 +276,7 @@ _FIRST_DAY = (
     # 28.08.
     r"(?<![\d.])(?P<first>\d{1,2})\.(?P<first_month>\d{1,2})\.?",
     # 28., 28. August
-    rf"(?<![\d.])(?P<first>\d{{1,2}}){_ORDINAL}(?:\s*{_month_name('first_month')})?",
+    rf"{_UNCOUNTED}(?P<first>\d{{1,2}}){_ORDINAL}(?:\s*{_month_name('first_month')})?",
 )
 _LAST_DAY = (
     # 27.09.2026
@@ -302,7 +308,8 @@ _SPAN_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # 08/2026 - 10/2026, 08 bis 10/2026 (`08-10/2026` is a date)
     (
         re.compile(
-            rf"(?<![\d./-])(?P<first>\d{{1,2}})(?:[./]{_given_year('first_year')}|(?!-)){_TO}"
+            rf"(?<![/-]){_UNCOUNTED}(?P<first>\d{{1,2}})"
+            rf"(?:[./]{_given_year('first_year')}|(?!-)){_TO}"
             rf"(?P<last>\d{{1,2}})[./]{_given_year('year')}(?![\d./])"
         ),
         "month",
@@ -346,12 +353,17 @@ _SPAN_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
 )
 _GAP = re.compile(_TO)
+# 28.08., 28. August
+_YEARLESS_DAY = re.compile(
+    rf"(?<![\d.])\d{{1,2}}(?:\.\d{{1,2}}\.(?!\d)|{_ORDINAL}\s*{_WHOLE_MONTH})"
+)
 
 
 @dataclass(frozen=True)
 class _Found:
     """A period written in a text, where it stands, and whether its year was assumed; without
-    `period`, a span the calendar does not have (`31.09.-30.10.2026`)."""
+    `period`, a span the calendar does not have (`31.09.-30.10.2026`) or no pattern reads
+    (`_unread`)."""
 
     start: int
     end: int
@@ -395,6 +407,20 @@ def _periods(text: str, reference: date | None = None) -> list[_Found]:
             if item is not None:
                 found.append(_Found(match.start(), match.end(), *item))
     return found
+
+
+def _unread(text: str, found: list[_Found]) -> Iterator[_Found]:
+    """The spans in `text` that `found` lacks, such as those between two kinds of periods
+    (`Q4 bis 31.01.2027`, `September bis 31.10.2026`): neither end is the period written."""
+    ends = [(start, end) for start, end, _ in _dated(text)]
+    for pattern in (_YEARLESS_DAY, *(pattern for pattern, _ in _PERIOD_PATTERNS)):
+        ends.extend(match.span() for match in pattern.finditer(text))
+    whole = {(item.start, item.end) for item in found}
+    for start, before in ends:
+        gap = _GAP.match(text, before)
+        for after, end in ends if gap else ():
+            if gap and after == gap.end() and (start, end) not in whole:
+                yield _Found(start, end, None)
 
 
 def _spans(kind: str, parts: dict[str, str | None]) -> list[Period]:
@@ -491,11 +517,13 @@ def read_period(
     `01.09.-30.09.2026`, `28. August bis 27. September 2026`, `Q1 bis Q3 2026`, one date as that
     day), and whether its year was assumed: a month, week or quarter without one takes the year
     of `reference` (the document date). Readings inside another one do not count (the days of a
-    span, the year of a month); None if there is none, more than one is left, or the calendar
-    does not have the span. A two-digit year
+    span, the year of a month); None if there is none, more than one is left, or the span is one
+    the calendar does not have or no pattern reads (`_unread`). A two-digit year
     (`01.09.-30.09.26`) leaves its two readings at one place: of those, the one nearest to
     `received` (the day the document came in) counts; without `received`, none."""
-    found = _periods(normalise(raw), reference)
+    text = normalise(raw)
+    found = _periods(text, reference)
+    found.extend(_unread(text, found))
     outer = [
         item
         for item in found
