@@ -418,6 +418,50 @@ def test_a_span_the_calendar_does_not_have_is_no_reading(raw: str) -> None:
     assert read_period(raw, DOCUMENT_DATE, received=DOCUMENT_DATE) is None
 
 
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "Q4 bis 31.01.2027",
+        "Q4 2026 bis 31.01.2027",
+        "1. Quartal bis 30.06.2026",
+        "Quartal 4 bis 31. Januar 2027",
+        "KW 5 bis 28.02.2026",
+        "5. KW - 28.02.2026",
+        "September bis 31.10.2026",
+        "2025 bis 31.01.2026",
+        "Q4 bis 10/2026",
+        "September bis 10/2026",
+        "1. Quartal bis Q3 2026",
+        "01.10.2026 bis Q4",
+        "01.10.2026 bis Dezember",
+        "01.10.2026 bis 31.12.",
+        "15.10. bis Dezember 2026",
+        "28. August bis September 2026",
+    ],
+)
+def test_a_span_no_pattern_reads_is_not_read_as_one_of_its_ends(raw: str) -> None:
+    assert read_period(raw) is None
+    assert read_period(raw, DOCUMENT_DATE, received=DOCUMENT_DATE) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "never"),
+    [
+        ("Q4 bis 31.01.2027", _span("2027-01-04", "2027-01-31")),
+        ("Quartal 4 bis 31. Januar 2027", _span("2027-01-04", "2027-01-31")),
+        ("KW 5 bis 28.02.2026", _span("2026-02-05", "2026-02-28")),
+        ("Kalenderwoche 15 bis 30.04.2026", _span("2026-04-15", "2026-04-30")),
+        ("KW. 5 bis 28.02.2026", _span("2026-02-05", "2026-02-28")),
+        ("Q4 bis 10/2026", _span("2026-04-01", "2026-10-31")),
+        ("KW 8 bis 10/2026", _span("2026-08-01", "2026-10-31")),
+        ("Q4/2026", Period.month(2026, 4)),
+        ("KW 8/2026", Period.month(2026, 8)),
+    ],
+)
+def test_a_number_that_a_word_counts_is_no_day_and_no_month(text: str, never: Period) -> None:
+    assert not DocumentText(f"Abrechnungszeitraum {text}, Kunde 4711").has_period(never)
+
+
 def test_two_months_beside_each_other_are_no_span() -> None:
     assert read_period("August und Oktober 2026", DOCUMENT_DATE) is None
     text = DocumentText("Bestellt am 28. August, geliefert am 27. September 2026")
