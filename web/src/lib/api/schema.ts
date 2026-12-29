@@ -7316,7 +7316,6 @@ export interface components {
 		ExtractContext: {
 			/**
 			 * Contract
-			 * @default extract-ext-1
 			 * @constant
 			 */
 			contract: 'extract-ext-1';
@@ -13214,7 +13213,6 @@ export interface components {
 		ProposeContext: {
 			/**
 			 * Contract
-			 * @default propose-ext-1
 			 * @constant
 			 */
 			contract: 'propose-ext-1';
@@ -14740,7 +14738,6 @@ export interface components {
 			id: string;
 			/**
 			 * Type
-			 * @default rule.ask
 			 * @constant
 			 */
 			type: 'rule.ask';
@@ -15216,7 +15213,6 @@ export interface components {
 			id: string;
 			/**
 			 * Type
-			 * @default rule.send
 			 * @constant
 			 */
 			type: 'rule.send';

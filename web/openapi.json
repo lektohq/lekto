@@ -44697,8 +44697,7 @@
           "contract": {
             "type": "string",
             "const": "extract-ext-1",
-            "title": "Contract",
-            "default": "extract-ext-1"
+            "title": "Contract"
           },
           "task": {
             "$ref": "#/components/schemas/ModelCallTask"
@@ -44735,6 +44734,7 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "contract",
           "task",
           "document",
           "document_type",
@@ -56949,8 +56949,7 @@
           "contract": {
             "type": "string",
             "const": "propose-ext-1",
-            "title": "Contract",
-            "default": "propose-ext-1"
+            "title": "Contract"
           },
           "task": {
             "$ref": "#/components/schemas/ModelCallTask"
@@ -57038,6 +57037,7 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "contract",
           "task",
           "document",
           "contacts",
@@ -59254,8 +59254,7 @@
           "type": {
             "type": "string",
             "const": "rule.ask",
-            "title": "Type",
-            "default": "rule.ask"
+            "title": "Type"
           },
           "occurred_at": {
             "type": "string",
@@ -59302,6 +59301,7 @@
         "type": "object",
         "required": [
           "id",
+          "type",
           "occurred_at",
           "document_id",
           "rule",
@@ -60229,8 +60229,7 @@
           "type": {
             "type": "string",
             "const": "rule.send",
-            "title": "Type",
-            "default": "rule.send"
+            "title": "Type"
           },
           "occurred_at": {
             "type": "string",
@@ -60261,6 +60260,7 @@
         "type": "object",
         "required": [
           "id",
+          "type",
           "occurred_at",
           "document_id",
           "rule"
