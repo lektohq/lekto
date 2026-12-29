@@ -305,6 +305,16 @@ describe('the page of what was shared', () => {
 		expect(goto).toHaveBeenCalledWith('/ui/share', { replace: true });
 	});
 
+	it('says that a share came while the app could not take it', async () => {
+		goTo('/ui/share?missed');
+		waits();
+		render(Page);
+		await pass();
+
+		expect(screen.getByText(m.share_missed())).toBeTruthy();
+		expect(goto).toHaveBeenCalledWith('/ui/share', { replace: true });
+	});
+
 	it('names how many shared files the limits of the device left out', async () => {
 		goTo(`/ui/share?id=${ID}&left=3`);
 		render(Page);

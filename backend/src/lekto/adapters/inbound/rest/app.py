@@ -61,7 +61,7 @@ from lekto.adapters.inbound.rest.events import EventHub
 from lekto.adapters.inbound.rest.headers import NO_FRAMES, NO_REFERRER
 from lekto.adapters.inbound.rest.middleware import Compress, LimitRequestBody, NoStore
 from lekto.adapters.inbound.rest.paths import HEALTH_PATH, LOGIN_PATH, PREFIX
-from lekto.adapters.inbound.rest.ui import UI_PREFIX, ui_routes
+from lekto.adapters.inbound.rest.ui import SHARE_PATH, UI_PREFIX, ui_routes
 from lekto.adapters.inbound.rest.upload import form_routes
 from lekto.adapters.inbound.rest.version import API_VERSION
 from lekto.adapters.inbound.waiting import dispatch_events
@@ -191,8 +191,9 @@ def create_app(context: ApiContext, mounts: Sequence[Mount] = ()) -> FastAPI:
     app.add_middleware(
         LimitRequestBody,
         limit=context.max_request_size,
-        # The forms with files and the answers to tasks have limits of their own.
-        exempt={*form_routes(app.routes), ("POST", PREFIX + TASK_RESULT)},
+        # The forms with files and the answers to tasks have limits of their own; nothing reads
+        # what a phone shares.
+        exempt={*form_routes(app.routes), ("POST", PREFIX + TASK_RESULT), ("POST", SHARE_PATH)},
         # The sign-in reads at most `LOGIN_MAX_BODY`.
         limits={("POST", LOGIN_PATH): account.LOGIN_MAX_BODY},
     )
