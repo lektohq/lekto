@@ -159,7 +159,7 @@ async function squeezed(page: Page) {
 }
 
 /** The texts of `root` that stick out sideways of the box that holds them, also where a card
- * cuts them off and the page grows no wider. */
+ * cuts them off and the page grows no wider, and those of which a box shows nothing. */
 async function spilled(root: Locator) {
 	return root.evaluate((root) => {
 		const found = new Set<string>();
@@ -181,6 +181,10 @@ async function spilled(root: Locator) {
 				if (overflowX !== 'visible') {
 					left = Math.max(left, edges.left);
 					right = Math.min(right, edges.right);
+					if (right <= left) {
+						found.add(`"${text.data.trim().slice(0, 40)}" is cut off whole`);
+						break;
+					}
 				} else if (left < edges.left - 1 || right > edges.right + 1) {
 					found.add(`"${text.data.trim().slice(0, 40)}" sticks out of its box`);
 					break;
