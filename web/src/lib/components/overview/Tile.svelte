@@ -39,11 +39,16 @@
 	class="relative flex flex-col gap-3 max-sm:gap-2 max-sm:p-4"
 	aria-label={title}
 >
-	<!-- A title too long for its tile on a phone breaks with a hyphen, never off mid-word
-	     (web/DESIGN.md, "Typography"); icon and chevron stay on its first line. -->
-	<div class="flex items-start gap-2 text-muted-foreground">
+	<!-- On a narrow phone the title has a line of its own, under icon and chevron. One still too
+	     long for its tile breaks with a hyphen, never off mid-word (web/DESIGN.md, "Typography");
+	     icon and chevron stay on its first line. -->
+	<div class="flex items-start gap-2 text-muted-foreground max-[390px]:flex-wrap">
 		<Icon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-		<Card.Title class="min-w-0 hyphens-auto text-foreground">{title}</Card.Title>
+		<Card.Title
+			class="min-w-0 hyphens-auto text-foreground max-[390px]:order-last max-[390px]:basis-full"
+		>
+			{title}
+		</Card.Title>
 		<ChevronRight class="ms-auto mt-0.5 size-4 shrink-0 sm:hidden" aria-hidden="true" />
 	</div>
 	{#if problem}

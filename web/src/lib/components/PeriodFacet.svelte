@@ -403,7 +403,7 @@
 {/snippet}
 
 <div class="flex flex-col gap-2.5">
-	<div class="grid grid-cols-3 gap-1">
+	<div class="grid grid-cols-3 gap-1 max-[360px]:grid-cols-[auto_auto_auto]">
 		{#each RELATIVE_PERIODS as quick (quick)}
 			{@const active = period.period === quick}
 			<Chip

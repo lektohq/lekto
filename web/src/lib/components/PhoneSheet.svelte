@@ -138,7 +138,7 @@
 		</div>
 		{@render children()}
 		{#if footer}
-			<Sheet.Footer class="flex-row border-t py-3">{@render footer()}</Sheet.Footer>
+			<Sheet.Footer class="flex-row flex-wrap border-t py-3">{@render footer()}</Sheet.Footer>
 		{/if}
 	</Sheet.Content>
 </Sheet.Root>

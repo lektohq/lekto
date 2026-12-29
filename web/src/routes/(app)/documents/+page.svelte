@@ -1072,7 +1072,9 @@ row of filters, on a desktop narrow by the title. -->
 	<form
 		role="search"
 		novalidate
-		class={compact ? cn('w-64', places.title) : cn('flex min-w-0 flex-1', places.phone)}
+		class={compact
+			? cn('w-64', places.title)
+			: cn('flex min-w-0 flex-1 max-[360px]:basis-full', places.phone)}
 		onsubmit={(event) => {
 			event.preventDefault();
 			search(text.trim());
@@ -1347,7 +1349,7 @@ is its own. -->
 				bind:this={toolRow}
 				bind:offsetHeight={toolRowHeight}
 				class={[
-					'-mx-4 -my-2 flex items-center justify-end gap-2 bg-background px-4 py-2 sm:-mx-8 sm:px-8 lg:hidden',
+					'-mx-4 -my-2 flex items-center justify-end gap-2 bg-background px-4 py-2 max-[360px]:flex-wrap sm:-mx-8 sm:px-8 lg:hidden',
 					rowStuck && !rowAside.hidden ? 'border-b' : 'border-b border-transparent',
 					!barOnTop && 'sticky top-16 z-30 motion-safe:transition-transform',
 					rowAside.hidden && '-translate-y-full'

@@ -112,7 +112,8 @@
 					{#each section.items as item (item.last.id)}
 						<Card.Root as="li" size="row" class="flex flex-wrap items-center gap-3">
 							<CalendarClock class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-							<div class="flex min-w-0 flex-1 flex-col gap-1">
+							<!-- Beside a text narrower than this, the date goes below it. -->
+							<div class="flex min-w-0 grow basis-32 flex-col gap-1">
 								<span class="flex flex-wrap items-center gap-2 font-medium">
 									<span class="min-w-0">
 										{item.contact.name} · {item.document_type.name}
@@ -143,7 +144,7 @@
 									({formatDate(item.last.document_date)})
 								</span>
 							</div>
-							<div class="flex flex-col items-end gap-0.5 text-right">
+							<div class="ml-auto flex flex-col items-end gap-0.5 text-right">
 								<span class="text-sm font-semibold {item.state === 'overdue' ? TONE_TEXT.red : ''}">
 									{item.state === 'ended'
 										? m.expected_was({ date: formatDate(item.next_date) })

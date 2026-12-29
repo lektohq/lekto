@@ -956,7 +956,8 @@ list pages the same way (see [Lists](#lists)).
   and "Fertig".
 - **Sheet from the bottom:** `PhoneSheet`, on `ui/sheet` with `side="bottom"`: a grab handle,
   the title and its close button (an X, "Fertig") fixed on top, 85 % of the screen high (the
-  maintenance, whose rows stay, as high as it needs up to that: `fit`), what stays at the bottom in `footer`;
+  maintenance, whose rows stay, as high as it needs up to that: `fit`), what stays at the bottom in
+  `footer`, whose buttons go below each other where they do not fit;
   `text-base`; no field takes the focus when it opens (the sheet itself does). Pulled down by the
   handle or the title it follows the finger and closes past 96 px or when flicked, else it springs
   back; the close button stays the way for everyone. The pickers (`PickerShell`, `TagPickerDialog`)
@@ -1246,7 +1247,8 @@ started a job. Badges on a tile are not links. The way to the
 documents is no tile: "Zu den Dokumenten" (`outline`, `FileText`) stands in the page's head.
 While a tile loads it shows a `Skeleton` in the place of the number.
 
-On the phone a tile stays flat: padding `p-4`, the word beside the number
+On the phone a tile stays flat: padding `p-4`, below 390 px its name under icon and chevron, on a
+line of its own; the word beside the number
 (under it only where it does not fit), a lane's badge with icon and number, its word for screen
 readers, all lanes in one row; a failed kind is cut short, "Kein Worker nimmt Jobs" wraps. The
 whole tile is the way there: the link takes the tile (`absolute inset-0`), its words for screen
@@ -2281,7 +2283,8 @@ The documents list keeps its tools and the group at hand:
   titles stick below the bar. In the document the tools follow the title and the search;
   their holder of no height is placed before the head by
   `order`, where it sticks.
-- **Below the desktop**: the row of search, filters, sort, "Auswählen" and layout sticks below
+- **Below the desktop**: the row of search, filters, sort, "Auswählen" and layout (below 360 px
+  the search on a line of its own above the rest) sticks below
   the header (`top-16`, across the page, `bg-background`, a line below once it stands there).
   Scrolling down it steps aside behind the header, scrolling up it comes back
   (`sticky-head.ts`): only once it stands at the top, not for a few pixels, never while one types
