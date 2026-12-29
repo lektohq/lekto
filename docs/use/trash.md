@@ -76,6 +76,9 @@ red, before any model reads it. The inbox offers:
 - **Discard**: the new one goes at once, for good, with its origin and its details; Lekto asks
   first, because this cannot be undone.
 
+[Uploading a new version](documents.md#versions) of the new document, or
+[editing its PDF](documents.md#editing-the-pdf), takes it in as well.
+
 Restoring a document is refused while its file lies in Lekto again: every file exists once.
 
 ## Spaces and users

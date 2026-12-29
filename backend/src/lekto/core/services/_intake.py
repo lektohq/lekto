@@ -17,7 +17,16 @@ from lekto.core.domain.documents import Document, Sha256
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import DocumentId, UserId
 from lekto.core.domain.json_value import JsonObject
-from lekto.core.domain.pipeline import TRIGGER_UPLOAD, Node, NodeResult, NodeRun, Outcome
+from lekto.core.domain.pipeline import (
+    ACTOR,
+    PERSON,
+    TRIGGER_UPLOAD,
+    Node,
+    NodeResult,
+    NodeRun,
+    Outcome,
+    ProcessingHistory,
+)
 from lekto.core.domain.versions import DocumentVersion, VersionKind
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
@@ -197,16 +206,21 @@ async def store_new_version(
     kind: VersionKind,
     created_by: UserId,
     detail: JsonObject,
+    pipeline_version: str,
     now: datetime,
 ) -> list[str]:
     """Make the file `sha256` the document's original as its next version, numbered after its
-    last (`Document.new_version`), and start its run anew: the tasks of the runs before end.
+    last (`Document.new_version`), and start its run anew: the tasks of the runs before end. One
+    held for the trash is taken in with it, by `created_by`.
 
     Returns the keys of the earlier version's derivatives. The caller deletes them
     (`delete_derivatives`) when nothing but the commit is left to fail."""
     versions = await uow.document_versions.of_document(document.id)
     pages = document.page_count
+    held = document.held_for_trash
     document.new_version(sha256, filename, media_type, now)
+    if held:
+        await log_taken_in(uow, document, created_by, version=pipeline_version, now=now)
     await uow.document_versions.add(
         DocumentVersion(
             document_id=document.id,
@@ -222,6 +236,26 @@ async def store_new_version(
     )
     await start_run(uow, document, now)
     return derivative_keys(document.id, pages)
+
+
+async def log_taken_in(
+    uow: UnitOfWork, document: Document, actor: UserId, *, version: str, now: datetime
+) -> None:
+    """Append that `actor` took in the document held for the trash (`Document.take_in`): its
+    receive node is done in the current run, with what it had received."""
+    held = ProcessingHistory(await uow.processing_log.list_for(document.id)).latest(Node.RECEIVE)
+    await uow.processing_log.append(
+        NodeRun.beside(
+            document.id,
+            document.processing.run,
+            node=Node.RECEIVE,
+            model_version=PERSON,
+            input={ACTOR: str(actor)},
+            output={} if held is None else held.result.output,
+            version=version,
+            now=now,
+        )
+    )
 
 
 async def start_run(uow: UnitOfWork, document: Document, now: datetime) -> None:

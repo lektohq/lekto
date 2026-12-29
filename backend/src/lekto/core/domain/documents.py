@@ -564,6 +564,11 @@ class Document:
         InvalidTransitionError (`no_trashed_twin`) if it is not held so."""
         if not self.held_for_trash:
             raise InvalidTransitionError(because(ReasonCode.NO_TRASHED_TWIN, id=str(self.id)))
+        return self._run_held((), now)
+
+    def _run_held(self, nodes: Iterable[Node], now: datetime) -> tuple[Node, ...]:
+        """Start a new run of `nodes` for a document held for the trash: its receive node counts
+        as done. Returns the nodes due now."""
         state = self.processing.nodes[Node.RECEIVE]
         self.processing.nodes[Node.RECEIVE] = NodeState(
             status=NodeStatus.DONE,
@@ -571,7 +576,7 @@ class Document:
             started_at=state.started_at or now,
             finished_at=now,
         )
-        due = self._reset((), now)
+        due = self._reset(nodes, now)
         self._record(
             NodeCompleted(
                 document_id=self.id,
@@ -624,8 +629,9 @@ class Document:
         """A new version of its original came in (a person replaced the file or edited the
         pages, `domain.versions`): it names that file now, and processing runs every node after
         receiving again (the pages too, which run beside OCR), in a run that keeps what a person
-        confirmed and ends in the inbox (`Processing.new_version`). Also after a failure.
-        InvalidTransitionError while it is processed; returns the nodes that are due now."""
+        confirmed and ends in the inbox (`Processing.new_version`). Also after a failure; one
+        held for the trash is taken in with it (`take_in`). InvalidTransitionError while it is
+        processed; returns the nodes that are due now."""
         self.require_idle()
         filename = require_name(original_filename, "original filename", max_length=None)
         kind = require_name(media_type, "media type", max_length=None)
@@ -633,7 +639,8 @@ class Document:
         self.page_count = None
         self.processing.vision = False
         self.processing.vision_by_setting = True
-        due = self._reset(Node.RECEIVE.descendants, now)
+        run = self._run_held if self.held_for_trash else self._reset
+        due = run(Node.RECEIVE.descendants, now)
         self.processing.new_version = True
         return due
 

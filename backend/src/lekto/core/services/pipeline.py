@@ -53,10 +53,8 @@ from lekto.core.domain.permissions import (
     document_access,
 )
 from lekto.core.domain.pipeline import (
-    ACTOR,
     CHOSEN_SPACE,
     NODES,
-    PERSON,
     Lane,
     Node,
     NodeResult,
@@ -104,6 +102,7 @@ from lekto.core.services._intake import (
     Originals,
     delete_derivatives,
     log_run,
+    log_taken_in,
     media_type_of,
     start_run,
     store_new_version,
@@ -569,20 +568,8 @@ class PipelineService:
             document, _ = await controllable_document(uow, user, id, Action.CONTROL_PROCESSING)
             access = await access_to(uow, user, document)
             now = self._clock.now()
-            held = ProcessingHistory(await uow.processing_log.list_for(id)).latest(Node.RECEIVE)
             document.take_in(now)
-            await uow.processing_log.append(
-                NodeRun.beside(
-                    document.id,
-                    document.processing.run,
-                    node=Node.RECEIVE,
-                    model_version=PERSON,
-                    input={ACTOR: str(user.id)},
-                    output={} if held is None else held.result.output,
-                    version=self._version,
-                    now=now,
-                )
-            )
+            await log_taken_in(uow, document, user.id, version=self._version, now=now)
             await self._restart(uow, document)
         return DocumentView(document, access)
 
@@ -642,6 +629,7 @@ class PipelineService:
                 kind=VersionKind.REPLACED,
                 created_by=actor.id,
                 detail={},
+                pipeline_version=self._version,
                 now=now,
             )
             await delete_derivatives(self._store, stale)
