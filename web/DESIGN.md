@@ -122,8 +122,9 @@ The scale is defined in `@theme`. Use these steps only:
 - **Long words** (German compounds) break with hyphens: titles use `hyphens-auto` and `<html lang>`
   follows the UI language. A title is never cut mid-word without hyphenation. A name somebody gives
   may be one long word, and never sticks out of its box: in a text that wraps it breaks
-  (`break-words`, which the heads of a page, a row and a dialog hand on), clamped in a column
-  that aligns at the start (`items-start`) with `max-w-full` as well; a button with a name in it
+  (`overflow-wrap` at the `body`, no class of its own), clamped in a column
+  that aligns at the start (`items-start`) with `max-w-full` as well; in a row the box gives way
+  with `min-w-0`, or its words break with `wrap-anywhere`; a button with a name in it
   wraps, a badge cuts it. Words for a screen reader in a text that is cut off stand in a `relative`
   box there, so that they are cut off with it.
 
@@ -866,7 +867,7 @@ never the button alone.
 **Detail list** (`DetailList`): a few facts of one thing, each a label and a
 value, where a table would be too much: the origin of a mail (`OriginCard`), what a file says of
 itself (`DocumentFiles`). A `<dl>` as a grid: the labels in a column of 7.5 rem,
-`text-muted-foreground`, the values beside them breaking where they must (`break-words`),
+`text-muted-foreground`, the values beside them breaking where they must,
 `text-sm`, `gap-x-3 gap-y-1.5`. A fact without a value is left out, not shown empty. The card
 around it gives the padding (`px-1 pb-1` in a `sm` card, `px-4 pb-4` otherwise). A value is text, or a snippet where
 it shows more than words (chips, a value before and after).

@@ -40,7 +40,7 @@
 			<span class="text-xs text-muted-foreground">
 				{m.proposal_rejected_by({ name: decider, date: day(proposal.decided_at) })}
 			</span>
-			<span class="rounded-lg bg-muted px-2.5 py-1.5 text-sm break-words">{proposal.note}</span>
+			<span class="rounded-lg bg-muted px-2.5 py-1.5 text-sm">{proposal.note}</span>
 		{:else}
 			<span class="text-xs text-muted-foreground">
 				{m.proposal_rejected_silently({ name: decider, date: day(proposal.decided_at) })}

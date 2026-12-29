@@ -303,17 +303,14 @@
 									</span>
 									<span
 										role="cell"
-										class={[
-											'border-b py-1.5 pr-2 break-words',
-											taken && 'text-muted-foreground line-through'
-										]}
+										class={['border-b py-1.5 pr-2', taken && 'text-muted-foreground line-through']}
 									>
 										{settingValue(setting, { kind: thing.kind, settings: origin.here, fields })}
 									</span>
 									<span
 										role="cell"
 										class={[
-											'border-b py-1.5 break-words',
+											'border-b py-1.5',
 											changing && !taken && 'text-muted-foreground line-through'
 										]}
 									>

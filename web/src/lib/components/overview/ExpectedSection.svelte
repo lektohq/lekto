@@ -114,7 +114,7 @@
 							<CalendarClock class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
 							<div class="flex min-w-0 flex-1 flex-col gap-1">
 								<span class="flex flex-wrap items-center gap-2 font-medium">
-									<span class="min-w-0 break-words">
+									<span class="min-w-0">
 										{item.contact.name} · {item.document_type.name}
 									</span>
 									{#if item.number}

@@ -90,14 +90,14 @@
 	{#if logo?.source === 'uploaded'}
 		<span>{m.logo_uploaded({ date: formatDate(logo.stored_at) })}</span>
 	{:else if logo?.source === 'fetched'}
-		<span class="break-words">
+		<span>
 			{m.logo_fetched({ domain: logo.domain ?? '', date: formatDate(logo.stored_at) })}
 		</span>
 	{:else}
 		<span class="text-muted-foreground">{m.logo_none()}</span>
 	{/if}
 	{#if failure}
-		<span class="text-xs break-words text-muted-foreground">
+		<span class="text-xs text-muted-foreground">
 			{m.logo_failed({
 				domains: failure.domains.join(', '),
 				date: formatDate(failure.failed_at)

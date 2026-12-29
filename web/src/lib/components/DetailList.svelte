@@ -33,7 +33,7 @@
 	<!-- Keyed by place. -->
 	{#each rows as row, index (index)}
 		<dt class="text-muted-foreground">{row[0]}</dt>
-		<dd class="break-words">
+		<dd>
 			{#if row.length === 3}{@render row[1](
 					row[2]
 				)}{:else if typeof row[1] === 'string'}{row[1]}{:else}{@render row[1]()}{/if}

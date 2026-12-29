@@ -1055,7 +1055,7 @@
 
 {#snippet snippetLine(item: Item)}
 	{#if item.snippet.length > 0}
-		<span class="line-clamp-2 text-sm break-words text-muted-foreground">
+		<span class="line-clamp-2 text-sm text-muted-foreground">
 			{#each item.snippet as part, index (index)}
 				{#if part.match}
 					<Mark>{part.text}</Mark>

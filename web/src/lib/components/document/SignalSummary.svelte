@@ -15,7 +15,7 @@
 
 {#each rows as row, rowIndex (rowIndex)}
 	<dt class="text-muted-foreground">{row.label}</dt>
-	<dd class="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 break-words">
+	<dd class="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5">
 		{#each row.items as item, index (index)}
 			<span>{item.text}</span>
 		{/each}

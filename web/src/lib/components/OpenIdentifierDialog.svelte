@@ -195,7 +195,7 @@
 								</span>
 							</div>
 							{#if place.excerpt}
-								<p class="rounded-xl bg-surface px-3 py-2 text-meta break-words">
+								<p class="rounded-xl bg-surface px-3 py-2 text-meta">
 									{place.excerpt.before}<Mark>{place.excerpt.match}</Mark>{place.excerpt.after}
 								</p>
 							{:else}

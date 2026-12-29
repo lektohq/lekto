@@ -113,10 +113,7 @@
 			aria-describedby="{id}-value"
 			class="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-input bg-muted/50 px-3 py-2 text-left text-sm transition-colors hover:bg-muted sm:min-h-9"
 		>
-			<span
-				id="{id}-value"
-				class={cn('min-w-0 break-words', shown === null && 'text-muted-foreground')}
-			>
+			<span id="{id}-value" class={cn('min-w-0', shown === null && 'text-muted-foreground')}>
 				{shown ?? m.value_unset()}
 			</span>
 			<Lock class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />

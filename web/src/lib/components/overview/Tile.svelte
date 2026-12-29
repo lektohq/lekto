@@ -43,7 +43,7 @@
 	     (web/DESIGN.md, "Typography"); icon and chevron stay on its first line. -->
 	<div class="flex items-start gap-2 text-muted-foreground">
 		<Icon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-		<Card.Title class="min-w-0 break-words hyphens-auto text-foreground">{title}</Card.Title>
+		<Card.Title class="min-w-0 hyphens-auto text-foreground">{title}</Card.Title>
 		<ChevronRight class="ms-auto mt-0.5 size-4 shrink-0 sm:hidden" aria-hidden="true" />
 	</div>
 	{#if problem}

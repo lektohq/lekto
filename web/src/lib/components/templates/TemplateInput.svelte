@@ -226,7 +226,7 @@
 	</p>
 	{#if example && reference && shown && !error}
 		<!-- What it gives with the newest document of the types: as the field reads it. -->
-		<p class="text-sm break-words">
+		<p class="text-sm">
 			<PreviewLine preview={shown} title={reference.title} {date} {fields}>
 				{#snippet children(rendered)}
 					<span class="font-medium">
