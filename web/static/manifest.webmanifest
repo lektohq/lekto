@@ -2,6 +2,11 @@
 	"id": "/ui/",
 	"name": "Lekto",
 	"short_name": "Lekto",
+	"lang": "en",
+	"description": "Reads your documents, files them and finds them again.",
+	"description_localized": {
+		"de": "Liest Deine Dokumente, legt sie ab und findet sie wieder."
+	},
 	"start_url": "/ui/",
 	"scope": "/",
 	"display": "standalone",
@@ -31,6 +36,18 @@
 			"sizes": "any",
 			"type": "image/svg+xml",
 			"purpose": "any"
+		}
+	],
+	"shortcuts": [
+		{
+			"name": "Inbox",
+			"name_localized": { "de": "Posteingang" },
+			"url": "/ui/inbox"
+		},
+		{
+			"name": "Documents",
+			"name_localized": { "de": "Dokumente" },
+			"url": "/ui/documents"
 		}
 	],
 	"share_target": {

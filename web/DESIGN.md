@@ -2397,7 +2397,9 @@ worker, and Lekto works as a website.
 - **Manifest** (`static/manifest.webmanifest`): "Lekto", starts at `/ui/`, scope `/`,
   `standalone`. Icons, rendered from
   `favicon.svg`: the owl's head alone at 192 and 512 px, a maskable one on the panel tone with
-  the owl inside the safe circle, and the favicon itself.
+  the owl inside the safe circle, and the favicon itself. What the app is and its shortcuts
+  ("Posteingang", "Dokumente": a long press on its icon) stand there in English with the German
+  beside it (`…_localized`, which Chrome and Edge read from 148 on).
 - **The colour of the bars** (`theme-color`) is the header's ground, `--card`, light or dark as
   the app shows itself: `static/theme.js` before the first paint, `lib/theme-color.ts` after.
 - **What the device keeps:** the service worker (`src/service-worker/`) keeps, of one version
