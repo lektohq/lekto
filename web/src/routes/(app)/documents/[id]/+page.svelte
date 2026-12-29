@@ -159,7 +159,11 @@
 	// An answer for a document the page has left behind, or one overtaken by a later request
 	// (several events arrive at once), must not replace the current state.
 	const nextLoad = latest();
+	// A burst of events reads the document once after it; so does an action of the page, whose own
+	// event comes with it.
+	const reload = coalesced(() => void load());
 	async function load() {
+		reload.cancel();
 		const wanted = id;
 		const newest = nextLoad();
 		const current = () => wanted === id && newest();
@@ -363,8 +367,6 @@
 			graph = value.nodes;
 			vision = value.vision;
 		}, reportError);
-		// A burst of events loads the document once after it.
-		const reload = coalesced(() => void load());
 		const rereadInbox = coalesced(readInbox);
 		const rereadList = coalesced(readList);
 		const stop = events.subscribe((event) => {
@@ -565,7 +567,7 @@
 			list={listed}
 			{vision}
 			{reading}
-			onchanged={load}
+			onchanged={reload}
 			onleave={() => (leaving = true)}
 			onmerged={replaced}
 		/>
@@ -738,14 +740,14 @@
 				</div>
 			</div>
 		{:else if tab === 'properties'}
-			<KeepingCard {document} {lookup} {editable} onchanged={load} />
+			<KeepingCard {document} {lookup} {editable} onchanged={reload} />
 			<DocumentFiles
 				documentId={id}
 				document={document ?? undefined}
 				title={document?.title}
 				{lookup}
 				{editable}
-				onchanged={load}
+				onchanged={reload}
 			/>
 		{:else if tab === 'processing'}
 			<div class="lg:min-h-0 lg:flex-1">

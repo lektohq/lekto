@@ -53,6 +53,7 @@ import { streamEvents } from '#lib/testing/events.ts';
 import { elapse, elapseUntil, fakeTime, settled } from '#lib/testing/time.ts';
 
 type Document = components['schemas']['DocumentDetails'];
+type NodeOutcome = Parameters<typeof nodeState>[1];
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
@@ -179,10 +180,16 @@ describe('a short id', () => {
 		expect(calls(api)).not.toContain('GET /api/v1/documents/9b653410');
 	});
 
-	it('shows none it does not find', async () => {
+	it.each([
+		['none', []],
+		['two', ['doc-1', 'doc-2']]
+	])('shows no document where it names %s', async (_, ids) => {
 		goTo('/ui/documents/9b653410', { id: '9b653410' });
 		serve(() => documentOf({ lane: 'green' }), {
-			'GET /api/v1/documents': () => ({ items: [], next_cursor: null })
+			'GET /api/v1/documents': () => ({
+				items: ids.map((id) => listedOf({ id })),
+				next_cursor: null
+			})
 		});
 		render(Page);
 		expect(await screen.findByText(m.document_not_found())).toBeTruthy();
@@ -290,6 +297,56 @@ describe('the frame of the page', () => {
 		review.answer(reviewOf({ document: read }));
 	});
 
+	it('shows a document whose facts are not there yet', async () => {
+		const read = documentOf({ lane: 'green', processing: { ...documentOf().processing, run: 2 } });
+		const api = serve(() => read, {
+			'GET /api/v1/documents/doc-1/facts': () => problem(409, { detail: 'has no text yet' })
+		});
+		render(Page);
+		expect(await screen.findByRole('heading', { level: 1, name: read.title })).toBeTruthy();
+		expect(calls(api)).toContain('GET /api/v1/documents/doc-1/facts');
+	});
+
+	it.each<[string, NodeOutcome, boolean]>([
+		['is unsure', 'uncertain', true],
+		['failed', 'failed', true],
+		['is sure', 'ok', false]
+	])('marks the tab of the processing where a step %s: %s, %s', async (_, outcome, marked) => {
+		const { processing } = documentOf();
+		const nodes = [nodeState('receive'), nodeState('ocr', outcome)];
+		serve(() => documentOf({ lane: 'green', processing: { ...processing, nodes } }));
+		render(Page);
+		await screen.findByRole('heading', { level: 1, name: documentOf().title });
+		expect(screen.queryByText(m.tab_processing_attention()) !== null).toBe(marked);
+	});
+
+	it.each([
+		['with its event', true],
+		['while the event stream is down', false]
+	])('reads the document once after an action of the page, %s', async (_, told) => {
+		fakeTime();
+		const since = { since: '2026-01-08T09:00:00Z', by: null, rule_id: null, rule_version: null };
+		let hidden = true;
+		const api = serve(() => documentOf({ lane: 'green', hidden: hidden ? since : null }), {
+			'DELETE /api/v1/documents/doc-1/hidden': () => {
+				hidden = false;
+				return noContent();
+			}
+		});
+		render(Page);
+		const show = () => screen.queryByRole('button', { name: m.document_unhide() });
+		await elapseUntil(() => expect(show()).not.toBeNull());
+		await elapse(1000);
+		const loads = () => calls(api).filter((call) => call === 'GET /api/v1/documents/doc-1');
+		const before = loads().length;
+		await fireEvent.click(show()!);
+		await elapse(50);
+		if (told) emit?.('document.updated', { document_id: 'doc-1' });
+		await elapseUntil(() => expect(show()).toBeNull());
+		await elapse(10_000);
+		expect(loads()).toHaveLength(before + 1);
+	});
+
 	it('says so when the open document is gone on reading it anew', async () => {
 		let gone = false;
 		serve(() => documentOf({ lane: 'green' }), {
@@ -378,6 +435,10 @@ describe('the frame of the page', () => {
 		await waitFor(() =>
 			expect(goto).toHaveBeenCalledWith('/ui/documents/doc-1', { replace: true })
 		);
+		// On its way to that one: the old place going is no news.
+		emit?.('document.deleted', { document_id: 'doc-2' });
+		await tick();
+		expect(goto).toHaveBeenCalledOnce();
 		goTo('/ui/documents/doc-1', { id: 'doc-1' });
 		await screen.findByRole('heading', { level: 1, name: documentOf().title });
 		vi.mocked(goto).mockClear();
@@ -989,6 +1050,50 @@ describe('the document tab', () => {
 		});
 	});
 
+	it('marks a code on its page, and nothing on the document one steps on to', async () => {
+		phone.override(true);
+		goTo('/ui/documents/doc-1?left=text&right=facts', { id: 'doc-1' });
+		const code = {
+			format: 'QR Code',
+			text: 'BCD',
+			places: [{ page: 1, boxes: [{ x: 0.7, y: 0.8, width: 0.1, height: 0.1 }] }],
+			giro: null,
+			identifiers: [],
+			fields: []
+		};
+		serve(parsed, {
+			...documentRoutes('doc-2', () => ({ ...parsed(), id: 'doc-2', title: 'Zweites' })),
+			'GET /api/v1/documents/doc-2/facts': () => FACTS,
+			'GET /api/v1/documents/doc-2/text': readable['GET /api/v1/documents/doc-1/text'],
+			...readable,
+			'GET /api/v1/documents/doc-1/facts': () => factsOf({ codes: [code] })
+		});
+		render(Page);
+		const bar = await screen.findByRole('group', { name: m.view_pane() });
+		const pressed = (name: string) =>
+			within(screen.getByRole('group', { name: m.view_pane() }))
+				.getByRole('button', { name })
+				.getAttribute('aria-pressed');
+		await userEvent.click(within(bar).getByRole('button', { name: m.view_facts() }));
+		expect(pressed(m.view_facts())).toBe('true');
+		await userEvent.click(await screen.findByRole('button', { name: m.source_jump({ page: 1 }) }));
+		// On the pages: the left pane, with the pages in it.
+		expect(goto).toHaveBeenLastCalledWith('/ui/documents/doc-1?left=pages&right=facts', {
+			replace: true,
+			reset: false
+		});
+		goTo('/ui/documents/doc-1?left=pages&right=facts', { id: 'doc-1' });
+		const marks = () => globalThis.document.querySelectorAll('[data-mark]');
+		await waitFor(() => expect(marks()).toHaveLength(1));
+		await userEvent.click(within(bar).getByRole('button', { name: m.view_facts() }));
+		goTo('/ui/documents/doc-2?left=pages&right=facts', { id: 'doc-2' });
+		await screen.findByRole('heading', { level: 1, name: 'Zweites' });
+		await waitFor(() => expect(screen.getAllByRole('img').length).toBeGreaterThan(0));
+		expect(marks()).toHaveLength(0);
+		// A phone starts at the left pane again.
+		expect(pressed(m.view_pages())).toBe('true');
+	});
+
 	it('shows the form with E where it is hidden', async () => {
 		goTo('/ui/documents/doc-1?left=text&right=facts', { id: 'doc-1' });
 		serve(parsed, readable);
@@ -1024,6 +1129,21 @@ describe('the keys of the page (`lib/shortcuts.ts`)', () => {
 			'/ui/documents/doc-1?tab=processing',
 			'/ui/documents/doc-1?tab=properties'
 		]);
+	});
+
+	it('do nothing while the document is read', async () => {
+		const second = held();
+		serve(() => documentOf({ lane: 'green' }), {
+			...documentRoutes('doc-2', () => documentOf({ id: 'doc-2' })),
+			'GET /api/v1/documents/doc-2': second.route
+		});
+		render(Page);
+		await screen.findByRole('heading', { level: 1, name: documentOf().title });
+		goTo('/ui/documents/doc-2?tab=properties', { id: 'doc-2' });
+		await waitFor(() => expect(second.asked).toBe(1));
+		vi.mocked(goto).mockClear();
+		await userEvent.keyboard('1');
+		expect(goto).not.toHaveBeenCalled();
 	});
 });
 
