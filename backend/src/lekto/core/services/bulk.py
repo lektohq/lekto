@@ -51,6 +51,7 @@ from lekto.core.ports.clock import Clock
 from lekto.core.ports.repository import PAGE_LIMIT, DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import admin_only, load_actor, load_lister
+from lekto.core.services._jobs import CONFLICT_ATTEMPTS, retrying
 from lekto.core.services._moves import move_target
 from lekto.core.services._progress import ProgressJobs
 from lekto.core.services.documents import DocumentService
@@ -239,16 +240,22 @@ class BulkService:
         if outcome is None:
             await self._work.finish(id, "the user is no longer active")
             return True
-        async with self._uow() as uow:
-            operation = await uow.bulk_operations.get(id)
-            if outcome is True:
-                operation.record_changed()
-            elif outcome is False:
-                operation.record_unchanged()
-            else:
-                operation.record_skipped(document, outcome)
-            await uow.bulk_operations.update(operation)
-            await uow.commit()
+
+        async def record() -> None:
+            async with self._uow() as uow:
+                operation = await uow.bulk_operations.get(id)
+                if outcome is True:
+                    operation.record_changed()
+                elif outcome is False:
+                    operation.record_unchanged()
+                else:
+                    operation.record_skipped(document, outcome)
+                await uow.bulk_operations.update(operation)
+                await uow.commit()
+
+        # Recorded again by itself: with the job run again the document would be as the action
+        # wants it already.
+        await retrying(record, attempts=CONFLICT_ATTEMPTS)
         return False
 
     async def _act(self, operation: BulkOperation, id: DocumentId) -> bool | Reason:
