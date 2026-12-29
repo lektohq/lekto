@@ -29,10 +29,7 @@ const UTILITY = { id: '0199a6c4-0000-7000-8000-0000000000c1', name: 'Stadtwerke 
 const LOGO = `/api/v1/contacts/${UTILITY.id}/logo`;
 const BANK = { id: '0199a6c4-0000-7000-8000-0000000000c2', name: 'Bank' };
 
-/** An open identifier with everything the API says of it. */
-type Open = Required<OpenIdentifier>;
-
-const CUSTOMER: Open = {
+const CUSTOMER: OpenIdentifier = {
 	kind: 'customer_number',
 	value: '12345678',
 	ref: 'MjAwNDc3MTg',
@@ -47,7 +44,7 @@ const CUSTOMER: Open = {
 		reason: reasonOf('recommend_confirm', { count: 4, name: 'Stadtwerke Musterstadt' })
 	}
 };
-const DOMAIN: Open = {
+const DOMAIN: OpenIdentifier = {
 	kind: 'email_domain',
 	value: 'stadtwerke-nord.example',
 	ref: 'c3RhZHQ',
@@ -60,7 +57,7 @@ const DOMAIN: Open = {
 	recommendation: null
 };
 
-const SUGGESTION: Open = {
+const SUGGESTION: OpenIdentifier = {
 	kind: 'iban',
 	value: 'DE89370400440532013000',
 	ref: 'REU4OQ',
@@ -100,7 +97,7 @@ function openPage(_request: Request, url: URL) {
 /** The API of the panel: the open identifiers with their places, the contacts, deciding;
  * `more` before these. */
 function serve(more: Routes = {}) {
-	const detail = (item: Open) => [
+	const detail = (item: OpenIdentifier) => [
 		`GET /api/v1/identifiers/open/${item.kind}/${item.ref}`,
 		() => ({ identifier: item, places: [] })
 	];

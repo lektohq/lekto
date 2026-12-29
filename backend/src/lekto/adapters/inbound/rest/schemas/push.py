@@ -7,7 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from lekto.adapters.inbound.schemas import RequestBody
+from lekto.adapters.inbound.schemas import RequestBody, ResponseBody
 from lekto.core.domain.push import (
     DEFAULT_KINDS,
     LOCALES,
@@ -27,7 +27,7 @@ Locale = Literal[LOCALES]  # type: ignore[valid-type]
 """The languages notifications speak (`push.LOCALES`)."""
 
 
-class PushSettingsOut(BaseModel):
+class PushSettingsOut(ResponseBody):
     enabled: bool = Field(description="Whether the server sends notifications (a VAPID key).")
     public_key: str | None = Field(
         description=(
@@ -77,7 +77,7 @@ class PushDeviceIn(RequestBody):
     locale: Locale = Field(description="The language the device's notifications speak.")
 
 
-class PushDeviceOut(BaseModel):
+class PushDeviceOut(ResponseBody):
     id: UUID
     name: str
     locale: str
@@ -101,7 +101,7 @@ class PushDeviceOut(BaseModel):
         )
 
 
-class PushTestOut(BaseModel):
+class PushTestOut(ResponseBody):
     outcome: PushOutcome = Field(
         description=(
             "`delivered`: the push service took it; `gone`: it no longer knows the device, which "
@@ -147,7 +147,7 @@ class PushPreferencesBody(RequestBody):
         return frozenset(PushKind(kind) for kind in self.kinds)
 
 
-class PushPreferencesOut(BaseModel):
+class PushPreferencesOut(ResponseBody):
     model_config = ConfigDict(
         json_schema_extra={
             "examples": [

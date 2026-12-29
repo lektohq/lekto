@@ -8,6 +8,7 @@ const definition = {
 	name: 'Muster Telefon',
 	priority: 100,
 	triggers: ['ingest'],
+	date: null,
 	conditions: { all: [], not: false },
 	actions: []
 } satisfies ApiDefinition;

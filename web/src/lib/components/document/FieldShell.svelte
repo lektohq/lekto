@@ -143,13 +143,13 @@
 	const reason = $derived.by(() => {
 		if (!check) return null;
 		const options = { field: (name: string) => fieldLabel(name, lookup) };
-		const stale = (check.reasons ?? []).filter((entry) => NEW_NAME_REASONS.has(entry.code));
+		const stale = check.reasons.filter((entry) => NEW_NAME_REASONS.has(entry.code));
 		if (!madeSince || stale.length === 0) return reasonsText(check.reasons, check.reason, options);
 		const made =
 			key === 'contact'
 				? m.review_made_contact({ name: madeSince.label })
 				: m.review_made_type({ name: madeSince.label });
-		const rest = (check.reasons ?? []).filter((entry) => !stale.includes(entry));
+		const rest = check.reasons.filter((entry) => !stale.includes(entry));
 		return [made, reasonsText(rest, null, options)].filter(Boolean).join('; ');
 	});
 	// A new version that reads something else than a person confirmed: the field keeps the

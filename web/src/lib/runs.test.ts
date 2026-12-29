@@ -135,7 +135,8 @@ describe('stateOf', () => {
 			status: 'done',
 			outcome: 'ok',
 			started_at: '2026-10-14T09:30:00Z',
-			finished_at: '2026-10-14T09:30:01.000Z'
+			finished_at: '2026-10-14T09:30:01.000Z',
+			deadline: null
 		});
 		expect(stateOf('file', [])).toBeNull();
 	});

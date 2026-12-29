@@ -11,7 +11,8 @@ const fact: KeptFact = {
 	value: '4711',
 	written: '4711',
 	origins: ['pattern'],
-	state: 'found'
+	state: 'found',
+	holder: null
 };
 
 describe('FactDecide', () => {

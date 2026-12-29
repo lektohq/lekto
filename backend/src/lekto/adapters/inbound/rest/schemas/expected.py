@@ -3,16 +3,17 @@
 from datetime import date
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from lekto.adapters.inbound.rest.schemas.common import IdentifierKeyOut, NamedOut
+from lekto.adapters.inbound.schemas import ResponseBody
 from lekto.adapters.inbound.series import MISSED
 from lekto.core.domain.documents import Document
 from lekto.core.domain.series import SOON, Cadence, SeriesState
 from lekto.core.services.expected import Expected, Place
 
 
-class SeriesDocumentOut(BaseModel):
+class SeriesDocumentOut(ResponseBody):
     id: UUID
     title: str
     document_date: date | None
@@ -24,7 +25,7 @@ class LastDocumentOut(SeriesDocumentOut):
     document_date: date
 
 
-class ExpectedOut(BaseModel):
+class ExpectedOut(ResponseBody):
     """A series and the document it expects next."""
 
     contact: NamedOut
@@ -78,7 +79,7 @@ def _document(document: Document | None) -> SeriesDocumentOut | None:
     )
 
 
-class SeriesPlaceOut(BaseModel):
+class SeriesPlaceOut(ResponseBody):
     """Where a document stands in its series."""
 
     number: IdentifierKeyOut | None = Field(

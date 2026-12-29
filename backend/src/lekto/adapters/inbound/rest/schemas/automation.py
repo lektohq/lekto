@@ -6,11 +6,11 @@ from datetime import date, datetime, timedelta
 from typing import Any, Self
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from lekto.adapters.inbound.rest.schemas.common import ms
 from lekto.adapters.inbound.rest.schemas.refs import seal
-from lekto.adapters.inbound.schemas import maybe
+from lekto.adapters.inbound.schemas import ResponseBody, maybe
 from lekto.core.domain.documents import Channel
 from lekto.core.domain.first_runs import Verdict
 from lekto.core.domain.holder_evaluation import Case, HolderEvaluation, Tally
@@ -38,24 +38,24 @@ FIELD = Field(
 )
 
 
-class LanesOut(BaseModel):
+class LanesOut(ResponseBody):
     green: int = Field(description="Went through without a person.")
     yellow: int = Field(description="Stopped for a review.")
     red: int = Field(description="Failed.")
 
 
-class FlowOut(BaseModel):
+class FlowOut(ResponseBody):
     first_lane: Lane
     lane: Lane | None = Field(description="Where they lie now; null: being processed again.")
     count: int
 
 
-class MonthOut(BaseModel):
+class MonthOut(ResponseBody):
     start: date = Field(description="The month's first day, in the time zone asked for.")
     lanes: LanesOut = Field(description="The documents whose first run stopped that month.")
 
 
-class TimesOut(BaseModel):
+class TimesOut(ResponseBody):
     count: int = Field(description="Documents measured.")
     median_ms: float | None
     p90_ms: float | None = Field(description="90th percentile, by nearest rank.")
@@ -69,14 +69,14 @@ class StepTimesOut(TimesOut):
     node: Node
 
 
-class VerdictsOut(BaseModel):
+class VerdictsOut(ResponseBody):
     taken: int = Field(description="The automation's value stood.")
     accepted: int = Field(description="The suggestion of an uncertain field was taken.")
     corrected: int = Field(description="The automation had a value or suggestion; another one won.")
     added: int = Field(description="The automation had none; the person gave one.")
 
 
-class FieldVerdictsOut(BaseModel):
+class FieldVerdictsOut(ResponseBody):
     field: str = FIELD
     name: str | None = Field(description="A custom field's name; null for the others.")
     verdicts: VerdictsOut
@@ -105,7 +105,7 @@ VIA = Field(
 )
 
 
-class AutomationOut(BaseModel):
+class AutomationOut(ResponseBody):
     channels: list[Channel]
     period: Period
     since: datetime | None = Field(description="From when the period counts; null: all time.")
@@ -157,7 +157,7 @@ class AutomationOut(BaseModel):
         )
 
 
-class SignalHitsOut(BaseModel):
+class SignalHitsOut(ResponseBody):
     field: str = FIELD
     signal: Node
     hits: int = Field(description="Its best value was the one the person decided.")
@@ -175,7 +175,7 @@ class SignalHitsOut(BaseModel):
         )
 
 
-class SignalsOut(BaseModel):
+class SignalsOut(ResponseBody):
     channels: list[Channel]
     period: Period
     since: datetime | None
@@ -207,7 +207,7 @@ def _ms(value: timedelta | None) -> float | None:
     return maybe(ms, value)
 
 
-class TallyOut(BaseModel):
+class TallyOut(ResponseBody):
     """How a measure fared against the decisions at the contacts."""
 
     right: int = Field(description="Said the contact's and confirmed, or foreign and rejected.")
@@ -238,7 +238,7 @@ class HolderKindOut(TallyOut):
         return cls.of(tally, kind=kind)
 
 
-class HoldersOut(BaseModel):
+class HoldersOut(ResponseBody):
     kinds: list[HolderKindOut] = Field(description="The rule's holders, per kind with a holder.")
     recommendation: TallyOut = Field(description="The open list's recommendation, every kind.")
 
@@ -250,7 +250,7 @@ class HoldersOut(BaseModel):
         )
 
 
-class HolderCaseOut(BaseModel):
+class HolderCaseOut(ResponseBody):
     """One decision behind a number of the holders' evaluation."""
 
     kind: IdentifierKind
@@ -264,7 +264,7 @@ class HolderCaseOut(BaseModel):
     )
 
 
-class HolderCasesOut(BaseModel):
+class HolderCasesOut(ResponseBody):
     cases: list[HolderCaseOut] = Field(max_length=MAX_CASES)
 
     @classmethod

@@ -18,7 +18,11 @@ from lekto.core.domain.json_value import JsonObject, JsonValue
 class AllGroup[C: BaseModel](BaseModel):
     """All items hold (and); `not` turns the result around."""
 
-    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+        json_schema_serialization_defaults_required=True,  # an answer always says `not`
+    )
 
     all: GroupItems[C]
     negate: bool = Field(default=False, alias="not")
@@ -27,7 +31,11 @@ class AllGroup[C: BaseModel](BaseModel):
 class AnyGroup[C: BaseModel](BaseModel):
     """At least one item holds (or); `not` turns the result around."""
 
-    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+        json_schema_serialization_defaults_required=True,  # an answer always says `not`
+    )
 
     any: GroupItems[C]
     negate: bool = Field(default=False, alias="not")

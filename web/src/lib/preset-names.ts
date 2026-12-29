@@ -77,10 +77,11 @@ function textsIn(value: unknown): string[] {
  * with the type of the one in `fields`. */
 export function lookupOfNames(value: unknown, fields: NamedFields): Lookup {
 	const things = [...new Set(textsIn(value))].map((name) => ({ id: name, name, created_at: '' }));
-	const look = { description: null, icon: null, retention: null };
+	const look = { document_count: null, description: null, icon: null, retention: null };
 	return {
 		contacts: things.map((thing) => ({
 			...thing,
+			document_count: null,
 			aliases: [],
 			identifiers: [],
 			group_ids: [],
@@ -107,7 +108,9 @@ export function lookupOfNames(value: unknown, fields: NamedFields): Lookup {
 			shown: true,
 			color: null,
 			closed_at: null,
-			closed: false
+			closed: false,
+			contact_count: null,
+			document_type_count: null
 		})),
 		fields: things.map((thing) => {
 			const known = fields.get(keyOf('field', thing.name));
@@ -121,7 +124,9 @@ export function lookupOfNames(value: unknown, fields: NamedFields): Lookup {
 				required_document_type_ids: [],
 				description: null,
 				assignment: 'auto',
-				position: 0
+				template: null,
+				position: 0,
+				document_count: null
 			};
 		}),
 		spaces: things.map((thing) => ({

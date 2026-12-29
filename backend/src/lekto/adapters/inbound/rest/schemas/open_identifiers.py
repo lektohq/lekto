@@ -11,7 +11,7 @@ from lekto.adapters.inbound.limits import in_words
 from lekto.adapters.inbound.rest.schemas.common import NamedOut
 from lekto.adapters.inbound.rest.schemas.inbox import LocationOut
 from lekto.adapters.inbound.rest.schemas.refs import seal
-from lekto.adapters.inbound.schemas import ReasonOut, RequestBody, maybe
+from lekto.adapters.inbound.schemas import ReasonOut, RequestBody, ResponseBody, maybe
 from lekto.core.domain.identifiers import MAX_IDENTIFIER_VALUE, IdentifierKind
 from lekto.core.domain.ids import ContactId, UserId
 from lekto.core.domain.occurrences import Occurrence
@@ -33,7 +33,7 @@ from lekto.core.services.open_identifiers import (
 from lekto.core.services.places import PLACES, Place
 
 
-class RecommendationOut(BaseModel):
+class RecommendationOut(ResponseBody):
     """What its confirmed documents recommend doing with an open identifier."""
 
     action: Recommendation = Field(
@@ -49,7 +49,7 @@ class RecommendationOut(BaseModel):
         return cls(action=recommended.action, reason=ReasonOut.of(recommended.reason))
 
 
-class OpenIdentifierOut(BaseModel):
+class OpenIdentifierOut(ResponseBody):
     """An identifier no person has confirmed."""
 
     kind: IdentifierKind
@@ -104,7 +104,7 @@ class OpenIdentifierOut(BaseModel):
         )
 
 
-class OpenCountsOut(BaseModel):
+class OpenCountsOut(ResponseBody):
     learned: int
     suggested: int
 
@@ -116,7 +116,7 @@ class OpenCountsOut(BaseModel):
         )
 
 
-class OpenPageOut(BaseModel):
+class OpenPageOut(ResponseBody):
     items: list[OpenIdentifierOut]
     total: int = Field(description="How many match the filters.")
     counts: OpenCountsOut = Field(description="How many match under each source (not `source`).")
@@ -146,13 +146,13 @@ class OpenPageOut(BaseModel):
         )
 
 
-class ExcerptOut(BaseModel):
+class ExcerptOut(ResponseBody):
     before: str
     match: str = Field(description="The identifier as it stands in the text.")
     after: str
 
 
-class OccurrenceOut(BaseModel):
+class OccurrenceOut(ResponseBody):
     """One place the pages show the value."""
 
     own: bool = Field(description="Where the fact was read (its first place in the text).")
@@ -166,7 +166,7 @@ class OccurrenceOut(BaseModel):
         )
 
 
-class PlaceOut(BaseModel):
+class PlaceOut(ResponseBody):
     document_id: UUID
     title: str
     date: date
@@ -192,13 +192,13 @@ class PlaceOut(BaseModel):
         )
 
 
-class PlacesOut(BaseModel):
+class PlacesOut(ResponseBody):
     places: list[PlaceOut] = Field(
         description=f"The newest documents first, at most {in_words(PLACES)}."
     )
 
 
-class OpenDetailOut(BaseModel):
+class OpenDetailOut(ResponseBody):
     identifier: OpenIdentifierOut
     places: list[PlaceOut] = Field(
         description=f"Where it stands in its newest documents ({PLACES})."
@@ -268,7 +268,7 @@ class OpenDecisionsIn(RequestBody):
     decisions: Annotated[list[OpenDecisionIn], Field(min_length=1, max_length=MAX_DECISIONS)]
 
 
-class OutcomeOut(BaseModel):
+class OutcomeOut(ResponseBody):
     kind: IdentifierKind
     value: str
     done: bool

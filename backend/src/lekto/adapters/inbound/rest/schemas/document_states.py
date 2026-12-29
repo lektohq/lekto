@@ -4,12 +4,12 @@ from datetime import date, datetime
 from typing import Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
 from lekto.adapters.inbound.rest.schemas.common import NamedOut
 from lekto.adapters.inbound.rest.schemas.date_trigger import DateTriggerSchema
 from lekto.adapters.inbound.rest.schemas.retention import KeptForGood, period_out
-from lekto.adapters.inbound.schemas import RequestBody, maybe
+from lekto.adapters.inbound.schemas import RequestBody, ResponseBody, maybe
 from lekto.core.domain.hiding import Hidden
 from lekto.core.domain.resubmission import MAX_NOTE, Resubmission
 from lekto.core.domain.retention import KEPT_FOR_GOOD, Retention, RetentionOrigin
@@ -21,7 +21,7 @@ def _day(until: date | None) -> date | None:
     return None if until == KEPT_FOR_GOOD else until
 
 
-class ResubmissionOut(BaseModel):
+class ResubmissionOut(ResponseBody):
     """The day the document's editors want to look at it again; only they see it."""
 
     day: date
@@ -43,7 +43,7 @@ class ResubmissionOut(BaseModel):
         )
 
 
-class RetentionOut(BaseModel):
+class RetentionOut(ResponseBody):
     """The day the document is kept until."""
 
     until: date | None = Field(description="Null: kept for good.")
@@ -77,7 +77,7 @@ class RetentionOut(BaseModel):
         )
 
 
-class HiddenOut(BaseModel):
+class HiddenOut(ResponseBody):
     """Since when the document is hidden: out of lists, searches, counts, lenses and the inbox's
     new ones unless a filter asks for it (`hidden`), still read, changed and run by rules."""
 
@@ -130,7 +130,7 @@ class RetentionIn(RequestBody):
         return self
 
 
-class ResubmissionState(BaseModel):
+class ResubmissionState(ResponseBody):
     """A document's resubmission, and the rules it sets off."""
 
     resubmission: ResubmissionOut | None
@@ -150,7 +150,7 @@ class ResubmissionState(BaseModel):
         )
 
 
-class RetentionSourceOut(BaseModel):
+class RetentionSourceOut(ResponseBody):
     """A period that holds for the document, with the day it gives."""
 
     origin: RetentionOrigin = Field(description="`document_type`, `document_type_group`, `tag`.")
@@ -172,7 +172,7 @@ class RetentionSourceOut(BaseModel):
         )
 
 
-class RetentionState(BaseModel):
+class RetentionState(ResponseBody):
     """A document's retention date and where it comes from."""
 
     retention: RetentionOut | None

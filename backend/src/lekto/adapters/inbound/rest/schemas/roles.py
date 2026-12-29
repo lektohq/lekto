@@ -4,10 +4,10 @@ from datetime import datetime
 from typing import Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import ConfigDict, Field, field_validator
 
 from lekto.adapters.inbound.rest.schemas.common import each_once
-from lekto.adapters.inbound.schemas import RequestBody
+from lekto.adapters.inbound.schemas import RequestBody, ResponseBody
 from lekto.core.domain.ids import UserId
 from lekto.core.domain.rights import ROLE_RIGHTS, TokenRight
 from lekto.core.domain.roles import MAX_ROLE_NAME
@@ -26,7 +26,7 @@ RIGHTS_NOTE = (
 )
 
 
-class RoleOut(BaseModel):
+class RoleOut(ResponseBody):
     model_config = ConfigDict(
         json_schema_extra={
             "examples": [

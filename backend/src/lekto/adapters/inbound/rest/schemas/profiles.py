@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from lekto.adapters.inbound.limits import listed
 from lekto.adapters.inbound.rest.schemas.common import IdentifierKeyOut
-from lekto.adapters.inbound.schemas import RequestBody, maybe
+from lekto.adapters.inbound.schemas import RequestBody, ResponseBody, maybe
 from lekto.core.domain.identifiers import (
     CONTACT_KINDS,
     MAX_IDENTIFIER_VALUE,
@@ -92,7 +92,7 @@ class ContactNumberIn(BaseModel):
         )
 
 
-class ContactNumberOut(BaseModel):
+class ContactNumberOut(ResponseBody):
     contact_id: UUID
     kind: IdentifierKind
     value: str = Field(description="Normalised.")
@@ -118,7 +118,7 @@ class ContactNumberOut(BaseModel):
 Alias = Annotated[str, Field(min_length=1, max_length=MAX_DISPLAY_NAME)]
 
 
-class ProfileOut(BaseModel):
+class ProfileOut(ResponseBody):
     user_id: UUID
     display_name: str | None = Field(description="Public; null: the username is shown.")
     aliases: list[str] = Field(description="Other names (a maiden name), to find the person.")

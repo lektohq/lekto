@@ -38,13 +38,10 @@ const at = (offset: number) => new Date(base + offset * 1000);
 
 /** A node that ran from `start` for `seconds` (seconds after 09:00:00). */
 function ran(node: Node, start: number, seconds: number, outcome: NodeState['outcome'] = 'ok') {
-	return {
-		node,
-		status: 'done' as const,
-		outcome,
+	return nodeState(node, outcome, 'done', {
 		started_at: at(start).toISOString(),
 		finished_at: at(start + seconds).toISOString()
-	};
+	});
 }
 
 function waiting(node: Node): NodeState {
@@ -280,13 +277,7 @@ describe('bandOf', () => {
 			ran('receive', 0, 0.1),
 			ran('ocr', 0.1, 4),
 			ran('parse', 4.1, 0.1),
-			{
-				node: 'signal_llm',
-				status: 'running',
-				outcome: null,
-				started_at: at(4.2).toISOString(),
-				finished_at: null
-			}
+			nodeState('signal_llm', null, 'running', { started_at: at(4.2).toISOString() })
 		]);
 		const band = bandOf(steps, graph, at(14.2));
 		const recognise = band.find((phase) => phase.phase === 'recognise');

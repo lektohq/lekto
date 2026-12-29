@@ -50,7 +50,8 @@ function state(
 		status,
 		outcome,
 		started_at: status === 'waiting' ? null : '2026-10-13T09:14:22Z',
-		finished_at: status === 'done' ? '2026-10-13T09:14:28Z' : null
+		finished_at: status === 'done' ? '2026-10-13T09:14:28Z' : null,
+		deadline: null
 	};
 }
 

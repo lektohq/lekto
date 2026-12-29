@@ -5,7 +5,7 @@ of facts and what each does."""
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from lekto.adapters.inbound.limits import in_words
 from lekto.adapters.inbound.rest.auth import (
@@ -32,7 +32,7 @@ from lekto.adapters.inbound.rest.schemas.open_identifiers import (
     PlacesOut,
 )
 from lekto.adapters.inbound.rest.schemas.refs import MAX_REF, RefIn, RefOut, opened, seal
-from lekto.adapters.inbound.schemas import MAX_POSITION
+from lekto.adapters.inbound.schemas import MAX_POSITION, ResponseBody
 from lekto.core.domain.identifiers import (
     TYPES,
     Capability,
@@ -290,7 +290,7 @@ async def identifier_places(
     return PlacesOut(places=[PlaceOut.of(place) for place in places])
 
 
-class FactKindOut(BaseModel):
+class FactKindOut(ResponseBody):
     """A kind of fact: what it does and whose it is."""
 
     kind: IdentifierKind

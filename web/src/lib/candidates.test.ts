@@ -94,7 +94,7 @@ describe('chosen', () => {
 		expect(chosen(check('b')).map((item) => item.value)).toEqual(['b']);
 		expect(chosen(check(['a', 'b'])).map((item) => item.value)).toEqual(['a', 'b']);
 		expect(chosen(check(null))).toEqual([]);
-		expect(chosen(checkOf('contact', { value: 'a', candidates: undefined }))).toEqual([]);
+		expect(chosen(checkOf('contact', { value: 'a' }))).toEqual([]);
 	});
 });
 

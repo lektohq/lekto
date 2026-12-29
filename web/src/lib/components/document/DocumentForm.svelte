@@ -349,7 +349,7 @@
 		draft.topic === '' &&
 			topicCheck !== undefined &&
 			(topicCheck.value ?? null) === null &&
-			(topicCheck.candidates?.length ?? 0) > 0
+			topicCheck.candidates.length > 0
 	);
 
 	function chooseContact(value: string) {
@@ -502,7 +502,7 @@
 
 	/** Saved or confirmed: the form starts from what it sent. What was typed since is the
 	 * person's, and not saved. */
-	function settle(from: Draft, result: Document | components['schemas']['DocumentOutOfReach']) {
+	function settle(from: Draft, result: Document | { id: string }) {
 		start = {
 			id: document.id,
 			draft: from,
@@ -736,7 +736,9 @@
 		onreveal(place);
 	}
 
-	const located = $derived([...evidence.values()].some((entry) => entry.check.locations?.length));
+	const located = $derived(
+		[...evidence.values()].some((entry) => entry.check.locations.length > 0)
+	);
 </script>
 
 <UnsavedGuard dirty={edited} keeps={keepsForm} />

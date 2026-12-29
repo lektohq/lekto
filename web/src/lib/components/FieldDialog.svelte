@@ -268,8 +268,10 @@
 			required: false,
 			required_document_type_ids: [],
 			description: null,
+			template: null,
 			position: 0,
-			created_at: ''
+			created_at: '',
+			document_count: null
 		}),
 		data_type: initial?.data_type ?? dataType,
 		document_type_ids: global ? null : scope,

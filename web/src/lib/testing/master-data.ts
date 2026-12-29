@@ -14,13 +14,13 @@ import type { IdentifierOut } from '#lib/identifiers.ts';
 import type { Proposal } from '#lib/proposals.ts';
 
 /** What a test gives of a thing: its id, and what it is about. */
-type Member = Required<Space['members'][number]>;
+type Member = Space['members'][number];
 type Given<T extends { id: string }> = Pick<T, 'id'> & Partial<T>;
 
 const CREATED = '2026-10-01T08:00:00Z';
 
 /** A contact without aliases, identifiers, groups, topics or logo. */
-export function contactOf(overrides: Partial<Contact> = {}): Required<Contact> {
+export function contactOf(overrides: Partial<Contact> = {}): Contact {
 	return {
 		id: 'contact-1',
 		name: 'Muster Stadtwerke',
@@ -42,12 +42,12 @@ export function identifierOf(
 	kind: IdentifierOut['kind'],
 	value: string,
 	changes: Partial<IdentifierOut> = {}
-): Required<IdentifierOut> {
+): IdentifierOut {
 	return { kind, value, source: 'manual', topic_id: null, user_id: null, ...changes };
 }
 
 /** A document type without description, title pattern, groups or icon; its key its id's. */
-export function documentTypeOf(given: Given<DocumentType>): Required<DocumentType> {
+export function documentTypeOf(given: Given<DocumentType>): DocumentType {
 	return {
 		name: given.id,
 		key: given.id,
@@ -64,7 +64,7 @@ export function documentTypeOf(given: Given<DocumentType>): Required<DocumentTyp
 }
 
 /** A tag of the documents at the top, set by hand and by rules, shown. */
-export function tagOf(given: Given<Tag>): Required<Tag> {
+export function tagOf(given: Given<Tag>): Tag {
 	const name = given.name ?? given.id;
 	return {
 		name,
@@ -97,7 +97,7 @@ export function tagAt(
 }
 
 /** A field of text for every type, not required. */
-export function fieldOf(given: Given<FieldDefinition>): Required<FieldDefinition> {
+export function fieldOf(given: Given<FieldDefinition>): FieldDefinition {
 	return {
 		name: given.id,
 		key: given.id,

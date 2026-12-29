@@ -4,16 +4,16 @@ from datetime import datetime
 from typing import Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
 from lekto.adapters.inbound.rest.schemas.common import NamedOut
-from lekto.adapters.inbound.schemas import RequestBody
+from lekto.adapters.inbound.schemas import RequestBody, ResponseBody
 from lekto.core.domain.proposals import MAX_NOTE, ProposalKind, ProposalStatus
 from lekto.core.domain.validation import MAX_NAME
 from lekto.core.services.proposals import ProposalView, ShownDocument
 
 
-class ProposedDocumentOut(BaseModel):
+class ProposedDocumentOut(ResponseBody):
     """A document the name was proposed for, which the caller may read (with `documents:read`)."""
 
     document_id: UUID
@@ -31,7 +31,7 @@ class ProposedDocumentOut(BaseModel):
         )
 
 
-class ProposalOut(BaseModel):
+class ProposalOut(ResponseBody):
     model_config = ConfigDict(
         json_schema_extra={
             "examples": [

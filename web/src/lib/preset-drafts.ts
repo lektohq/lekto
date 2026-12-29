@@ -150,6 +150,7 @@ export function draftItem(thing: PresetThing, names: DraftNames): Item {
 		id: '',
 		name: thing.name,
 		created_at: '',
+		document_count: null,
 		icon: text(settings.icon),
 		retention: periodIn(settings.retention, names)
 	};
@@ -230,7 +231,8 @@ export function draftField(thing: PresetThing, names: DraftNames): FieldDefiniti
 				: 'auto',
 		template: text(settings.template),
 		position: typeof settings.position === 'number' ? settings.position : 0,
-		created_at: ''
+		created_at: '',
+		document_count: null
 	};
 }
 
@@ -288,7 +290,10 @@ export function draftTags(lookup: Lookup, names: DraftNames): Tag[] {
 				color: item.color ?? null,
 				closed_at: null,
 				closed: false,
-				retention: item.retention ?? null
+				retention: item.retention ?? null,
+				document_count: null,
+				contact_count: null,
+				document_type_count: null
 			};
 		})
 	);
@@ -303,6 +308,7 @@ export function draftTypes(lookup: Lookup, names: DraftNames): DocumentType[] {
 			id: draftId('document_type', thing.name),
 			name: thing.name,
 			created_at: '',
+			document_count: null,
 			key: templateKey(thing.name),
 			description: null,
 			title_pattern: null,

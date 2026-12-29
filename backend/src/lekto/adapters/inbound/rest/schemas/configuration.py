@@ -3,9 +3,9 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
-from lekto.adapters.inbound.schemas import maybe
+from lekto.adapters.inbound.schemas import ResponseBody, maybe
 from lekto.core.domain.configuration import (
     ConfigurationOverview,
     ConfigurationView,
@@ -14,7 +14,7 @@ from lekto.core.domain.configuration import (
 )
 
 
-class SettingValueOut(BaseModel):
+class SettingValueOut(ResponseBody):
     value: str | None = Field(
         description="The value as text, as the variable would be written (`true`, `PT30S`, "
         "`104857600`); null when not set, and always for a secret. Credentials in URLs are "
@@ -39,7 +39,7 @@ class SettingValueOut(BaseModel):
         )
 
 
-class SettingOut(BaseModel):
+class SettingOut(ResponseBody):
     name: str = Field(
         description="The flat key in the configuration file; the variable is `LEKTO_` and the "
         "name in upper case.",
@@ -86,7 +86,7 @@ class SettingOut(BaseModel):
         )
 
 
-class ServiceOut(BaseModel):
+class ServiceOut(ResponseBody):
     host: str = Field(description="The host name of its process (in Docker: the container).")
     version: str = Field(description="Its version of Lekto.")
     config_file: str | None = Field(description="The configuration file it read; null: none.")
@@ -110,7 +110,7 @@ class ServiceOut(BaseModel):
         )
 
 
-class DatesOut(BaseModel):
+class DatesOut(ResponseBody):
     last_day: date | None = Field(
         description="The day the last run ran for, in the worker's time zone; null: none yet."
     )
@@ -123,7 +123,7 @@ class DatesOut(BaseModel):
     )
 
 
-class ConfigurationOut(BaseModel):
+class ConfigurationOut(ResponseBody):
     model_config = ConfigDict(
         json_schema_extra={
             "examples": [

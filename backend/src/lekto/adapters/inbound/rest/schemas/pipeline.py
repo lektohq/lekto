@@ -1,12 +1,13 @@
 """The processing graph."""
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
+from lekto.adapters.inbound.schemas import ResponseBody
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reading import VisionRead
 
 
-class GraphNodeOut(BaseModel):
+class GraphNodeOut(ResponseBody):
     node: Node
     requires: list[Node] = Field(description="The nodes whose results this node needs.")
     waits_for: list[Node] = Field(
@@ -19,7 +20,7 @@ class GraphNodeOut(BaseModel):
     )
 
 
-class VisionOut(BaseModel):
+class VisionOut(ResponseBody):
     model: str
     endpoint: str = Field(description="Where the page images go: host and port.")
     read: VisionRead = Field(
@@ -33,7 +34,7 @@ class VisionOut(BaseModel):
     )
 
 
-class PipelineOut(BaseModel):
+class PipelineOut(ResponseBody):
     model_config = ConfigDict(
         json_schema_extra={
             "examples": [
@@ -80,5 +81,5 @@ class PipelineOut(BaseModel):
     )
 
 
-class QueuedOut(BaseModel):
+class QueuedOut(ResponseBody):
     queued: int = Field(description="How many were queued now (not those queued already).")

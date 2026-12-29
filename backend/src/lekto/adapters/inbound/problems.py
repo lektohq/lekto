@@ -8,13 +8,13 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 from starlette.responses import JSONResponse
 
-from lekto.adapters.inbound.schemas import ReasonOut
+from lekto.adapters.inbound.schemas import ReasonOut, ResponseBody
 from lekto.core.domain.users import BlockingSpace
 
 PROBLEM_JSON = "application/problem+json"
 
 
-class BlockingSpaceOut(BaseModel):
+class BlockingSpaceOut(ResponseBody):
     """A space that stops deleting a user until the deletion settles it."""
 
     space_id: UUID
@@ -33,7 +33,7 @@ MAX_INPUT_ERRORS = 50
 """Parts of a request a 422 names at most."""
 
 
-class InputErrorOut(BaseModel):
+class InputErrorOut(ResponseBody):
     """What is wrong with one part of a request."""
 
     field: str = Field(

@@ -4,7 +4,7 @@ from dataclasses import replace
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
 from lekto.adapters.inbound.rest.schemas.intake import (
     ChannelSettings,
@@ -18,7 +18,13 @@ from lekto.adapters.inbound.rest.schemas.intake import (
     minutes,
     status_head,
 )
-from lekto.adapters.inbound.schemas import DocumentRefOut, ReasonOut, RequestBody, maybe
+from lekto.adapters.inbound.schemas import (
+    DocumentRefOut,
+    ReasonOut,
+    RequestBody,
+    ResponseBody,
+    maybe,
+)
 from lekto.core.domain.changes import UNSET
 from lekto.core.domain.folder_intake import KEPT_RECORDS, FileAfter, FileType, FolderOutcome
 from lekto.core.domain.intake import Fallback
@@ -136,7 +142,7 @@ class IntakeFolderStatusOut(ChannelStatusOut):
     file_failed: ReasonOut | None = Field(description="Which file that was, and why.")
 
 
-class IntakeFolderOut(BaseModel):
+class IntakeFolderOut(ResponseBody):
     id: UUID
     name: str
     path: str
@@ -205,7 +211,7 @@ class FolderCheckBody(RequestBody):
     )
 
 
-class PathCheckOut(BaseModel):
+class PathCheckOut(ResponseBody):
     """What is at one of a folder's paths in the container."""
 
     role: PathRole = Field(
@@ -233,7 +239,7 @@ class PathCheckOut(BaseModel):
         )
 
 
-class FolderFileOut(BaseModel):
+class FolderFileOut(ResponseBody):
     """A file Lekto looked at in the folder, and what became of it."""
 
     id: UUID

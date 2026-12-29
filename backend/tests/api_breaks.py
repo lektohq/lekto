@@ -206,7 +206,7 @@ def _webhooks(old: dict[str, Any], new: dict[str, Any]) -> Iterator[str]:
 def _schemas(old: dict[str, Any], new: dict[str, Any]) -> Iterator[str]:
     before = old.get("components", {}).get("schemas", {})
     after = new.get("components", {}).get("schemas", {})
-    sent, read = _uses(old)
+    sent, read = uses(old)
     for name, schema in before.items():
         now = after.get(name)
         if now is None:
@@ -245,7 +245,7 @@ def _bare(schema: dict[str, Any]) -> dict[str, Any]:
     return {key: item for key, item in schema.items() if key not in ("properties", "required")}
 
 
-def _uses(document: dict[str, Any]) -> tuple[set[str], set[str]]:
+def uses(document: dict[str, Any]) -> tuple[set[str], set[str]]:
     """The components a client sends (in requests, reached through references) and those it
     reads (responses, and what Lekto sends to webhooks)."""
     schemas = document.get("components", {}).get("schemas", {})

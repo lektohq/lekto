@@ -24,6 +24,7 @@ from lekto.adapters.inbound.schemas import (
     PeriodValue,
     ReasonOut,
     RequestBody,
+    ResponseBody,
     maybe,
 )
 from lekto.core.domain.appearance import MAX_ICON, ContactLogo, LogoSource, PaletteColor
@@ -70,7 +71,7 @@ from lekto.core.services.template_fields import (
 )
 
 
-class MasterDataOut(BaseModel):
+class MasterDataOut(ResponseBody):
     id: UUID
     name: str = Field(examples=["ACME Energy"])
     created_at: datetime
@@ -137,7 +138,7 @@ class IdentifierAttach(IdentifierIn):
     )
 
 
-class IdentifierOut(BaseModel):
+class IdentifierOut(ResponseBody):
     kind: IdentifierKind
     value: str = Field(examples=["DE89370400440532013000"])
     source: IdentifierSource = Field(
@@ -364,7 +365,7 @@ class ContactPatch(RequestBody):
     )
 
 
-class LogoOut(BaseModel):
+class LogoOut(ResponseBody):
     source: LogoSource = Field(
         description="`uploaded` by an admin (a fetched one never replaces it) or `fetched` "
         "from the contact's website."
@@ -392,7 +393,7 @@ class LogoOut(BaseModel):
         )
 
 
-class LogoFailureOut(BaseModel):
+class LogoFailureOut(ResponseBody):
     domains: list[str] = Field(
         description="The domains whose website had no logo that fits, sorted.",
         examples=[["acme-energy.example"]],
@@ -840,7 +841,7 @@ class FieldPatch(RequestBody):
     position: Position | None = None
 
 
-class FieldOut(BaseModel):
+class FieldOut(ResponseBody):
     model_config = ConfigDict(
         json_schema_extra={
             "examples": [
@@ -909,7 +910,7 @@ class FieldOut(BaseModel):
         )
 
 
-class FieldRecomputeOut(BaseModel):
+class FieldRecomputeOut(ResponseBody):
     documents: int = Field(
         description="How many documents the field applies to, the job's: of all users with "
         "`admin:count_all`, else those within the caller's reach."
@@ -924,7 +925,7 @@ class FieldSwitchIn(RequestBody):
     template: FieldTemplate
 
 
-class FieldDocumentCountOut(BaseModel):
+class FieldDocumentCountOut(ResponseBody):
     total: int = Field(description="How many documents have a value for the field.")
     trashed: int = Field(description="How many of them lie in the trash.")
 
@@ -933,7 +934,7 @@ class FieldDocumentCountOut(BaseModel):
         return cls(total=item.total, trashed=item.trashed)
 
 
-class FieldSwitchOut(BaseModel):
+class FieldSwitchOut(ResponseBody):
     """What computing the field from `template` would do to the values it has."""
 
     model_config = ConfigDict(
@@ -989,7 +990,7 @@ class FieldAssignmentsIn(RequestBody):
     fields: TypeFields = Field(description="Each field once.")
 
 
-class FieldValueOut(BaseModel):
+class FieldValueOut(ResponseBody):
     """A value the automation read for the field, and what a person made of it."""
 
     document_id: UUID
@@ -1023,7 +1024,7 @@ class FieldValueOut(BaseModel):
         )
 
 
-class FieldValuesOut(BaseModel):
+class FieldValuesOut(ResponseBody):
     since: datetime = Field(description="The values are those decided since then.")
     counts: dict[Verdict, int] = Field(
         description=(
@@ -1047,14 +1048,14 @@ class FieldValuesOut(BaseModel):
         )
 
 
-class ComputedSourceOut(BaseModel):
+class ComputedSourceOut(ResponseBody):
     """The document whose change a computation followed."""
 
     document_id: UUID
     title: str
 
 
-class ComputedValueOut(BaseModel):
+class ComputedValueOut(ResponseBody):
     """A value Lekto computed for a template field: the latest on its document."""
 
     document_id: UUID
@@ -1102,7 +1103,7 @@ class ComputedValueOut(BaseModel):
         )
 
 
-class FieldComputedOut(BaseModel):
+class FieldComputedOut(ResponseBody):
     latest: list[ComputedValueOut] = Field(
         description=f"The latest {COMPUTED_SHOWN} values on documents within the caller's "
         "reach, newest first, each document once."

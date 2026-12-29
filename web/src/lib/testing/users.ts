@@ -42,7 +42,7 @@ export function accountOf(changes: Partial<Account> = {}): Required<Account> {
 }
 
 /** The link of a user to their account at the identity provider. */
-export function linkOf(changes: Partial<Link> = {}): Required<Link> {
+export function linkOf(changes: Partial<Link> = {}): Link {
 	return {
 		issuer: 'https://idp.example',
 		subject: '12345',
@@ -52,7 +52,7 @@ export function linkOf(changes: Partial<Link> = {}): Required<Link> {
 }
 
 /** The profile of that user, nothing filled in. */
-export function profileOf(changes: Partial<Profile> = {}): Required<Profile> {
+export function profileOf(changes: Partial<Profile> = {}): Profile {
 	return {
 		user_id: 'u1',
 		display_name: null,
@@ -79,10 +79,7 @@ const PRESETS: Record<NonNullable<Token['scope']>, Right[]> = {
 
 /** The API token `scope`, named as its id, with the rights of that preset: it never expires and
  * was not used yet. */
-export function tokenOf(
-	scope: NonNullable<Token['scope']>,
-	changes: Partial<Token> = {}
-): Required<Token> {
+export function tokenOf(scope: NonNullable<Token['scope']>, changes: Partial<Token> = {}): Token {
 	const { id = scope } = changes;
 	return {
 		id,

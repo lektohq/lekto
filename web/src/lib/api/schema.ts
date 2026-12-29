@@ -4734,17 +4734,17 @@ export interface components {
 			 * Sends
 			 * @description The webhooks applying would send a request through, about this document.
 			 */
-			sends?: string[];
+			sends: string[];
 			/**
 			 * Sends Refused
 			 * @description Requests that would not go, and why (the owner may not read the document).
 			 */
-			sends_refused?: components['schemas']['ReasonOut'][];
+			sends_refused: components['schemas']['ReasonOut'][];
 			/**
 			 * Reached
 			 * @description A rule with the trigger `date`: the day the document's date reached, today or before; null for other rules.
 			 */
-			reached?: string | null;
+			reached: string | null;
 		};
 		/** ApplyPreviewOut */
 		ApplyPreviewOut: {
@@ -5205,42 +5205,42 @@ export interface components {
 			 * Score
 			 * @description `signal_llm`: how well the name the model read matches the contact, not a probability of the model; `signal_classifier`: the probability; `signal_neighbours`: the share of the voting similar documents that carry the value.
 			 */
-			score?: number | null;
+			score: number | null;
 			/**
 			 * Threshold
 			 * @description The score from which the signal names a value (`signal_llm`: `LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD`; `signal_classifier`: the field's `LEKTO_CLASSIFIER_*_THRESHOLD`). The similar documents name a value by their votes instead.
 			 */
-			threshold?: number | null;
+			threshold: number | null;
 			/**
 			 * Similarity
 			 * @description `signal_neighbours`: the highest similarity of the similar documents that carry the value, as the search index measures it.
 			 */
-			similarity?: number | null;
+			similarity: number | null;
 			/**
 			 * Votes
 			 * @description `signal_neighbours`: voting similar documents that carry it.
 			 */
-			votes?: number | null;
+			votes: number | null;
 			/**
 			 * Found
 			 * @description `signal_neighbours`: similar documents found that vote (at least `LEKTO_NEIGHBOURS_MIN_SIMILARITY` similar).
 			 */
-			found?: number | null;
+			found: number | null;
 			/**
 			 * Quote
 			 * @description `signal_llm`: the quoted passage.
 			 */
-			quote?: string | null;
+			quote: string | null;
 			/**
 			 * Identifiers
 			 * @description `signal_facts`: kinds of the contact's identifiers found in the text.
 			 */
-			identifiers?: string[];
+			identifiers: string[];
 			/**
 			 * Documents
 			 * @description `signal_neighbours`: the similar documents that carry the value.
 			 */
-			documents?: string[];
+			documents: string[];
 			/**
 			 * Named In Text
 			 * @description `signal_facts`: the contact's name or an alias stands in the text.
@@ -5931,7 +5931,7 @@ export interface components {
 			 * Document Count
 			 * @description With `document_counts`: how many documents within the caller's reach (with `all_users`, every document) have it; for a field, a value for it.
 			 */
-			document_count?: number | null;
+			document_count: number | null;
 			/**
 			 * Aliases
 			 * @example [
@@ -6338,7 +6338,7 @@ export interface components {
 			 * Space Confirmed At
 			 * @description When a person last decided the space: confirming in the inbox (also keeping it), moving or handing the document over, choosing it on upload, or a migration; null while the pipeline or rules placed it. Such documents teach the classifier the space.
 			 */
-			space_confirmed_at?: string | null;
+			space_confirmed_at: string | null;
 			processing: components['schemas']['Processing'];
 			/**
 			 * Reviews
@@ -6347,13 +6347,13 @@ export interface components {
 			 */
 			reviews: components['schemas']['RuleReviewOut'][];
 			/** @description For editors: the day they want to look at it again (`PUT /documents/{id}/resubmission`); null without one, and always for readers. */
-			resubmission?: components['schemas']['ResubmissionOut'] | null;
+			resubmission: components['schemas']['ResubmissionOut'] | null;
 			/** @description The day it is kept until, from the periods of its type, type groups and tags or set by a person (`GET /documents/{id}/retention`); null without one. A rule by the date `retention` says what happens then. */
-			retention?: components['schemas']['RetentionOut'] | null;
+			retention: components['schemas']['RetentionOut'] | null;
 			/** @description Since when it is hidden (`PUT /documents/{id}/hidden`); null while it is shown. */
-			hidden?: components['schemas']['HiddenOut'] | null;
+			hidden: components['schemas']['HiddenOut'] | null;
 			/** @description Since when and why it lies in the trash; null while it is in use. A document in the trash is read only (`GET /documents/{id}`, its pages, text, files, versions, relations and origin); every change answers 409 `in_trash` until it is restored. */
-			trash?: components['schemas']['TrashOut'] | null;
+			trash: components['schemas']['TrashOut'] | null;
 			/**
 			 * Created At
 			 * Format: date-time
@@ -6369,7 +6369,7 @@ export interface components {
 			 * Rules
 			 * @description For editors: the rules the change set off (they hold now and did not before) and what they did. Nothing turns yellow; what could not be applied is listed.
 			 */
-			rules?: components['schemas']['RuleReportOut'][] | null;
+			rules: components['schemas']['RuleReportOut'][] | null;
 		};
 		/** DocumentCountOut */
 		DocumentCountOut: {
@@ -6513,7 +6513,7 @@ export interface components {
 			 * Space Confirmed At
 			 * @description When a person last decided the space: confirming in the inbox (also keeping it), moving or handing the document over, choosing it on upload, or a migration; null while the pipeline or rules placed it. Such documents teach the classifier the space.
 			 */
-			space_confirmed_at?: string | null;
+			space_confirmed_at: string | null;
 			processing: components['schemas']['Processing'];
 			/**
 			 * Reviews
@@ -6522,13 +6522,13 @@ export interface components {
 			 */
 			reviews: components['schemas']['RuleReviewOut'][];
 			/** @description For editors: the day they want to look at it again (`PUT /documents/{id}/resubmission`); null without one, and always for readers. */
-			resubmission?: components['schemas']['ResubmissionOut'] | null;
+			resubmission: components['schemas']['ResubmissionOut'] | null;
 			/** @description The day it is kept until, from the periods of its type, type groups and tags or set by a person (`GET /documents/{id}/retention`); null without one. A rule by the date `retention` says what happens then. */
-			retention?: components['schemas']['RetentionOut'] | null;
+			retention: components['schemas']['RetentionOut'] | null;
 			/** @description Since when it is hidden (`PUT /documents/{id}/hidden`); null while it is shown. */
-			hidden?: components['schemas']['HiddenOut'] | null;
+			hidden: components['schemas']['HiddenOut'] | null;
 			/** @description Since when and why it lies in the trash; null while it is in use. A document in the trash is read only (`GET /documents/{id}`, its pages, text, files, versions, relations and origin); every change answers 409 `in_trash` until it is restored. */
-			trash?: components['schemas']['TrashOut'] | null;
+			trash: components['schemas']['TrashOut'] | null;
 			/**
 			 * Created At
 			 * Format: date-time
@@ -6704,7 +6704,7 @@ export interface components {
 			 */
 			spans: components['schemas']['SpanOut'][];
 			/** @description Whose it is where it stands (an IBAN), if told. */
-			holder?: components['schemas']['HolderOut'] | null;
+			holder: components['schemas']['HolderOut'] | null;
 		};
 		/** DocumentOrderOut */
 		DocumentOrderOut: {
@@ -6734,7 +6734,7 @@ export interface components {
 			 * Access
 			 * @description The caller can no longer read the document.
 			 */
-			access?: null;
+			access: null;
 		};
 		/** DocumentPage */
 		DocumentPage: {
@@ -6934,7 +6934,7 @@ export interface components {
 			 * Document Count
 			 * @description With `document_counts`: how many documents within the caller's reach (with `all_users`, every document) have it; for a field, a value for it.
 			 */
-			document_count?: number | null;
+			document_count: number | null;
 			/**
 			 * Key
 			 * @description The type in the templates of template fields (`related.<key>`, `related_list.<key>`): made from its name as a field's key is.
@@ -7540,12 +7540,12 @@ export interface components {
 			 * Numbers
 			 * @description The document's numbers that are no contact's or person's identifier, as the text reads: as the facts signal kept them (empty until it ran again after 0.7), with a person's decisions, those rejected too.
 			 */
-			numbers?: components['schemas']['DocumentNumberOut'][];
+			numbers: components['schemas']['DocumentNumberOut'][];
 			/**
 			 * Decided
 			 * @description The kept facts of the other kinds that `identifiers` does not show: for admins all of them (a person's numbers, those only the language model read), for others those a person decided (one added, a corrected value, one rejected the text does not show), none of a person's.
 			 */
-			decided?: components['schemas']['DocumentNumberOut'][];
+			decided: components['schemas']['DocumentNumberOut'][];
 			/**
 			 * Editable
 			 * @description Whether the caller decides about the facts: an editor of the space or an admin (`POST /documents/{id}/facts/decisions`), while the document is not in the trash.
@@ -7556,7 +7556,7 @@ export interface components {
 			 * Persons
 			 * @description The users the document names, the surest first: for the editors of its space and admins; null for readers. What is private about a person (aliases, birth date, identifiers, a contact's number that names them) finds them only for admins and that person: anyone else sees another user only where the text has their display name.
 			 */
-			persons?: components['schemas']['FoundPersonOut'][] | null;
+			persons: components['schemas']['FoundPersonOut'][] | null;
 		};
 		/**
 		 * Fallback
@@ -7647,7 +7647,7 @@ export interface components {
 			 * Reasons
 			 * @description The reasons with their codes, in the same order.
 			 */
-			reasons?: components['schemas']['ReasonOut'][];
+			reasons: components['schemas']['ReasonOut'][];
 			/**
 			 * Proposed
 			 * @description What the model answered, unchanged.
@@ -7677,24 +7677,24 @@ export interface components {
 			 * Quote Shows Value
 			 * @description Whether the quote itself shows the proposed value (the contact's name, the date, the amount); false if it only leads to it (a customer number for the contact); null without a quote.
 			 */
-			quote_shows_value?: boolean | null;
+			quote_shows_value: boolean | null;
 			/**
 			 * Locations
 			 * @description Where the quote stands in the archive PDF, a box per line it covers: at most a few places, in page order; empty if it was not found there or the check is older than this.
 			 */
-			locations?: components['schemas']['LocationOut'][];
+			locations: components['schemas']['LocationOut'][];
 			/**
 			 * Candidates
 			 * @description Contact, document type, topic and tags: the values the signals proposed, best first, with what each signal said; empty for other fields and older checks.
 			 */
-			candidates?: components['schemas']['CandidateOut'][];
+			candidates: components['schemas']['CandidateOut'][];
 			/** @description Fields the model read a value for: its label and whether the value stands by it. Recorded only, it changes no outcome; null for other checks and older ones. */
-			label?: components['schemas']['LabelCheckOut'] | null;
+			label: components['schemas']['LabelCheckOut'] | null;
 			/**
 			 * Unseen By
 			 * @description `space` only: the users the document names (by an identifier, their birth date or as the model's recipient) who would not see it where the check leads: the suggestion, the space it moves to, or the one it lies in. A warning, it changes no outcome; ids only.
 			 */
-			unseen_by?: string[];
+			unseen_by: string[];
 		};
 		/** FieldComputedOut */
 		FieldComputedOut: {
@@ -7826,7 +7826,7 @@ export interface components {
 			 * Template
 			 * @description What Lekto computes it from; null unless `template`.
 			 */
-			template?: string | null;
+			template: string | null;
 			/**
 			 * Position
 			 * @description Where the field stands among the fields: smaller first, the same by name.
@@ -7841,7 +7841,7 @@ export interface components {
 			 * Document Count
 			 * @description With `document_counts`: how many documents within the caller's reach (with `all_users`, every document) have it; for a field, a value for it.
 			 */
-			document_count?: number | null;
+			document_count: number | null;
 		};
 		/**
 		 * FieldPatch
@@ -8700,7 +8700,7 @@ export interface components {
 			 * Topic Id
 			 * @description The topic of the contact it points to, if any.
 			 */
-			topic_id?: string | null;
+			topic_id: string | null;
 			/** In Text */
 			in_text: boolean;
 			/**
@@ -8733,9 +8733,9 @@ export interface components {
 			 * Rejected At
 			 * @description The contact it is rejected at (a person said it is not theirs): it backs no contact; `contact_id` is null then.
 			 */
-			rejected_at?: string | null;
+			rejected_at: string | null;
 			/** @description Whose an IBAN, an e-mail domain or a customer number in a booking is; null for other kinds. */
-			holder?: components['schemas']['HolderOut'] | null;
+			holder: components['schemas']['HolderOut'] | null;
 			/**
 			 * Other Contacts
 			 * @description For admins: on the confirmed documents of how many contacts other than the document's it stands (the IBAN of one's own account stands on many); null for others.
@@ -8745,7 +8745,7 @@ export interface components {
 			 * Other Contact Ids
 			 * @description For admins: those contacts (`other_contacts` of them), to name and open them; null for others.
 			 */
-			other_contact_ids?: string[] | null;
+			other_contact_ids: string[] | null;
 		};
 		/**
 		 * FoundPersonOut
@@ -9169,7 +9169,7 @@ export interface components {
 			 * User Id
 			 * @description The user a customer, contract or personnel number belongs to: entered by hand, or found by training when all its documents are surely theirs alone.
 			 */
-			user_id?: string | null;
+			user_id: string | null;
 		};
 		/**
 		 * IdentifierSource
@@ -9209,7 +9209,7 @@ export interface components {
 			 * Via Token
 			 * @description The name of the API token they confirmed or saw it through, as it was then; null in the web UI.
 			 */
-			via_token?: string | null;
+			via_token: string | null;
 		};
 		/**
 		 * InboxGroup
@@ -10443,7 +10443,7 @@ export interface components {
 			 * Space Confirmed At
 			 * @description When a person last decided the space: confirming in the inbox (also keeping it), moving or handing the document over, choosing it on upload, or a migration; null while the pipeline or rules placed it. Such documents teach the classifier the space.
 			 */
-			space_confirmed_at?: string | null;
+			space_confirmed_at: string | null;
 			processing: components['schemas']['Processing'];
 			/**
 			 * Reviews
@@ -10452,13 +10452,13 @@ export interface components {
 			 */
 			reviews: components['schemas']['RuleReviewOut'][];
 			/** @description For editors: the day they want to look at it again (`PUT /documents/{id}/resubmission`); null without one, and always for readers. */
-			resubmission?: components['schemas']['ResubmissionOut'] | null;
+			resubmission: components['schemas']['ResubmissionOut'] | null;
 			/** @description The day it is kept until, from the periods of its type, type groups and tags or set by a person (`GET /documents/{id}/retention`); null without one. A rule by the date `retention` says what happens then. */
-			retention?: components['schemas']['RetentionOut'] | null;
+			retention: components['schemas']['RetentionOut'] | null;
 			/** @description Since when it is hidden (`PUT /documents/{id}/hidden`); null while it is shown. */
-			hidden?: components['schemas']['HiddenOut'] | null;
+			hidden: components['schemas']['HiddenOut'] | null;
 			/** @description Since when and why it lies in the trash; null while it is in use. A document in the trash is read only (`GET /documents/{id}`, its pages, text, files, versions, relations and origin); every change answers 409 `in_trash` until it is restored. */
-			trash?: components['schemas']['TrashOut'] | null;
+			trash: components['schemas']['TrashOut'] | null;
 			/**
 			 * Created At
 			 * Format: date-time
@@ -10568,7 +10568,7 @@ export interface components {
 			 * Reasons
 			 * @description The reasons with their codes, in the same order; for an entry written before they had codes, one as written (`text`).
 			 */
-			reasons?: components['schemas']['ReasonOut'][];
+			reasons: components['schemas']['ReasonOut'][];
 			/**
 			 * Confidence
 			 * @description The judge's and the fields node's summary of their checks, not a probability: the lowest of their fields' (`FieldCheckOut.confidence`).
@@ -11657,7 +11657,7 @@ export interface components {
 			 * Display Name
 			 * @description How others see the member; null: the username.
 			 */
-			display_name?: string | null;
+			display_name: string | null;
 			/**
 			 * Active
 			 * @description A deactivated member keeps their place until an editor removes them.
@@ -11999,7 +11999,7 @@ export interface components {
 			 * Reasons
 			 * @description The reasons with their codes (`reason` in English).
 			 */
-			reasons?: components['schemas']['ReasonOut'][];
+			reasons: components['schemas']['ReasonOut'][];
 			/**
 			 * Model Version
 			 * @example qwen3:8b
@@ -12028,7 +12028,7 @@ export interface components {
 			 * Deadline
 			 * @description A delegated node: when the last of its open tasks ends at the latest; none while they wait to be sent.
 			 */
-			deadline?: string | null;
+			deadline: string | null;
 		};
 		/**
 		 * NodeStatus
@@ -12203,7 +12203,7 @@ export interface components {
 			/** Contacts */
 			contacts: components['schemas']['NamedOut'][];
 			/** @description A suggestion for this person's profile: the user, by their display name, else the username. */
-			person?: components['schemas']['NamedOut'] | null;
+			person: components['schemas']['NamedOut'] | null;
 			/**
 			 * Documents
 			 * @description Confirmed documents that show it.
@@ -12215,7 +12215,7 @@ export interface components {
 			 */
 			last: string | null;
 			/** @description What its documents recommend; none where they do not tell. */
-			recommendation?: components['schemas']['RecommendationOut'] | null;
+			recommendation: components['schemas']['RecommendationOut'] | null;
 		};
 		/**
 		 * OpenInboxTab
@@ -12239,7 +12239,7 @@ export interface components {
 			 * Reasons
 			 * @description The reasons with their codes, in the same order.
 			 */
-			reasons?: components['schemas']['ReasonOut'][];
+			reasons: components['schemas']['ReasonOut'][];
 			/**
 			 * Fields
 			 * @description Uncertain fields of classification, field extraction and the rules (also `space`, `title`, `review`), and of filing (`space`); of a failed node only where classification recognised nothing (reason `nothing_recognised`): a person decides them and confirms.
@@ -15065,7 +15065,7 @@ export interface components {
 			/** Triggers */
 			triggers: components['schemas']['Trigger'][];
 			/** @description With the trigger `date`: which date, and when. */
-			date?: components['schemas']['DateTriggerSchema'] | null;
+			date: components['schemas']['DateTriggerSchema'] | null;
 			/** Conditions */
 			conditions:
 				| components['schemas']['AllGroup_ConditionSchema_-Output']
@@ -15166,7 +15166,7 @@ export interface components {
 			 * Sends
 			 * @description The webhooks the rule sends through (`send_webhook`): once the document is filed, or, after a change, once it is stored, if their owner may read the document.
 			 */
-			sends?: string[];
+			sends: string[];
 		};
 		/**
 		 * RuleReviewOut
@@ -15243,7 +15243,7 @@ export interface components {
 			/** Triggers */
 			triggers: components['schemas']['Trigger'][];
 			/** @description With the trigger `date`: which date, and when. */
-			date?: components['schemas']['DateTriggerSchema'] | null;
+			date: components['schemas']['DateTriggerSchema'] | null;
 			/**
 			 * Conditions
 			 * @description None: an update dropped every condition of this version (they named kinds of facts Lekto no longer knows); it matches no document, and applying it is 422 (`rule_conditions_dropped`).
@@ -15633,7 +15633,7 @@ export interface components {
 			 * Time Zone
 			 * @description The time zone it counts days and times of day in, as `TZ` names it (`Europe/Berlin`); null: `TZ` is not set, UTC.
 			 */
-			time_zone?: string | null;
+			time_zone: string | null;
 			/**
 			 * Recorded At
 			 * @description When the worker kept its view, at its start; null for the API.
@@ -16245,7 +16245,7 @@ export interface components {
 			 * Document Count
 			 * @description With `document_counts`: how many documents within the caller's reach (with `all_users`, every document) it stands for: those with it or a tag below it, each once; for a group, those whose contact (type) is in it or a group below it; for a topic, those with it or a topic below it.
 			 */
-			document_count?: number | null;
+			document_count: number | null;
 			scope: components['schemas']['TagScope'];
 			/** Parent Id */
 			parent_id: string | null;
@@ -16291,12 +16291,12 @@ export interface components {
 			 * Contact Count
 			 * @description With `document_counts`, for a contact group or a topic (else null): how many contacts are in it or a group below it (enable it or a topic below it), each once.
 			 */
-			contact_count?: number | null;
+			contact_count: number | null;
 			/**
 			 * Document Type Count
 			 * @description With `document_counts`, for a type group (else null): how many document types are in it or a group below it, each once.
 			 */
-			document_type_count?: number | null;
+			document_type_count: number | null;
 		};
 		/**
 		 * TagPatch
@@ -16459,7 +16459,7 @@ export interface components {
 			 */
 			error: string | null;
 			/** @description The code of `error` where it has one (`template_unknown_value`: a value templates do not know); None for a message of the template engine, which is text. */
-			error_reason?: components['schemas']['ReasonOut'] | null;
+			error_reason: components['schemas']['ReasonOut'] | null;
 			/**
 			 * Values
 			 * @description The document's values as a template writes them, by path (`contact`, `field.la_brutto`): each one it has, whatever the template; with `purpose` `field` also those of the documents a template field sees (`series.previous.title`, `related.rechnung.field.betrag`). None without a document.
@@ -16475,7 +16475,7 @@ export interface components {
 			 * Read
 			 * @description With `field_id`: the value the rendered text gives the field, in its JSON form; None if nothing was rendered or it cannot be read.
 			 */
-			read?:
+			read:
 				| (
 						| string
 						| boolean

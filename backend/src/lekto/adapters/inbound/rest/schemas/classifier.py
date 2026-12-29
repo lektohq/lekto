@@ -3,14 +3,14 @@
 from dataclasses import asdict
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
-from lekto.adapters.inbound.schemas import maybe
+from lekto.adapters.inbound.schemas import ResponseBody, maybe
 from lekto.core.domain.classifier import ClassifierModel
 from lekto.core.services.classifier import HOLDOUT_EVERY, HOLDOUT_FROM, ClassifierStatus
 
 
-class ClassesOut(BaseModel):
+class ClassesOut(ResponseBody):
     contact: int = Field(default=0, description="Contacts it can name.")
     document_type: int = Field(default=0, description="Document types it can name.")
     topic: int = Field(default=0, description="Topics it can name.")
@@ -22,7 +22,7 @@ class ClassesOut(BaseModel):
     tags: int = Field(default=0, description="Tags it can name.")
 
 
-class ThresholdsOut(BaseModel):
+class ThresholdsOut(ResponseBody):
     """How sure a prediction must be to name its class, by field
     (`LEKTO_CLASSIFIER_*_THRESHOLD`)."""
 
@@ -33,7 +33,7 @@ class ThresholdsOut(BaseModel):
     tags: float = Field(description="Each tag's own probability.")
 
 
-class AccuracyOut(BaseModel):
+class AccuracyOut(ResponseBody):
     tested: int = Field(
         description=f"Examples held out (one in {HOLDOUT_EVERY}) to measure the model."
     )
@@ -41,7 +41,7 @@ class AccuracyOut(BaseModel):
     document_type: float | None = Field(description="Share whose type it named first.")
 
 
-class ClassifierModelOut(BaseModel):
+class ClassifierModelOut(ResponseBody):
     number: int = Field(description="Counts the trainings: the first model is 1.")
     trained_at: datetime
     examples: int = Field(
@@ -81,7 +81,7 @@ class ClassifierModelOut(BaseModel):
         )
 
 
-class ClassifierStatusOut(BaseModel):
+class ClassifierStatusOut(ResponseBody):
     model: ClassifierModelOut | None = Field(description="The latest model; null before any.")
     confirmed: int = Field(description="Documents a person confirmed (the training examples).")
     since: int = Field(description="Of them, confirmed after the latest model's examples.")

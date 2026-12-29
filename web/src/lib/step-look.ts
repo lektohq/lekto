@@ -60,7 +60,7 @@ export function stepLook(state: NodeState | null): Look {
 /** A node that waits for the answers to its tasks: running externally, with the minutes left
  * until the last of them ends (none while they wait to be sent). */
 export function delegatedLabel(state: NodeState, now: Date = new Date()): string {
-	if (state.deadline === null || state.deadline === undefined) return m.node_status_delegated();
+	if (state.deadline === null) return m.node_status_delegated();
 	const left = (new Date(state.deadline).getTime() - now.getTime()) / 60_000;
 	return m.node_status_delegated_left({ minutes: formatNumber(Math.max(1, Math.ceil(left))) });
 }

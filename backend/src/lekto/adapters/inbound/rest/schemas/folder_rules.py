@@ -12,7 +12,7 @@ from lekto.adapters.inbound.rest.schemas.intake import (
     EditedRuleId,
     decider_help,
 )
-from lekto.adapters.inbound.schemas import ReasonOut, RequestBody, maybe
+from lekto.adapters.inbound.schemas import ReasonOut, RequestBody, ResponseBody, maybe
 from lekto.core.domain.changes import UNSET
 from lekto.core.domain.folder_intake import FileType, FolderOutcome
 from lekto.core.domain.folder_rules import (
@@ -137,7 +137,7 @@ class FolderRuleDryRun(FolderRuleCreate):
     rule_id: EditedRuleId = None
 
 
-class _DryRunFile(BaseModel):
+class _DryRunFile(ResponseBody):
     """A file read lately, as a dry run shows it."""
 
     id: UUID = Field(description="The record of the file.")
@@ -175,7 +175,7 @@ class DryRunFileOut(DryRunOut, _DryRunFile):
         )
 
 
-class FolderRuleOut(BaseModel):
+class FolderRuleOut(ResponseBody):
     id: UUID
     folder_id: UUID
     name: str

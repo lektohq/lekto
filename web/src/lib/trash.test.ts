@@ -8,6 +8,7 @@ import { formatList, quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { problemOf } from '#lib/testing/api.ts';
 import { OWNER, trashOf } from '#lib/testing/documents.ts';
+import { nodeState } from '#lib/testing/pipeline.ts';
 import { heldForTrash, keptFor, leftUntil, trashedToast, trashReason, trashTwin } from './trash.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
@@ -88,13 +89,7 @@ describe('a file that lies in the trash and came in again', () => {
 	});
 
 	it('is held while its receiving failed', () => {
-		const node = (outcome: 'ok' | 'failed') => ({
-			node: 'receive' as const,
-			status: 'done' as const,
-			outcome,
-			started_at: null,
-			finished_at: null
-		});
+		const node = (outcome: 'ok' | 'failed') => nodeState('receive', outcome);
 		expect(heldForTrash({ nodes: [node('failed')] })).toBe(true);
 		expect(heldForTrash({ nodes: [node('ok')] })).toBe(false);
 	});

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { contactMatches, fieldMatches, typeMatches } from './master-search.ts';
+import { identifierOf } from '#lib/testing/master-data.ts';
 
 describe('the search of the master data', () => {
 	it('finds a contact by name, alias and identifier, not by a rejected one', () => {
@@ -7,18 +8,8 @@ describe('the search of the master data', () => {
 			name: 'Sparkasse Musterstadt',
 			aliases: ['SPK'],
 			identifiers: [
-				{
-					kind: 'iban' as const,
-					value: 'DE02120300000000202051',
-					source: 'manual' as const,
-					topic_id: null
-				},
-				{
-					kind: 'customer_number' as const,
-					value: 'X-99',
-					source: 'rejected' as const,
-					topic_id: null
-				}
+				identifierOf('iban', 'DE02120300000000202051'),
+				identifierOf('customer_number', 'X-99', { source: 'rejected' })
 			]
 		};
 		expect(contactMatches(contact, 'muster spar')).toBe(true);

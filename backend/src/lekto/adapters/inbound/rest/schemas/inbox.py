@@ -7,12 +7,12 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 from pydantic.json_schema import SkipJsonSchema
 
 from lekto.adapters.inbound.limits import listed
 from lekto.adapters.inbound.rest.schemas.documents import DocumentDetails, DocumentPatch
-from lekto.adapters.inbound.schemas import ReasonOut, RequestBody, maybe
+from lekto.adapters.inbound.schemas import ReasonOut, RequestBody, ResponseBody, maybe
 from lekto.core.domain.classification import Candidate, CandidateSource, CheckField, FieldCheck
 from lekto.core.domain.documents import RESUMABLE_NODES
 from lekto.core.domain.ids import RuleId
@@ -52,7 +52,7 @@ QUESTIONS_LISTED = listed(question.value for question in QUESTIONS)
 """The questions of a yellow document in their order, for the texts of the API."""
 
 
-class BoxOut(BaseModel):
+class BoxOut(ResponseBody):
     """A rectangle on the page as shown (rotation applied), in fractions of its width and
     height from the top left corner."""
 
@@ -66,7 +66,7 @@ class BoxOut(BaseModel):
         return cls(x=box.x, y=box.y, width=box.width, height=box.height)
 
 
-class LocationOut(BaseModel):
+class LocationOut(ResponseBody):
     """Where something stands on a page of the archive PDF: a quote, a code, a fact."""
 
     page: int = Field(description="From 1.")
@@ -77,7 +77,7 @@ class LocationOut(BaseModel):
         return cls(page=location.page, boxes=[BoxOut.of(box) for box in location.boxes])
 
 
-class LabelCheckOut(BaseModel):
+class LabelCheckOut(ResponseBody):
     """The label the model gave for a field's value, and whether the value stands by it."""
 
     text: str | None = Field(
@@ -106,7 +106,7 @@ Signal = StrEnum(  # type: ignore[misc]
 """The signals that propose metadata (`pipeline.SIGNALS`, in the pipeline's order)."""
 
 
-class CandidateSourceOut(BaseModel):
+class CandidateSourceOut(ResponseBody):
     """What one signal says about a candidate."""
 
     signal: Signal
@@ -188,7 +188,7 @@ class CandidateSourceOut(BaseModel):
         )
 
 
-class CandidateOut(BaseModel):
+class CandidateOut(ResponseBody):
     """A value the signals proposed for a field."""
 
     value: Any = Field(
@@ -211,7 +211,7 @@ class CandidateOut(BaseModel):
         )
 
 
-class FieldCheckOut(BaseModel):
+class FieldCheckOut(ResponseBody):
     """A field the model proposed, and its check."""
 
     model_config = ConfigDict(
@@ -342,7 +342,7 @@ class FieldCheckOut(BaseModel):
         )
 
 
-class OpenNodeOut(BaseModel):
+class OpenNodeOut(ResponseBody):
     """A node that was uncertain or failed, with the fields left to decide."""
 
     node: Node
@@ -371,7 +371,7 @@ class OpenNodeOut(BaseModel):
         )
 
 
-class InboxDoneOut(BaseModel):
+class InboxDoneOut(ResponseBody):
     """How a document left the caller's inbox."""
 
     how: Departure = Field(
@@ -401,7 +401,7 @@ class InboxDoneOut(BaseModel):
         return cls(how=done.how, at=done.at, by=done.by, via_token=via)
 
 
-class InboxItemOut(BaseModel):
+class InboxItemOut(ResponseBody):
     document: DocumentDetails
     tab: InboxTab = Field(
         description=(
@@ -437,28 +437,28 @@ class InboxItemOut(BaseModel):
         )
 
 
-class InboxPage(BaseModel):
+class InboxPage(ResponseBody):
     items: list[InboxItemOut]
     next_cursor: str | None = Field(
         description="Pass as `cursor` for the next page; null on the last page."
     )
 
 
-class InboxPlaceOut(BaseModel):
+class InboxPlaceOut(ResponseBody):
     """An open document of the inbox: where it stands (`tab`)."""
 
     id: UUID
     tab: InboxTab
 
 
-class InboxOrderOut(BaseModel):
+class InboxOrderOut(ResponseBody):
     places: list[InboxPlaceOut] = Field(
         description=f"The open documents in the order of the inbox, the first {ORDER_LIMIT}."
     )
     total: int = Field(description="Everything open, as `open` of `GET /inbox/summary`.")
 
 
-class InboxSummaryOut(BaseModel):
+class InboxSummaryOut(ResponseBody):
     """How many documents stand under each tab of the caller's inbox."""
 
     model_config = ConfigDict(
@@ -508,11 +508,11 @@ class InboxSummaryOut(BaseModel):
         )
 
 
-class InboxSeenOut(BaseModel):
+class InboxSeenOut(ResponseBody):
     marked: int = Field(description="The documents marked as seen.")
 
 
-class NodeReviewOut(BaseModel):
+class NodeReviewOut(ResponseBody):
     """The latest run of classification or field extraction by the model."""
 
     node: Node
@@ -540,7 +540,7 @@ class NodeReviewOut(BaseModel):
         )
 
 
-class ReviewOut(BaseModel):
+class ReviewOut(ResponseBody):
     document: DocumentDetails
     open: list[OpenNodeOut]
     nodes: list[NodeReviewOut]

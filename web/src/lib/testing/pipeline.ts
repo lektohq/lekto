@@ -30,8 +30,8 @@ export function nodeState(
 	node: Node,
 	outcome: NodeState['outcome'] = 'ok',
 	status: NodeState['status'] = 'done',
-	extra: Partial<Required<NodeState>> = {}
-): Required<NodeState> {
+	extra: Partial<NodeState> = {}
+): NodeState {
 	return {
 		node,
 		status,
@@ -45,11 +45,7 @@ export function nodeState(
 
 /** An entry of the log: the node ran `ok` in `run` for a second, without input or output; another
  * outcome has a reason (`why`). */
-export function logEntry(
-	node: Node,
-	run = 1,
-	extra: Partial<Required<LogEntry>> = {}
-): Required<LogEntry> {
+export function logEntry(node: Node, run = 1, extra: Partial<LogEntry> = {}): LogEntry {
 	return {
 		node,
 		run,
@@ -78,7 +74,7 @@ export function confirmedEntry(
 	by: string,
 	output: Record<string, unknown> = {},
 	token: string | null = null
-): Required<LogEntry> {
+): LogEntry {
 	return logEntry(node, run, {
 		model_version: 'person',
 		by,

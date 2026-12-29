@@ -175,11 +175,11 @@
 			...(facts.persons ?? []).map(
 				(person) => [personId(person), { spans: person.spans ?? [], label: person.name }] as const
 			),
-			...(facts.numbers ?? []).map(
+			...facts.numbers.map(
 				(number) =>
 					[numberId(number), { spans: number.spans ?? [], label: kindLabel(number.kind) }] as const
 			),
-			...(facts.decided ?? []).map(
+			...facts.decided.map(
 				(fact) =>
 					[decidedId(fact), { spans: fact.spans ?? [], label: kindLabel(fact.kind) }] as const
 			),
@@ -595,7 +595,7 @@
 				{m.facts_title()}
 			</SectionTitle>
 		</div>
-		{#if groups.own.length + groups.others.length + groups.unknown.length + groups.third.length + (facts.numbers?.length ?? 0) + (facts.decided?.length ?? 0) === 0}
+		{#if groups.own.length + groups.others.length + groups.unknown.length + groups.third.length + facts.numbers.length + facts.decided.length === 0}
 			<EmptyNote size="line" class="px-1">{m.facts_none()}</EmptyNote>
 		{/if}
 		{#each firstOf('own', groups.own) as entry (entryId(entry))}
@@ -615,14 +615,14 @@
 				{maintains ? m.facts_unknown_hint() : m.facts_attach_admins()}
 			</p>
 		{/if}
-		{#each firstOf('numbers', facts.numbers ?? []) as number (numberId(number))}
+		{#each firstOf('numbers', facts.numbers) as number (numberId(number))}
 			{@render keptRow(numberId(number), number, number.spans)}
 		{/each}
-		{@render more('numbers', facts.numbers?.length ?? 0)}
-		{#each firstOf('decided', facts.decided ?? []) as fact (decidedId(fact))}
+		{@render more('numbers', facts.numbers.length)}
+		{#each firstOf('decided', facts.decided) as fact (decidedId(fact))}
 			{@render keptRow(decidedId(fact), fact, fact.spans)}
 		{/each}
-		{@render more('decided', facts.decided?.length ?? 0)}
+		{@render more('decided', facts.decided.length)}
 		{#if groups.third.length > 0}
 			<FoldedGroup
 				bind:open={thirdOpen}

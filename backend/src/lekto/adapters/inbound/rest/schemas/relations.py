@@ -4,9 +4,9 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
-from lekto.adapters.inbound.schemas import RequestBody
+from lekto.adapters.inbound.schemas import RequestBody, ResponseBody
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.relations import (
     Evidence,
@@ -24,7 +24,7 @@ from lekto.core.services.relations import DocumentRelations, Related
 _Date = date  # for a field named `date`
 
 
-class RelatedDocumentOut(BaseModel):
+class RelatedDocumentOut(ResponseBody):
     """The document at the other end of a relation, as a list shows it."""
 
     id: UUID
@@ -40,7 +40,7 @@ class RelatedDocumentOut(BaseModel):
     )
 
 
-class MailEvidenceOut(BaseModel):
+class MailEvidenceOut(ResponseBody):
     """One mail brought both documents."""
 
     kind: Literal[EvidenceKind.MAIL]
@@ -48,7 +48,7 @@ class MailEvidenceOut(BaseModel):
     subject: str
 
 
-class FactEvidenceOut(BaseModel):
+class FactEvidenceOut(ResponseBody):
     """Both carry the same number of one matter: an invoice, order or file number."""
 
     kind: Literal[EvidenceKind.FACT]
@@ -56,7 +56,7 @@ class FactEvidenceOut(BaseModel):
     value: str = Field(description="The number as it is printed.")
 
 
-class TargetEvidenceOut(BaseModel):
+class TargetEvidenceOut(ResponseBody):
     """Both are about the same contract, policy, meter, account or employment."""
 
     kind: Literal[EvidenceKind.TARGET]
@@ -69,7 +69,7 @@ class TargetEvidenceOut(BaseModel):
     )
 
 
-class PeriodEvidenceOut(BaseModel):
+class PeriodEvidenceOut(ResponseBody):
     """Both cover the same period."""
 
     kind: Literal[EvidenceKind.PERIOD]
@@ -77,7 +77,7 @@ class PeriodEvidenceOut(BaseModel):
     period: str = Field(description="The period as a field's value has it.", examples=["2026-09"])
 
 
-class LetterDateEvidenceOut(BaseModel):
+class LetterDateEvidenceOut(ResponseBody):
     """One answers the other's letter of that day."""
 
     kind: Literal[EvidenceKind.LETTER_DATE]
@@ -115,7 +115,7 @@ def evidence_out(evidence: Evidence | None) -> EvidenceOut | None:
             return LetterDateEvidenceOut(kind=EvidenceKind.LETTER_DATE, date=day)
 
 
-class RelatedOut(BaseModel):
+class RelatedOut(ResponseBody):
     document: RelatedDocumentOut
     origin: RelationOrigin = Field(description="`person` set it, `lekto` recognised it.")
     state: RelationState = Field(description="`set`, or `suggested` (a person decides).")
@@ -151,7 +151,7 @@ class RelatedOut(BaseModel):
         )
 
 
-class RelationsOut(BaseModel):
+class RelationsOut(ResponseBody):
     """The relations of a document whose other end the caller reads."""
 
     refers_to: list[RelatedOut] = Field(

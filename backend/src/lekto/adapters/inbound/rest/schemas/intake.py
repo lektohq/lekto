@@ -13,7 +13,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from lekto.adapters.inbound.rest.schemas.common import following_offset
-from lekto.adapters.inbound.schemas import ReasonOut, RequestBody, maybe
+from lekto.adapters.inbound.schemas import ReasonOut, RequestBody, ResponseBody, maybe
 from lekto.core.domain.changes import UNSET, Unset
 from lekto.core.domain.ids import UserId
 from lekto.core.domain.intake import (
@@ -84,7 +84,7 @@ class ChannelSettings(RequestBody):
         )
 
 
-class IntakeRuleRefOut(BaseModel):
+class IntakeRuleRefOut(ResponseBody):
     """A rule of an intake channel (a mail rule, a folder rule) as a log names it."""
 
     id: UUID
@@ -96,7 +96,7 @@ class IntakeRuleRefOut(BaseModel):
         return cls(id=rule.id, name=rule.name, enabled=rule.enabled)
 
 
-class ChannelStatusOut(BaseModel):
+class ChannelStatusOut(ResponseBody):
     """The head of what a channel's runs found; the channel adds what it counts."""
 
     last_attempt_at: datetime | None
@@ -123,7 +123,7 @@ def status_head(status: ChannelStatus) -> StatusHead:
     )
 
 
-class LogPageOut[I: BaseModel](BaseModel):
+class LogPageOut[I: BaseModel](ResponseBody):
     """A page of a channel's log; the channel says what `total` counts."""
 
     items: list[I]
@@ -140,7 +140,7 @@ class LogPageOut[I: BaseModel](BaseModel):
         )
 
 
-class RuleWaitingOut(BaseModel):
+class RuleWaitingOut(ResponseBody):
     """A rule and the things waiting for it; the channel names and counts them."""
 
     rule: IntakeRuleRefOut
@@ -159,7 +159,7 @@ class LogSummary[O: StrEnum](Protocol):
     def waiting(self) -> Sequence[tuple[ChannelRule, int]]: ...
 
 
-class LogSummaryOut[O: StrEnum, W: RuleWaitingOut](BaseModel):
+class LogSummaryOut[O: StrEnum, W: RuleWaitingOut](ResponseBody):
     """What a channel's log holds; the channel describes each field."""
 
     counts: dict[O, int]
@@ -225,7 +225,7 @@ class Verdict(TypedDict):
     waiting: bool
 
 
-class DryRunOut(BaseModel):
+class DryRunOut(ResponseBody):
     """What would become of a thing with the rule in a dry run; the channel describes `decider` and
     `waiting`. Its answer names `DryRunOut` before a base with the thing's fields, which then come
     first."""

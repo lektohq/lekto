@@ -43,7 +43,7 @@
 	});
 
 	const rejected = $derived(fact.state === 'rejected');
-	const decided = $derived(fact.state !== undefined && fact.state !== 'found');
+	const decided = $derived(fact.state !== 'found');
 	const changedValue = $derived(value.trim() !== '' && value.trim() !== shownValue(fact));
 	const base = $derived({ kind: fact.kind, value: fact.value });
 

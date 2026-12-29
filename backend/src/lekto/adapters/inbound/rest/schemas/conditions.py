@@ -14,7 +14,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from lekto.adapters.inbound.rest.schemas import groups
-from lekto.adapters.inbound.schemas import MoneyValue, PeriodValue, RequestBody
+from lekto.adapters.inbound.schemas import MoneyValue, PeriodValue, RequestBody, ResponseBody
 from lekto.core.domain.condition_tree import MAX_CONDITIONS, MAX_DEPTH, Group
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.filters import (
@@ -138,7 +138,7 @@ class ConditionsIn(RequestBody):
     conditions: FilterAllGroup | FilterAnyGroup = Field(description=CONDITIONS_HELP)
 
 
-class ConditionsOut(BaseModel):
+class ConditionsOut(ResponseBody):
     conditions: FilterAllGroup | FilterAnyGroup
     ref: str = Field(
         description=(

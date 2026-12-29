@@ -5,9 +5,9 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
-from lekto.adapters.inbound.schemas import DocumentRefOut, maybe
+from lekto.adapters.inbound.schemas import DocumentRefOut, ResponseBody, maybe
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.versions import DocumentVersion, VersionKind, origin_id
 from lekto.core.ports.metadata import FileMetadata, MetadataSource
@@ -21,7 +21,7 @@ _SOURCES = {
 }
 
 
-class MetadataEntryOut(BaseModel):
+class MetadataEntryOut(ResponseBody):
     source: MetadataSource = Field(
         description="; ".join(f"`{source}`: {_SOURCES[source]}" for source in MetadataSource) + "."
     )
@@ -29,7 +29,7 @@ class MetadataEntryOut(BaseModel):
     value: str = Field(description="As the file holds it; someone else's text.")
 
 
-class FileMetadataOut(BaseModel):
+class FileMetadataOut(ResponseBody):
     format: str = Field(examples=["PDF", "JPEG"])
     pdf_version: str | None = Field(examples=["1.7"])
     pdfa: str | None = Field(description="PDF/A part and conformance.", examples=["2B"])
@@ -56,7 +56,7 @@ class FileMetadataOut(BaseModel):
         )
 
 
-class StoredFileOut(BaseModel):
+class StoredFileOut(ResponseBody):
     size: int = Field(description="In bytes.")
     sha256: str
     metadata: FileMetadataOut | None = Field(
@@ -72,7 +72,7 @@ class StoredFileOut(BaseModel):
         )
 
 
-class DocumentVersionOut(BaseModel):
+class DocumentVersionOut(ResponseBody):
     """A version of the document's original: its number (from 1), whether it is the current
     one, its file, how and when it came, by whom (null where nobody is known), and what it was
     made from (an edit: the version and its pages). Its file:
@@ -135,7 +135,7 @@ class DocumentVersionOut(BaseModel):
         )
 
 
-class DocumentFilesOut(BaseModel):
+class DocumentFilesOut(ResponseBody):
     model_config = ConfigDict(
         json_schema_extra={
             "examples": [

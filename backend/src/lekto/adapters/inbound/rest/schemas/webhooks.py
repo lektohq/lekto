@@ -8,7 +8,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from lekto.adapters.inbound.limits import listed
 from lekto.adapters.inbound.rest.schemas.common import Secret, following_offset
-from lekto.adapters.inbound.schemas import DocumentRefOut, ReasonOut, RequestBody, maybe
+from lekto.adapters.inbound.schemas import (
+    DocumentRefOut,
+    ReasonOut,
+    RequestBody,
+    ResponseBody,
+    maybe,
+)
 from lekto.core.domain.changes import Unset
 from lekto.core.domain.tasks import DEFAULT_TIMEOUT, MAX_TIMEOUT, MIN_TIMEOUT
 from lekto.core.domain.validation import MAX_URL_LENGTH
@@ -101,7 +107,7 @@ class WebhookModelCallIn(BaseModel):
         return ModelCallRole(self.kind, timedelta(seconds=self.timeout_seconds))
 
 
-class WebhookModelCallOut(BaseModel):
+class WebhookModelCallOut(ResponseBody):
     kind: ModelCallKind
     timeout_seconds: int
 
@@ -224,7 +230,7 @@ class WebhookPatch(RequestBody):
         return self.given("model_call", self.model_call, WebhookModelCallIn.role)
 
 
-class WebhookOut(BaseModel):
+class WebhookOut(ResponseBody):
     id: UUID
     owner_id: UUID
     name: str
@@ -293,7 +299,7 @@ class WebhookCreated(WebhookOut):
         return cls.of(created.webhook, secret=created.secret)
 
 
-class DeliveryOut(BaseModel):
+class DeliveryOut(ResponseBody):
     id: UUID
     webhook_id: UUID
     event_id: UUID = Field(description="As `webhook-id` and `id` in the request.")
@@ -360,7 +366,7 @@ class DeliveryOut(BaseModel):
         )
 
 
-class DeliveryPageOut(BaseModel):
+class DeliveryPageOut(ResponseBody):
     items: list[DeliveryOut]
     total: int = Field(description="How many entries match in all.")
     next_offset: int | None = Field(
@@ -376,7 +382,7 @@ class DeliveryPageOut(BaseModel):
         )
 
 
-class DeliverySummaryOut(BaseModel):
+class DeliverySummaryOut(ResponseBody):
     delivered: int = Field(description="Entries answered with 2xx.")
     retrying: int = Field(description="Entries whose attempt failed, another one follows.")
     gave_up: int = Field(description="Entries that failed for good.")

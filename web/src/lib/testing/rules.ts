@@ -13,7 +13,7 @@ const MADE = { created_at: '2026-10-08T10:00:00Z', updated_at: '2026-10-08T10:00
 
 /** The rule `r1` of everyone's documents: on, for each document that comes in, without a
  * condition or an action. */
-export function ruleOf(changes: Partial<Rule> = {}): Required<Rule> {
+export function ruleOf(changes: Partial<Rule> = {}): Rule {
 	return {
 		id: 'r1',
 		name: 'Strom',
@@ -35,7 +35,7 @@ export function ruleOf(changes: Partial<Rule> = {}): Required<Rule> {
 }
 
 /** The first version of `ruleOf()`, saved by nobody any more. */
-export function ruleVersionOf(changes: Partial<RuleVersion> = {}): Required<RuleVersion> {
+export function ruleVersionOf(changes: Partial<RuleVersion> = {}): RuleVersion {
 	const { name, scope, space_id, priority, triggers, date, conditions, actions } = ruleOf();
 	return {
 		rule_id: 'r1',
@@ -56,7 +56,7 @@ export function ruleVersionOf(changes: Partial<RuleVersion> = {}): Required<Rule
 
 /** The rule `r1` of the mailbox `m1`: on, takes the attachments of each mail for `user-1`, and
  * leaves the mail as it is. */
-export function mailRuleOf(changes: Partial<MailRule> = {}): Required<MailRule> {
+export function mailRuleOf(changes: Partial<MailRule> = {}): MailRule {
 	return {
 		id: 'r1',
 		mailbox_id: 'm1',
@@ -76,7 +76,7 @@ export function mailRuleOf(changes: Partial<MailRule> = {}): Required<MailRule> 
 }
 
 /** The rule `r1` of the intake folder `f1`: on, takes each file for `user-1`. */
-export function folderRuleOf(changes: Partial<FolderRule> = {}): Required<FolderRule> {
+export function folderRuleOf(changes: Partial<FolderRule> = {}): FolderRule {
 	return {
 		id: 'r1',
 		folder_id: 'f1',
