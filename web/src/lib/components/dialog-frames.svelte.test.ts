@@ -178,6 +178,39 @@ describe('the buttons of a dialog', () => {
 	);
 });
 
+describe('an editor', () => {
+	it('starts each of its parts at the top', async () => {
+		const tabs = [
+			{ value: 'one', label: 'One' },
+			{ value: 'two', label: 'Two' }
+		];
+		const props = show(EditorShell, { ...form, tabs, tab: 'one' }) as { tab?: string };
+		await screen.findByRole('dialog');
+		const body = screen.getByRole('textbox', { name: 'Name' }).closest('.overflow-y-auto')!;
+		body.scrollTop = 120;
+		props.tab = 'two';
+		flushSync();
+		expect(body.scrollTop).toBe(0);
+	});
+
+	it.each(SIZES)('holds its action while it cannot save yet, %s', async (_, small) => {
+		phone.override(small);
+		show(EditorShell, { ...form, disabled: true });
+		await screen.findByRole('dialog');
+		expect(press('Create')).toHaveProperty('disabled', true);
+	});
+
+	it.each(SIZES)('leads back to the step before, not out, %s', async (_, small) => {
+		phone.override(small);
+		const back = vi.fn();
+		show(EditorShell, { ...form, back });
+		await screen.findByRole('dialog');
+		await userEvent.click(press(m.editor_back()));
+		expect(back).toHaveBeenCalledOnce();
+		expect(screen.getByRole('dialog')).toBeTruthy();
+	});
+});
+
 describe('the frame in a low window (a phone held sideways)', () => {
 	const back = () => {};
 
