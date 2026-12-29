@@ -7,6 +7,7 @@ import { apiQuery, NO_FILTERS } from '#lib/filters.ts';
 import { formatDate, formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { calls, fakeApi, held, inTurn, problem } from '#lib/testing/api.ts';
+import { laneOf, streamDocumentOf } from '#lib/testing/documents.ts';
 import StreamView from './StreamView.svelte';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { settled, fixedDate, FAR_EAST } from '#lib/testing/time.ts';
@@ -15,33 +16,13 @@ vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
 type StreamDocument = components['schemas']['StreamDocumentOut'];
+type StreamLane = components['schemas']['StreamLaneOut'];
 
-/** A document that stands on `date`: without a date of its own and received on another day, so
- * only the day the API names (`day`) puts it there. */
-const doc = (id: string, date: string, lane: StreamDocument['lane'] = 'green'): StreamDocument => ({
-	id,
-	title: `Abschlag ${id}`,
-	document_date: null,
-	created_at: '2020-01-15T10:00:00Z',
-	day: date,
-	contact_id: 'c1',
-	document_type_id: 't1',
-	lane
-});
+const doc = (id: string, date: string, lane: StreamDocument['lane'] = 'green') =>
+	streamDocumentOf(id, date, { title: `Abschlag ${id}`, lane });
 
-const series = (documents: StreamDocument[], changes: object = {}) => ({
-	kind: 'series',
-	documents,
-	contact_id: 'c1',
-	document_type_id: 't1',
-	number: { kind: 'contract_number', value: 'V-1' },
-	target: null,
-	expected: null,
-	parent: null,
-	joins: null,
-	folded: false,
-	...changes
-});
+const series = (documents: StreamDocument[], changes: Partial<StreamLane> = {}) =>
+	laneOf(documents, { number: { kind: 'contract_number', value: 'V-1' }, ...changes });
 
 describe('StreamView', () => {
 	beforeEach(() => goTo('/ui/documents'));
