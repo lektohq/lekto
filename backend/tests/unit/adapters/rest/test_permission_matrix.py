@@ -750,7 +750,7 @@ class At:
 def named(body: Any) -> Any:
     """`body` with a name no other call gives."""
     if isinstance(body, dict) and "name" in body:
-        return {**body, "name": f"{body['name']} {new_id().hex[:12]}"}
+        return {**body, "name": f"{body['name']} {new_id().hex[-12:]}"}
     return body
 
 
@@ -780,7 +780,7 @@ async def owners_account(scene: Scene) -> str:
 async def a_role(scene: Scene) -> str:
     """A role the admin makes."""
     roles = scene.api.services.roles
-    made = await roles.create(Actor(scene.people["admin"].id), f"Role {new_id().hex[:12]}", [])
+    made = await roles.create(Actor(scene.people["admin"].id), f"Role {new_id().hex[-12:]}", [])
     return str(made.role.id)
 
 
