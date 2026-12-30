@@ -1,3 +1,4 @@
+import gc
 import zlib
 from pathlib import Path
 
@@ -19,6 +20,13 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         help="run only the K-th of N parts of the tests, split by their ids (CI runs the parts "
         "side by side)",
     )
+
+
+def pytest_collection_finish() -> None:
+    """What the collection left in memory stays: the garbage collector passes over it from here
+    on (`.knowledge/architecture/lekto-reasons-tests-speed.md`)."""
+    gc.collect()
+    gc.freeze()
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
