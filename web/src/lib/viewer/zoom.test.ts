@@ -51,6 +51,8 @@ describe('gestures', () => {
 	it('zooms a mouse notch about a third, a pinch step a little', () => {
 		expect(wheelFactor({ deltaY: -100, deltaMode: 0 })).toBeCloseTo(Math.exp(0.4));
 		expect(wheelFactor({ deltaY: 3, deltaMode: 1 })).toBeCloseTo(Math.exp(-0.4));
+		// A wheel that turns by whole pages.
+		expect(wheelFactor({ deltaY: 1, deltaMode: 2 })).toBeCloseTo(Math.exp(-0.4));
 		expect(wheelFactor({ deltaY: 2, deltaMode: 0 })).toBeCloseTo(0.98, 2);
 	});
 

@@ -181,6 +181,17 @@ describe('Beam', () => {
 		expect(await stepStands()).toBe(true);
 	});
 
+	it('pages no further than the last document', async () => {
+		goTo(LIST, {}, { beam: beam(1) });
+		render(Beam);
+		expect(await screen.findByText(m.beam_position({ current: 2, total: 2 }))).toBeTruthy();
+		expect(screen.getByRole('button', { name: m.doc_next() })).toHaveProperty('disabled', true);
+		expect(screen.getByRole('button', { name: m.doc_previous() })).toHaveProperty(
+			'disabled',
+			false
+		);
+	});
+
 	it('shows the archive PDF as the document view does, once it exists', async () => {
 		const api = fakeApi({
 			'GET /api/v1/documents/a': () =>

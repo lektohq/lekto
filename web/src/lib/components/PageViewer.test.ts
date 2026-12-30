@@ -92,6 +92,40 @@ describe('PageViewer', () => {
 		expect(percent()).toBeLessThan(start);
 	});
 
+	it('zooms in and out with its buttons', async () => {
+		render(PageViewer, { sizes: [{ width: 600, height: 800 }], label: 'PDF', page });
+		const width = () => parseFloat(screen.getByRole('img').style.width);
+		const before = width();
+		await fireEvent.click(screen.getByRole('button', { name: m.pdf_zoom_in() }));
+		expect(width()).toBeCloseTo(before * 1.25, 6);
+		await fireEvent.click(screen.getByRole('button', { name: m.pdf_zoom_out() }));
+		expect(width()).toBeCloseTo(before, 6);
+	});
+
+	it('keeps the layout chosen where the room for it changes', async () => {
+		let resized = () => {};
+		vi.stubGlobal(
+			'ResizeObserver',
+			class {
+				constructor(heard: () => void) {
+					resized = heard;
+				}
+				observe() {}
+				unobserve() {}
+				disconnect() {}
+			}
+		);
+		render(PageViewer, { sizes: [{ width: 600, height: 800 }], label: 'PDF', page, start: 'one' });
+		const width = () => parseFloat(screen.getByRole('img').style.width);
+		await waitFor(() => expect(width()).toBe(800 - 24 - 1));
+		Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+			configurable: true,
+			value: 1000
+		});
+		resized();
+		await waitFor(() => expect(width()).toBe(1000 - 24 - 1));
+	});
+
 	it('writes the zoom as the app writes a percent', () => {
 		render(PageViewer, { sizes: [{ width: 600, height: 800 }], label: 'PDF', page });
 		const reset = screen.getByRole('button', { name: new RegExp(m.pdf_zoom_reset().slice(1)) });
@@ -196,6 +230,21 @@ describe('PageViewer', () => {
 			under(other);
 			await fireEvent.keyDown(screen.getByRole('document'), { key: '+' });
 			expect(await now('5')).toBeTruthy();
+		});
+
+		it('goes back to the overview with a second double click, where the first came from it', async () => {
+			await thirdRow();
+			const layout = () =>
+				[m.pdf_layout_one(), m.pdf_layout_two(), m.pdf_layout_overview()].map((name) =>
+					screen.getByRole('button', { name }).getAttribute('aria-pressed')
+				);
+			await fireEvent.click(screen.getByRole('button', { name: m.pdf_layout_overview() }));
+			expect(layout()).toEqual(['false', 'false', 'true']);
+			const [first] = screen.getAllByRole('img');
+			await fireEvent.dblClick(first, { clientX: 100, clientY: 100 });
+			expect(layout()).toEqual(['true', 'false', 'false']);
+			await fireEvent.dblClick(first, { clientX: 100, clientY: 100 });
+			expect(layout()).toEqual(['false', 'false', 'true']);
 		});
 
 		it('keeps what a double click pointed at under the pointer', async () => {

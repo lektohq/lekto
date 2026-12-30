@@ -8,6 +8,7 @@ import {
 	laterReveals,
 	REVEAL_WAITS,
 	marksOf,
+	documentApi,
 	pageHref,
 	pageOf,
 	placesApply,
@@ -101,6 +102,10 @@ describe('the view of the document tab', () => {
 		expect(pageOf(new URL(`http://lekto${href}`))).toBe(3);
 		expect(pageHref(new URL(`http://lekto${href}`), null)).toBe(
 			'/ui/documents/1?from=inbox&left=pages&right=form'
+		);
+		// The other pane as it is.
+		expect(pageHref(new URL('http://lekto/ui/documents/1?left=text&right=facts'), 2)).toBe(
+			'/ui/documents/1?left=pages&right=facts&page=2'
 		);
 		expect(pageOf(new URL('http://lekto/ui/documents/1?page=0'))).toBeNull();
 		expect(pageOf(new URL('http://lekto/ui/documents/1?page=x'))).toBeNull();
@@ -262,6 +267,12 @@ describe('viewerFile', () => {
 			seen({}, { page_count: 2 })
 		].map((each) => viewerFile(each).version);
 		expect(new Set([version, ...others]).size).toBe(5);
+	});
+});
+
+describe('the address of a document in the API', () => {
+	it('holds the id as one segment, whatever the link had there', () => {
+		expect(documentApi('../users?x')).toBe('/api/v1/documents/..%2Fusers%3Fx');
 	});
 });
 

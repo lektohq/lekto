@@ -34,6 +34,13 @@ describe('the pages of a PDF that stay drawn', () => {
 		expect(pages.drew(5, 'c').map(([page]) => page)).toEqual([1, 2]);
 	});
 
+	it('never lets go of the page just drawn, also where it left the view meanwhile', () => {
+		const pages = new DrawnPages<string>(1);
+		pages.show(1);
+		pages.drew(1, 'c');
+		expect(pages.drew(2, 'c')).toEqual([]);
+	});
+
 	it('names those that are drawn away from the view, with their canvas', () => {
 		const pages = new DrawnPages<string>();
 		for (const number of [1, 2, 3]) {
