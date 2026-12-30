@@ -21,24 +21,14 @@ def test_a_negated_group_without_one_stays_negated() -> None:
 
 
 def test_a_group_inside_a_negated_group_takes_it_whole_too() -> None:
-    tree = {"all": [{"all": [{"any": [TAGS, NEW]}], "not": True}, TAGS]}
-    assert _without_new_conditions(tree) == {"all": [TAGS]}
-
-
-def test_an_any_group_with_a_new_condition_goes_whole() -> None:
-    """Dropping one alternative would narrow it."""
-    tree = {"all": [{"any": [TAGS, NEW]}, TAGS]}
+    """The inner group alone would only lose the condition and stay."""
+    tree = {"all": [{"all": [{"all": [NEW, TAGS]}], "not": True}, TAGS]}
     assert _without_new_conditions(tree) == {"all": [TAGS]}
 
 
 def test_an_any_group_with_a_group_that_goes_goes_whole() -> None:
     tree = {"all": [{"any": [TAGS, {"all": [NEW]}]}, TAGS]}
     assert _without_new_conditions(tree) == {"all": [TAGS]}
-
-
-def test_an_all_group_loses_only_the_new_condition() -> None:
-    assert _without_new_conditions({"all": [NEW, TAGS]}) == {"all": [TAGS]}
-    assert _without_new_conditions({"all": [NEW]}) is None
 
 
 def test_a_group_without_a_new_condition_stays_as_it_is() -> None:

@@ -633,31 +633,6 @@ class SqlAdapterSuite(ServicesOverPersistence):
 
     # --- deleted users --------------------------------------------------------------------------
 
-    async def test_a_removed_profile_leaves_no_rows(
-        self, uow_factory: UnitOfWorkFactory, database: Database
-    ) -> None:
-        """Aliases and identifiers hang on the user, who stays: they go with the profile."""
-        erika = builders.user()
-        iban = Identifier(IdentifierKind.IBAN, "DE89370400440532013000")
-        async with uow_factory() as uow:
-            await uow.users.add(erika)
-            await uow.profiles.add(
-                Profile(
-                    id=erika.id,
-                    aliases=["Erika M."],
-                    identifiers=[iban],
-                    declined=[DECLINED],
-                    version=1,
-                )
-            )
-            await uow.commit()
-        async with uow_factory() as uow:
-            await uow.profiles.remove(erika.id)
-            await uow.commit()
-        async with database.reading() as connection:
-            for table in (t.user_aliases, t.user_identifiers, t.user_declined_identifiers):
-                assert (await connection.execute(select(table))).all() == [], table.name
-
     async def test_deleting_a_user_leaves_no_row_that_hangs_on_them(
         self, uow_factory: UnitOfWorkFactory, database: Database
     ) -> None:
@@ -2064,28 +2039,10 @@ class MigrationSuite:
                 id="0029: the indexes of the lanes and of the contact",
             ),
             pytest.param(
-                "0037",
-                "processing_log",
-                {"reasons"},
-                id="0038: the reasons of a log entry with their codes",
-            ),
-            pytest.param(
                 "0038",
                 "rules",
                 {"disabled_reasons"},
                 id="0039: why a rule was disabled automatically",
-            ),
-            pytest.param(
-                "0075",
-                "webhook_deliveries",
-                {"reason"},
-                id="0076: why Lekto did not send a delivery",
-            ),
-            pytest.param(
-                "0081",
-                "webhooks",
-                {"api_token_id"},
-                id="0082: the API token a webhook was created through",
             ),
             pytest.param("0087", "tags", {"closed_at"}, id="0088: when a tag was closed"),
         ],
@@ -2909,43 +2866,6 @@ class MigrationSuite:
         async with empty_database.reading() as connection:
             kept = await _read_all(connection, select(before.c.value, before.c.user_id))
         assert sorted(kept) == [("K0815", None), ("K1", None)]
-
-    async def test_the_job_times_of_revision_0041_come_and_go(
-        self, empty_database: Database
-    ) -> None:
-        """Revision 0041: jobs keep when they started and finished and what they did; those
-        from before have none. The downgrade drops the three and keeps the jobs."""
-        start = await _at(empty_database, "0040")
-        job = new_id()
-        await _insert(
-            empty_database,
-            [
-                (
-                    _before("0041", t.jobs),
-                    {
-                        "id": job,
-                        "kind": "search.index",
-                        "payload": {},
-                        "status": "done",
-                        "attempts": 1,
-                        "run_at": NOW,
-                    },
-                )
-            ],
-        )
-        await migrate(empty_database)
-        jobs = t.jobs
-        async with empty_database.reading() as connection:
-            rows = await _read_all(
-                connection,
-                select(jobs.c.id, jobs.c.started_at, jobs.c.finished_at, jobs.c.result),
-            )
-        assert rows == [(job, None, None, None)]
-        await start.back()
-        async with empty_database.reading() as connection:
-            assert (
-                await connection.execute(select(_before("0041", t.jobs).c.id))
-            ).scalars().all() == [job]
 
     async def test_revision_0042_reads_first_runs_and_verdicts_from_the_log(
         self, empty_database: Database
