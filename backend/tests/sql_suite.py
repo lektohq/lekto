@@ -9,11 +9,14 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`.
 import asyncio
 import logging
 import re
+import shutil
+import tempfile
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from itertools import batched
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -833,6 +836,19 @@ class MigrationSuite:
             names = await connection.run_sync(lambda sync: inspect(sync).get_table_names())
         assert set(names) == {*t.metadata.tables, "alembic_version"}
 
+    async def test_a_start_at_a_revision_is_what_migrating_an_empty_database_gives(
+        self, empty_database: Database, model_database: Database
+    ) -> None:
+        start = await _at(empty_database, "0042")
+        await migrate(model_database, "0042")
+        assert start.schema == await _schema_of(model_database)
+        for database in (empty_database, model_database):
+            async with database.reading() as connection:
+                version = await connection.scalar(
+                    sa.text("SELECT version_num FROM alembic_version")
+                )
+            assert version == "0042"
+
     async def test_schema_state_tells_outdated_current_and_newer(
         self, empty_database: Database
     ) -> None:
@@ -850,7 +866,7 @@ class MigrationSuite:
     ) -> None:
         """Whatever Alembic is run by, up or down: building `webhooks` anew (0043) with foreign
         keys on would take the deliveries that refer to it. Postgres changes it in place."""
-        await migrate(empty_database, "0042")
+        await _at(empty_database, "0042")
         user, webhook = new_id(), new_id()
         hook = {"id": webhook, "owner_id": user, "url": "https://example.org/hook", "secret": b"s"}
         delivery = {"id": new_id(), "webhook_id": webhook, "event_id": new_id()}
@@ -901,7 +917,7 @@ class MigrationSuite:
     async def test_attributes_become_fields_and_back(self, empty_database: Database) -> None:
         """Revision 0007 moves definitions, their types and values and renames stored names by
         their place; text a person wrote stays. The downgrade restores them."""
-        await migrate(empty_database, "0006")
+        await _at(empty_database, "0006")
         ids = {name: new_id() for name in ("user", "space", "document", "field", "type", "rule")}
         field, document = str(ids["field"]), str(ids["document"])
         check = {"field": f"attribute:{field}", "outcome": "ok", "reason": "attribute"}
@@ -1002,7 +1018,7 @@ class MigrationSuite:
     async def test_steps_become_nodes_and_back(self, empty_database: Database) -> None:
         """Revision 0009 renames the columns, the job kind, the payload keys and the event type
         `document.step_completed` wherever it is stored; the downgrade restores them."""
-        await migrate(empty_database, "0008")
+        await _at(empty_database, "0008")
         ids = {name: new_id() for name in ("user", "space", "document", "webhook")}
         document = str(ids["document"])
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
@@ -1087,7 +1103,7 @@ class MigrationSuite:
         """Revision 0010 turns the current node and the outcomes into the state of every node,
         with the times of the latest log entry; `pages` is skipped. The downgrade derives the
         current node and the outcomes again."""
-        await migrate(empty_database, "0009")
+        await _at(empty_database, "0009")
         ids = {name: new_id() for name in ("user", "space", "a", "b", "c", "d")}
         second, third = NOW + timedelta(seconds=1), NOW + timedelta(seconds=3)
         rules_ok = {**_OK_UP_TO_CLASSIFY, "extract_fields": "ok", "apply_rules": "ok"}
@@ -1214,7 +1230,7 @@ class MigrationSuite:
     async def test_the_confirmation_is_read_from_the_log(self, empty_database: Database) -> None:
         """Revision 0014 takes the latest confirmation by a person (in the inbox, or a change
         beyond the title) or the source system; a later model run at `classify` undoes it."""
-        await migrate(empty_database, "0013")
+        await _at(empty_database, "0013")
         ids = {name: new_id() for name in ("user", "space", "inbox", "change", "title", "model")}
         later = NOW + timedelta(minutes=5)
         documents = _before("0014", t.documents)
@@ -1313,7 +1329,7 @@ class MigrationSuite:
         """Revision 0016 renames `classify` and `extract_fields` in the node states, the log,
         the jobs and the events; the signals are skipped where the judge ran, waiting where it
         waits, with jobs once the text is parsed. The downgrade restores the old graph."""
-        await migrate(empty_database, "0015")
+        await _at(empty_database, "0015")
         ids = {name: new_id() for name in ("user", "space", "done", "parsed", "early")}
 
         ok = _node("done", "ok")
@@ -1409,7 +1425,7 @@ class MigrationSuite:
         """Revision 0018 writes the placeholders of title templates in Liquid, doing what they
         did, and keeps text values and reasons that would read as templates as written; the
         downgrade turns them back."""
-        await migrate(empty_database, "0017")
+        await _at(empty_database, "0017")
         user, rule, text, day = new_id(), new_id(), new_id(), new_id()
         old_actions: list[Any] = [
             {
@@ -1469,7 +1485,7 @@ class MigrationSuite:
         """Revision 0019 writes title patterns in Liquid (a field by its key) and gives each
         type with one a global rule that sets the title; the downgrade removes the rules and
         writes the old placeholders again."""
-        await migrate(empty_database, "0018")
+        await _at(empty_database, "0018")
         payslip, letter, field = new_id(), new_id(), new_id()
         old = "Lohn {contact} {document_date:YYYY-MM} {field:LA Brutto}"
         rows: list[tuple[sa.Table, dict[str, Any]]] = [
@@ -1528,7 +1544,7 @@ class MigrationSuite:
     async def test_two_fields_with_one_key_stop_revision_0019(
         self, empty_database: Database
     ) -> None:
-        await migrate(empty_database, "0018")
+        await _at(empty_database, "0018")
         await _insert(
             empty_database,
             [
@@ -1541,7 +1557,7 @@ class MigrationSuite:
 
     async def test_titles_get_their_sort_key_and_back(self, empty_database: Database) -> None:
         """Revision 0023 fills the sort key of every title, case and accents aside."""
-        await migrate(empty_database, "0022")
+        await _at(empty_database, "0022")
         ids = {name: new_id() for name in ("user", "space", "letter", "invoice")}
         documents = _before("0023", t.documents)
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
@@ -1787,7 +1803,7 @@ class MigrationSuite:
     async def test_a_template_that_uses_space_stops_revision_0024(
         self, empty_database: Database
     ) -> None:
-        await migrate(empty_database, "0023")
+        await _at(empty_database, "0023")
         pattern = "{% for space in tags %}{{ drawer }}{% endfor %}"
         values = {"id": new_id(), "name": "L", "name_key": "l", "title_pattern": pattern}
         await _insert(empty_database, [(t.document_types, values)])
@@ -2391,7 +2407,7 @@ class MigrationSuite:
         "Personal" or "Default" is no obstacle. A document new for its owner is seen by the
         other editors of its space. Going back, a document is owned by its uploader only while
         they are a member of its space."""
-        await migrate(empty_database, "0032")
+        await _at(empty_database, "0032")
         names: tuple[str, ...] = ("alice", "bob", "dave", "alice_home", "bob_home", "taxes")
         names += ("alice_personal", "bobs_taxes", "bobs_own", "long", "bobs_long")
         names += ("daves_default", "shared", "solo")
@@ -3680,7 +3696,7 @@ class MigrationSuite:
         """Revision 0050: a document whose rules ran has `relate` skipped; one whose rules wait
         has it waiting, its rules' job dropped and one for `relate` once its fields are read.
         The downgrade drops the node and gives the waiting rules their job again."""
-        await migrate(empty_database, "0049")
+        await _at(empty_database, "0049")
         ids = {name: new_id() for name in ("user", "space", "done", "waiting")}
 
         ok = _node("done", "ok")
@@ -3767,7 +3783,7 @@ class MigrationSuite:
         """Revision 0055: a learned tax number names nobody and keeps its spaces; one a user
         entered as theirs is dropped. Other numbers keep their user; the downgrade changes
         nothing."""
-        await migrate(empty_database, "0054")
+        await _at(empty_database, "0054")
         ids = {name: new_id() for name in ("erika", "contact", "space")}
         number = {"contact_id": ids["contact"], "kind": "tax_number"}
         await _insert(
@@ -3833,7 +3849,7 @@ class MigrationSuite:
     async def test_one_contract_number_after_revision_0071(self, empty_database: Database) -> None:
         """Revision 0071: policy, membership and loan numbers become contract numbers
         everywhere; where a value stands twice, the one a person decided stays."""
-        await migrate(empty_database, "0070")
+        await _at(empty_database, "0070")
         ids = {
             name: new_id()
             for name in ("erika", "space", "insurer", "club", "document", "rule", "lens")
@@ -3949,7 +3965,7 @@ class MigrationSuite:
         """Revision 0072: a contact keeps its customer, contract and personnel numbers and
         the domains a person entered; the rest of its identifiers go, and VAT IDs and creditor IDs
         lose their holders."""
-        await migrate(empty_database, "0071")
+        await _at(empty_database, "0071")
         ids = {name: new_id() for name in ("erika", "space", "utility", "document")}
         at = {"contact_id": ids["utility"]}
         fact = {"document_id": ids["document"], "role": "contact", "origins": "pattern"}
@@ -4014,7 +4030,7 @@ class MigrationSuite:
         the new one (a person's decision stays); rules lose conditions on gone kinds and are
         disabled, or deleted when none is left; lenses lose such criteria; Lekto's undecided
         relations by a gone kind go; the documents touched get a new version."""
-        await migrate(empty_database, "0094")
+        await _at(empty_database, "0094")
         names = ("erika", "space", "a", "b", "c", "kept", "emptied", "lens")
         ids = {name: new_id() for name in names}
         fact = {"document_id": ids["a"], "role": "contact", "origins": "pattern", "state": "found"}
@@ -4241,7 +4257,7 @@ class MigrationSuite:
         `facts.refers.<kind>`; a type's pattern and its rule's template stay the same. An enabled
         rule whose current version writes a gone kind is disabled and says why; one disabled
         before or deleted keeps its state and reason, and the templates of a gone kind stay."""
-        await migrate(empty_database, "0094")
+        await _at(empty_database, "0094")
         names = ("erika", "field", "merged", "gone", "earlier", "off", "deleted", "hook")
         ids = {name: new_id() for name in (*names, "notice", "notice_rule", "old", "old_rule")}
         deleted = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
@@ -4398,7 +4414,7 @@ class MigrationSuite:
         kind (a step left without any has none) and `fact_role`, a merged kind takes the new one,
         in every version; an enabled rule whose current version lost one or asked for a number
         the document refers to is disabled and says why. Every rule can be read after it."""
-        await migrate(empty_database, "0094")
+        await _at(empty_database, "0094")
         names = ("merged", "gone", "refers", "earlier", "off")
         ids = {name: new_id() for name in names}
         head = {"all": [{"field": "fact", "op": "present", "fact_kind": "iban"}]}
@@ -4489,7 +4505,7 @@ class MigrationSuite:
         kind stays, without conditions, in an earlier version as in the current one: the version
         holds for no document instead of running the actions behind the step for every one. The
         downgrade takes the step out; the rule stays disabled."""
-        await migrate(empty_database, "0094")
+        await _at(empty_database, "0094")
         rule = new_id()
         head = {"all": [{"field": "fact", "op": "present", "fact_kind": "iban"}]}
         gone = {"all": [{"field": "fact", "op": "present", "fact_kind": "vat_id"}]}
@@ -4547,7 +4563,7 @@ class MigrationSuite:
         """Revision 0099, from 0.21.0 on: a version whose every condition 0095 dropped has none
         (NULL), the earlier version of a rule as the current one of a rule 0095 deleted; both
         rules and all their versions can be read. The downgrade writes the empty group back."""
-        await migrate(empty_database, "0094")
+        await _at(empty_database, "0094")
         earlier, deleted = new_id(), new_id()
         gone = {"all": [{"field": "fact", "op": "present", "fact_kind": "vat_id"}]}
         kept = {"all": [{"field": "fact", "op": "present", "fact_kind": "iban"}]}
@@ -4604,7 +4620,7 @@ class MigrationSuite:
         """Revision 0099, from 0.21.0 on: an active webhook whose body (`template`) writes a gone
         kind, after its template is written anew, is switched off and says why; its body stays.
         One switched off before keeps its reason; the others stay on."""
-        await migrate(empty_database, "0094")
+        await _at(empty_database, "0094")
         owner = new_id()
         names = ("gone", "merged", "failing", "thin")
         ids = {name: new_id() for name in names}
@@ -4669,7 +4685,7 @@ class MigrationSuite:
         of the enabled rules, of the title patterns whose rule is enabled and of the active
         webhooks name nothing templates do not know (`templates.unknown_values`); only the rules
         and the webhooks of a gone kind are switched off."""
-        await migrate(empty_database, "0094")
+        await _at(empty_database, "0094")
         owner, field = new_id(), str(new_id())
         paths = [
             path
@@ -5026,7 +5042,7 @@ class MigrationSuite:
         """A rule that counts from one of the new dates, hides, puts into the trash or asks for
         the state hidden, in its conditions or in a step, stops the downgrade until it is
         deleted."""
-        await migrate(empty_database, "0105")
+        await _at(empty_database, "0105")
         hidden = {"field": "hidden", "op": "is", "value": True}
         refused = {}
         for name, version in (
@@ -5169,7 +5185,7 @@ class MigrationSuite:
     ) -> None:
         """A lens' conditions on the resubmission, the retention date and the state hidden go, and
         none left is none; the others stay (which groups go with them: `test_migration_0105.py`)."""
-        await migrate(empty_database, "0105")
+        await _at(empty_database, "0105")
         user, mixed, only_new, old = new_id(), new_id(), new_id(), new_id()
         kept = {"field": "document_date", "op": "present"}
         tags = {"field": "tags", "op": "is", "value": ["invoice"]}
@@ -5215,7 +5231,7 @@ class MigrationSuite:
         """A rule deleted with a version of a new base, action or condition goes with its
         versions, date marks, applications and the link of a title pattern, as the version
         before reads none of them; a deleted rule with old versions only stays."""
-        await migrate(empty_database, "0105")
+        await _at(empty_database, "0105")
         names = ("user", "space", "document", "type", "new", "old", "kept")
         ids = {name: new_id() for name in names}
         older = {"name": "Older", "actions": [], "conditions": {"all": []}}
@@ -5275,7 +5291,7 @@ class MigrationSuite:
     ) -> None:
         """A bulk action to resubmit, hide or show documents stops the downgrade while it is
         queued or running, and goes once it is done or failed; the others stay."""
-        await migrate(empty_database, "0105")
+        await _at(empty_database, "0105")
         user = new_id()
         await _insert(empty_database, [(t.users, _user(user))])
 
@@ -5327,7 +5343,7 @@ class MigrationSuite:
     ) -> None:
         """Filled with every new name that stands in a JSON column or a text, on head, no table
         holds one of them after the downgrade."""
-        await migrate(empty_database, "0105")
+        await _at(empty_database, "0105")
         names = ("user", "space", "document", "rule", "lens", "hook", "bulk")
         ids = {name: new_id() for name in names}
         new_conditions = [
@@ -5433,7 +5449,7 @@ class MigrationSuite:
         one gets a new version, the aliases it keeps keep their positions. An alias with the
         marker after another contact's name stays, as do contacts and types named so. The
         downgrade changes nothing, and upgrading again neither."""
-        await migrate(empty_database, "0105")
+        await _at(empty_database, "0105")
         keys = ("nord", "stadtwerke", "energie", "spaced", "named", "type")
         ids = {name: new_id() for name in keys}
         nord, energie = "Nord Versicherungsgruppe", "Muster_Energie 100%"
@@ -5716,7 +5732,7 @@ class MigrationSuite:
         """Revision 0062: a mail rule's list and `any` become the top group of the tree every
         rule has, no conditions NULL; the downgrade turns a plain tree back and drops a rule
         with subgroups or `not`."""
-        await migrate(empty_database, "0061")
+        await _at(empty_database, "0061")
         mailbox, plain, every, nested = new_id(), new_id(), new_id(), new_id()
         old = _before("0062", t.mail_rules)
         sender = {"field": "sender", "op": "ends_with", "value": "@stadtwerke.example"}
@@ -5787,7 +5803,7 @@ class MigrationSuite:
     ) -> None:
         """Revision 0064: a mail rule's one action becomes its list of steps (`nothing` none,
         `move` with its folder); the downgrade takes the last step that was an action before."""
-        await migrate(empty_database, "0063")
+        await _at(empty_database, "0063")
         mailbox = new_id()
         before = _before("0064", t.mail_rules)
         ids = {after: new_id() for after in ("nothing", "read", "move", "trash")}
@@ -5883,7 +5899,7 @@ class MigrationSuite:
         """Revision 0077: every document gets its first version, its original as it came in,
         by who uploaded it (none for a document without uploader); the downgrade forgets the
         versions and keeps the documents."""
-        await migrate(empty_database, "0076")
+        await _at(empty_database, "0076")
         ids = {name: new_id() for name in ("user", "space", "uploaded", "mailed")}
         documents = _before("0077", t.documents)
         document = {"space_id": ids["space"], "created_at": NOW}
@@ -5968,7 +5984,7 @@ class MigrationSuite:
         from the states, the log, the jobs and the undelivered events; a document whose
         `separate` had not run gets jobs for OCR and the page images (not a second one it has);
         a version of a stack's first part counts as edited."""
-        await migrate(empty_database, "0077")
+        await _at(empty_database, "0077")
         ids = {name: new_id() for name in ("user", "space", "before", "stack", "queued", "event")}
 
         ok, waiting = _node("done", "ok"), _node("waiting")
@@ -6413,7 +6429,7 @@ class MigrationSuite:
         """Revision 0067: the JSON `null` the column type wrote for an empty value becomes SQL
         NULL in every JSON column that may be empty, which the type writes from then on; the
         downgrade leaves it. The revision names every such column of its schema."""
-        await migrate(empty_database, "0066")
+        await _at(empty_database, "0066")
 
         def nullable_json(sync: Connection) -> set[tuple[str, str]]:
             inspector = inspect(sync)
@@ -6634,10 +6650,39 @@ class _Start:
         assert await _schema_of(self.database) == self.schema
 
 
+_SQLITE_STARTS: dict[str, Path] = {}
+"""SQLite files by the revision each was brought to, once in this process, below
+`_SQLITE_DIRECTORY`."""
+_SQLITE_DIRECTORY: list[tempfile.TemporaryDirectory[str]] = []
+
+
 async def _at(database: Database, revision: str) -> _Start:
-    """Migrate `database` to `revision`."""
-    await migrate(database, revision)
+    """Bring `database`, which has no schema yet, to `revision`: a SQLite file by the copy of one
+    this process brought there (`_sqlite_at`), any other database by migrating it."""
+    path = database.sqlite_path
+    if path is None or path.exists():
+        await migrate(database, revision)
+    else:
+        shutil.copyfile(await _sqlite_at(revision), path)
     return _Start(database, revision, await _schema_of(database))
+
+
+async def _sqlite_at(revision: str) -> Path:
+    """A SQLite file at `revision`, migrated from the nearest one below it that there is."""
+    if revision not in _SQLITE_STARTS:
+        if not _SQLITE_DIRECTORY:
+            _SQLITE_DIRECTORY.append(tempfile.TemporaryDirectory(prefix="lekto-revisions-"))
+        path = Path(_SQLITE_DIRECTORY[0].name) / f"{revision}.db"
+        below = max((known for known in _SQLITE_STARTS if known < revision), default=None)
+        if below is not None:
+            shutil.copyfile(_SQLITE_STARTS[below], path)
+        database = Database.sqlite(path)
+        try:
+            await migrate(database, revision)
+        finally:
+            await database.dispose()
+        _SQLITE_STARTS[revision] = path
+    return _SQLITE_STARTS[revision]
 
 
 async def _refusal(database: Database, before: str, after: str) -> str | None:
