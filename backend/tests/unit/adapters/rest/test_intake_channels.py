@@ -11,11 +11,10 @@ from typing import Any
 import pytest
 
 from lekto.adapters.inbound.rest import PREFIX
-from lekto.composition.openapi import openapi_document
 from lekto.core.domain.folder_intake import KEPT_RECORDS as FOLDER_KEPT
 from lekto.core.domain.mail_intake import KEPT_RECORDS as MAIL_KEPT
 from lekto.core.domain.users import User
-from tests.api import auth
+from tests.api import auth, published_document
 from tests.unit.adapters.rest.support import Api, post
 
 PREFIXES = ("/mailboxes", "/mail-rules", "/intake-folders", "/folder-rules", "/intake-spaces")
@@ -202,7 +201,7 @@ async def test_a_patch_gives_a_rule_to_another_person(api: Api, path: str) -> No
 
 def test_every_route_of_the_channels_has_a_case() -> None:
     """A route below the channels' prefixes with no case in `CASES` fails here: add its case."""
-    paths: dict[str, dict[str, Any]] = openapi_document()["paths"]  # type: ignore[assignment]
+    paths: dict[str, dict[str, Any]] = published_document()["paths"]  # type: ignore[assignment]
     routes = {
         (method.upper(), path.removeprefix(PREFIX))
         for path, item in paths.items()

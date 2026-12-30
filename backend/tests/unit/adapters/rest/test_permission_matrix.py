@@ -29,10 +29,10 @@ import pytest
 
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.adapters.inbound.rest.auth import RIGHT_KEY, SESSION
-from lekto.composition.openapi import openapi_document
 from lekto.core.domain.encoding import base64url
 from lekto.core.domain.ids import new_id
 from lekto.core.domain.rights import Actor
+from tests.api import published_document
 from tests.contracts.images import image
 from tests.unit.adapters.rest.support import (
     ACTORS,
@@ -559,7 +559,7 @@ ALL_USERS: Mapping[tuple[str, str], Mapping[str, Any]] = MappingProxyType(
 
 
 def test_every_operation_with_all_users_is_in_the_list() -> None:
-    paths: dict[str, dict[str, Any]] = openapi_document()["paths"]  # type: ignore[assignment]
+    paths: dict[str, dict[str, Any]] = published_document()["paths"]  # type: ignore[assignment]
     found = {
         (method.upper(), path.removeprefix(PREFIX))
         for path, item in paths.items()

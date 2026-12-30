@@ -5,11 +5,12 @@ from pathlib import Path
 from typing import Any
 
 from lekto.adapters.inbound.limits import MAX_SELECTED, in_words
-from lekto.composition.openapi import main, openapi_document, render
+from lekto.composition.openapi import main, render
 from lekto.core.domain.inbox import DONE_PERIOD
 from lekto.core.domain.rights import ADMIN_RIGHTS, ROLE_RIGHTS, TokenRight
 from lekto.core.services.places import PLACES
 from lekto.core.services.stream import LIMIT as STREAM_LIMIT
+from tests.api import published_document
 from tests.repository import ROOT
 
 CHECKED_IN = ROOT / "web" / "openapi.json"
@@ -30,7 +31,7 @@ NO_SECRETS = {
 
 
 def test_the_web_ui_has_the_current_openapi_document() -> None:
-    assert CHECKED_IN.read_text(encoding="utf-8") == render(openapi_document()), (
+    assert CHECKED_IN.read_text(encoding="utf-8") == render(published_document()), (
         "web/openapi.json is out of date: run `uv run python -m lekto.composition.openapi "
         "../web/openapi.json` in backend/, then `pnpm gen:api` in web/"
     )
@@ -39,7 +40,7 @@ def test_the_web_ui_has_the_current_openapi_document() -> None:
 def test_the_command_writes_the_document(tmp_path: Path) -> None:
     target = tmp_path / "openapi.json"
     assert main([str(target)]) == 0
-    assert target.read_text(encoding="utf-8") == render(openapi_document())
+    assert target.read_text(encoding="utf-8") == render(published_document())
 
 
 def test_the_command_refuses_extra_arguments() -> None:
@@ -48,7 +49,7 @@ def test_the_command_refuses_extra_arguments() -> None:
 
 def test_the_descriptions_take_their_numbers_from_the_constants() -> None:
     """A limit changed in the code changes the text clients read: these are interpolated."""
-    paths: Any = openapi_document()["paths"]
+    paths: Any = published_document()["paths"]
     ids = next(
         each for each in paths["/api/v1/documents"]["get"]["parameters"] if each["name"] == "ids"
     )
@@ -71,7 +72,7 @@ def test_numbers_up_to_ten_are_written_as_words() -> None:
 def test_the_published_document_tells_what_not_who_or_when() -> None:
     """docs.lekto.dev publishes the document: it tells no date of a decision, no issue and no
     note of the vault (`.knowledge/process/one-home-per-knowledge.md`)."""
-    text = render(openapi_document())
+    text = render(published_document())
     found = re.findall(r"\b\d{1,2}\.\d{1,2}\.20\d\d\b|issue #\d+|\.knowledge/", text)
     assert not found, found
 
@@ -79,11 +80,11 @@ def test_the_published_document_tells_what_not_who_or_when() -> None:
 def test_the_descriptions_name_only_rights_there_are() -> None:
     """A right renamed or taken out changes the texts that name it."""
     areas = "|".join(sorted({right.value.partition(":")[0] for right in TokenRight} | {"admin"}))
-    text = render(openapi_document())
+    text = render(published_document())
     named = set(re.findall(rf"`((?:{areas}):[a-z_]+)`", text))
     unknown = named - {right.value for right in TokenRight}
     assert not unknown, f"no rights (any more): {sorted(unknown)}"
-    info: Any = openapi_document()["info"]
+    info: Any = published_document()["info"]
     lacks = {
         right.value
         for right in ADMIN_RIGHTS | ROLE_RIGHTS
@@ -103,7 +104,7 @@ def _texts(schema: dict[str, Any]) -> list[dict[str, Any]]:
 
 def test_every_text_named_like_a_secret_is_marked_as_a_password() -> None:
     """A text named like a secret is `format: password`, which clients keep out of their logs."""
-    components: Any = openapi_document()["components"]
+    components: Any = published_document()["components"]
     schemas: dict[str, Any] = components["schemas"]
     unmarked = {
         (component, name)

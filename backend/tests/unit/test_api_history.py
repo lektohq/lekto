@@ -17,7 +17,7 @@ from typing import Any, NoReturn
 import pytest
 
 from lekto.adapters.inbound.rest.version import API_VERSION
-from lekto.composition.openapi import openapi_document
+from tests.api import published_document
 from tests.api_breaks import breaks
 from tests.api_shape import fingerprint
 from tests.repository import ROOT
@@ -75,7 +75,7 @@ def test_the_history_reaches_the_api_being_worked_on() -> None:
     if newest == API_VERSION:
         # Texts and examples may change without a new version, as for `FINGERPRINT`.
         kept = json.loads((HISTORY / f"{newest}.json").read_text())
-        current = json.loads(json.dumps(openapi_document()))
+        current = json.loads(json.dumps(published_document()))
         assert fingerprint(current) == fingerprint(kept), (
             f"The API changed since its release as {newest} (web/api-history/{newest}.json): "
             "raise API_VERSION in adapters/inbound/rest/version.py"
@@ -131,7 +131,7 @@ def test_the_api_of_the_last_release_changes_only_with_its_version() -> None:
     released_api = served(tag)
     if released_api["info"]["version"] != API_VERSION:
         return
-    assert fingerprint(openapi_document()) == fingerprint(released_api), (
+    assert fingerprint(published_document()) == fingerprint(released_api), (
         f"The API changed since the release {tag}, which served it as {API_VERSION}: raise "
         "API_VERSION in adapters/inbound/rest/version.py and keep the released API in "
         "web/api-history first: web/api-history/README.md"
@@ -180,7 +180,7 @@ def test_the_current_api_lists_its_breaks() -> None:
     if newest == API_VERSION:
         # The current API is the newest kept one: its breaks are those of a released API.
         return
-    found = set(breaks(json.loads((HISTORY / f"{newest}.json").read_text()), openapi_document()))
+    found = set(breaks(json.loads((HISTORY / f"{newest}.json").read_text()), published_document()))
     named = set(listed.get(API_VERSION, {}))
     assert found <= named, (
         f"The API breaks clients of {newest} (allowed in the beta; pylekto needs to know): list "
@@ -208,7 +208,7 @@ def test_a_kept_api_lists_its_breaks_before_api_version_rises(
     monkeypatch.setattr(module, "BREAKS", tmp_path / "breaks.json")
     monkeypatch.setattr(module, "RELEASES", tmp_path / "releases.json")
     monkeypatch.setattr(module, "API_VERSION", "0.2")
-    monkeypatch.setattr(module, "openapi_document", lambda: later)
+    monkeypatch.setattr(module, "published_document", lambda: later)
 
     test_each_released_api_lists_its_breaks()
     test_the_current_api_lists_its_breaks()

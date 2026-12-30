@@ -18,7 +18,6 @@ from lekto.adapters.inbound.context import STREAM_KEEP_ALIVE
 from lekto.adapters.inbound.rest import PREFIX, close_event_streams
 from lekto.adapters.inbound.rest.events import MAX_STREAMS, EventHub, Listener, message
 from lekto.adapters.outbound.memory import FakeEmbeddings
-from lekto.composition.openapi import openapi_document
 from lekto.core.domain.documents import Document
 from lekto.core.domain.events import (
     ClassifierTrained,
@@ -45,7 +44,7 @@ from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import User
 from lekto.core.ports.embeddings import EmbeddingResult
 from tests import builders
-from tests.api import Stream, auth, listen, serving, until
+from tests.api import Stream, auth, listen, published_document, serving, until
 from tests.builders import NOW, UNCERTAIN, settings_of
 from tests.unit.adapters.rest.support import Api, api_with, sample_file
 
@@ -358,7 +357,7 @@ async def test_a_listener_pings_only_after_a_silence() -> None:
 
 def test_the_stream_names_its_keep_alive() -> None:
     assert timedelta(seconds=15) == STREAM_KEEP_ALIVE
-    paths: Any = openapi_document()["paths"]
+    paths: Any = published_document()["paths"]
     description = paths["/api/v1/events"]["get"]["description"]
     assert "sends the comment `: ping` every 15 seconds" in description
     assert "30 seconds of silence" in description

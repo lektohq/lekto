@@ -6,9 +6,8 @@ from typing import Any
 
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.adapters.inbound.rest.auth import RIGHT_KEY
-from lekto.composition.openapi import openapi_document
 from lekto.core.domain.users import Role
-from tests.api import auth, bearer
+from tests.api import auth, bearer, published_document
 from tests.unit.adapters.rest.support import Api, post, sample_file, unique_pdf, upload
 
 HOME_ASSISTANT = [
@@ -146,7 +145,7 @@ async def test_every_count_of_all_users_takes_the_counting_right(api: Api) -> No
     """Each number of every user's documents (an operation for `documents:count` with
     `all_users`) answers an admin's token with `admin:count_all`, without
     `admin:documents_all`."""
-    paths: dict[str, dict[str, Any]] = openapi_document()["paths"]  # type: ignore[assignment]
+    paths: dict[str, dict[str, Any]] = published_document()["paths"]  # type: ignore[assignment]
     counts = [
         path
         for path, item in paths.items()

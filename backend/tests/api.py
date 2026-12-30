@@ -1,8 +1,9 @@
 """Helpers for tests of the REST API: real API tokens for test users, a real Uvicorn server,
-and a reader for server-sent events."""
+a reader for server-sent events, and the published OpenAPI document."""
 
 import asyncio
 import contextlib
+import copy
 import inspect
 import json
 from collections.abc import AsyncIterator, Callable
@@ -15,6 +16,7 @@ import uvicorn
 from fastapi import FastAPI
 
 from lekto.adapters.inbound.rest import PREFIX, close_event_streams
+from lekto.composition.openapi import openapi_document
 from lekto.core.domain.identity import TokenScope
 from lekto.core.domain.ids import UserId
 from lekto.core.domain.rights import Actor
@@ -23,6 +25,16 @@ from lekto.core.services.auth import AuthService
 
 # API tokens of the test users, issued through the real AuthService.
 _TOKENS: dict[UserId, str] = {}
+
+_PUBLISHED: list[dict[str, object]] = []
+
+
+def published_document() -> dict[str, object]:
+    """The OpenAPI document as `openapi_document` builds it: built once for the tests of a
+    process, each of which gets a copy of its own."""
+    if not _PUBLISHED:
+        _PUBLISHED.append(openapi_document())
+    return copy.deepcopy(_PUBLISHED[0])
 
 
 async def issue_token(auth_service: AuthService, user: User) -> str:

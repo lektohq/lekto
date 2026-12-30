@@ -14,7 +14,6 @@ from lekto.adapters.inbound.mcp.tools import add_tools
 from lekto.adapters.inbound.mcp.tools.master_data import PATH_SEPARATOR
 from lekto.adapters.inbound.rest import streams
 from lekto.adapters.inbound.rest.master_data import LOGO_CACHE
-from lekto.composition.openapi import openapi_document
 from lekto.core.domain.appearance import PaletteColor
 from lekto.core.domain.documents import RESUMABLE_NODES, Channel
 from lekto.core.domain.events import DocumentEvent
@@ -37,6 +36,7 @@ from lekto.core.domain.trash import TrashReason
 from lekto.core.ports.metadata import MetadataSource
 from lekto.core.services.automation import DEFAULT_CHANNELS, HISTORY_MONTHS
 from lekto.core.services.presets import CATALOG_FOR
+from tests.api import published_document
 
 type Read = Callable[[dict[str, Any]], str]
 
@@ -191,7 +191,7 @@ DESCRIBED: list[tuple[str, Read, list[str]]] = [
 
 
 async def test_every_description_holds_the_set_it_names() -> None:
-    api: Any = {**openapi_document(), "tools": await _tools()}
+    api: Any = {**published_document(), "tools": await _tools()}
     missing: dict[str, list[str]] = {}
     read = 0
     for name, text_of, values in DESCRIBED:
@@ -209,6 +209,6 @@ def test_every_document_event_has_its_words_in_the_stream() -> None:
 
 
 def test_the_search_leaves_the_filters_to_the_list() -> None:
-    text = _operation("post", "/documents/search")(openapi_document())
+    text = _operation("post", "/documents/search")(published_document())
     assert "`GET /documents`" in text
     assert not sorted(name for name in ("`tag_id`", "`lane`", "`topic_id`") if name in text)
