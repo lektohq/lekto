@@ -29,8 +29,8 @@ EXCEPTIONS: Mapping[str, tuple[float, str]] = {
         "a child process reads a PDF until it has filled the memory it may take",
     ),
     "adapters/pdfium/test_layout_labels.py": (
-        4,
-        "each parses a page and locates quotes on it, two or three times",
+        2,
+        "each parses a page and locates quotes on it, in two processes",
     ),
     "adapters/pdfium/test_pages.py::test_a_page_image_goes_to_a_model_at_the_size_a_model_takes": (
         2,
