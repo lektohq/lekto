@@ -27,6 +27,7 @@
 		shiftFor,
 		type Anchor,
 		type Layout,
+		type PageSize,
 		type Point,
 		type Room
 	} from '#lib/viewer/zoom.ts';
@@ -71,7 +72,7 @@
 		onpage
 	}: {
 		/** Each page's size at 100 %, in CSS pixels. */
-		sizes: readonly { width: number; height: number }[];
+		sizes: readonly PageSize[];
 		/** The pages that cannot be shown, by their numbers: each says so in its place. */
 		missing?: ReadonlySet<number>;
 		label: string;
