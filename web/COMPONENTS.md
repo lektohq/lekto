@@ -264,8 +264,8 @@ the building blocks.
 | `document/PaneHead`               | The head of a pane of the document tab                                    | [Sticky heads](DESIGN.md#sticky-heads)                                             |
 | `document/DocumentPages`          | A document's pages, the one way the view and the Beam show them           | [Beam](DESIGN.md#beam)                                                             |
 | `PageViewer`                      | Pages side by side, zoomed                                                | [Beam](DESIGN.md#beam)                                                             |
-| `PdfViewer`                       | A PDF's pages through PDF.js in the page viewer                           | [Beam](DESIGN.md#beam)                                                             |
-| `document/PageImages`             | Page images in the viewer until the PDF exists                            | [Beam](DESIGN.md#beam)                                                             |
+| `PdfViewer`                       | A PDF's pages through PDF.js in the page viewer, their images until then  | [Beam](DESIGN.md#beam)                                                             |
+| `document/PageImages`             | The pages of an edit before it is stored, as images in the page viewer    | [Beam](DESIGN.md#beam)                                                             |
 | `document/DocumentForm`           | The metadata of a document in its groups                                  | [Fields](DESIGN.md#fields)                                                         |
 | `document/FieldGroup`             | A group of fields on a card of its own                                    | [Fields](DESIGN.md#fields)                                                         |
 | `document/FieldShell`             | One field with what backs it, or what waits for a decision                | [What the signals propose](DESIGN.md#what-the-signals-propose)                     |

@@ -146,9 +146,11 @@ go through the list or the inbox it was opened from. `J` and `K` do the same, `E
 
 On the left the **Pages** or the **Text**, on the right the **Details** or the **Facts**. The
 pages show the archive, side by side as **1 page**, **2 pages** or an **Overview**; zoom with
-Ctrl or ⌘ and the mouse wheel, by pinching, or with a double click. What the right side holds is
-marked on the pages: the quote of a field, where a fact stands. On a phone one part shows at a
-time, chosen in a bar below the head.
+Ctrl or ⌘ and the mouse wheel, by pinching, or with a double click. While Lekto still reads the
+text, they show the file as it came in (**Preview until the archive PDF is ready**); the archive
+then takes its place where you are reading. What the right side holds is marked on the pages: the
+quote of a field, where a fact stands. On a phone one part shows at a time, chosen in a bar below
+the head.
 
 The details hold the contact, document type, topic, tags, date, title and fields. A field
 computed from a template ([Template fields](../reference/templates.md#template-fields)) is

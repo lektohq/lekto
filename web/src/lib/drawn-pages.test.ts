@@ -34,6 +34,20 @@ describe('the pages of a PDF that stay drawn', () => {
 		expect(pages.drew(5, 'c').map(([page]) => page)).toEqual([1, 2]);
 	});
 
+	it('names those that are drawn away from the view, with their canvas', () => {
+		const pages = new DrawnPages<string>();
+		for (const number of [1, 2, 3]) {
+			pages.show(number);
+			pages.drew(number, `canvas ${number}`);
+		}
+		pages.hide(1);
+		pages.hide(3);
+		expect(pages.away()).toEqual([
+			[1, 'canvas 1'],
+			[3, 'canvas 3']
+		]);
+	});
+
 	it('counts a page looked at again as the newest', () => {
 		const pages = new DrawnPages<string>(2);
 		pages.drew(1, 'c');

@@ -18,13 +18,18 @@ export class PdfPages {
 	readonly sizes: readonly PageSize[];
 	/** The pages that could not be read or drawn. */
 	readonly missing: SvelteSet<number>;
+	/** The pages that were drawn, those let go since among them. */
+	readonly drawn = new SvelteSet<number>();
 
 	readonly #file: OpenPdf;
 	readonly #doc: PDFDocumentProxy;
 	#closed = false;
+	// Plain bookkeeping, nothing in the markup reads these.
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	readonly #tasks = new Map<number, RenderTask>();
 	/** The width in CSS pixels and the device pixel ratio each page was last drawn for. */
-	readonly #drawn = new Map<number, string>();
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
+	readonly #targets = new Map<number, string>();
 	/** Which pages stay drawn: those near the view and the last few beside them
 	 * (`lib/drawn-pages.ts`); the canvas of any other is emptied, and drawn again on its return. */
 	readonly #kept = new DrawnPages<HTMLCanvasElement>();
@@ -77,10 +82,12 @@ export class PdfPages {
 		this.#kept.hide(number);
 	}
 
-	/** Draw no further, and give the file back. */
+	/** Draw no further, and give the file back. What is drawn near the view stands until another
+	 * file is drawn over it, or the viewer goes. */
 	close(): void {
 		this.#closed = true;
 		for (const task of this.#tasks.values()) task.cancel();
+		for (const [number, canvas] of this.#kept.away()) this.#release(number, canvas);
 		this.#file.close();
 	}
 
@@ -93,11 +100,11 @@ export class PdfPages {
 		const ratio = window.devicePixelRatio || 1;
 		// The same CSS width on a screen of another density (the window moved) is drawn anew.
 		const target = `${width}@${ratio}`;
-		if (this.#closed || !canvas || width === 0 || this.#drawn.get(number) === target) return;
-		this.#drawn.set(number, target);
+		if (this.#closed || !canvas || width === 0 || this.#targets.get(number) === target) return;
+		this.#targets.set(number, target);
 		this.#tasks.get(number)?.cancel();
 		// No longer once the viewer is gone, the page let go, or a newer drawing of it has begun.
-		const wanted = () => !this.#closed && this.#drawn.get(number) === target;
+		const wanted = () => !this.#closed && this.#targets.get(number) === target;
 		const sheet = window.document.createElement('canvas');
 		try {
 			const page = await this.#doc.getPage(number);
@@ -114,6 +121,7 @@ export class PdfPages {
 			await task.promise;
 			this.#tasks.delete(number);
 			this.missing.delete(number);
+			this.drawn.add(number);
 			canvas.width = sheet.width;
 			canvas.height = sheet.height;
 			canvas.getContext('2d')?.drawImage(sheet, 0, 0);
@@ -121,9 +129,11 @@ export class PdfPages {
 		} catch {
 			if (!wanted()) return; // cancelled
 			this.#tasks.delete(number);
-			this.#drawn.delete(number);
-			// Drawn before at another size, it stays as it is.
-			if (!this.#kept.has(number)) this.missing.add(number);
+			this.#targets.delete(number);
+			// Drawn before at another size, it stays as it is; what another file drew there goes.
+			if (this.#kept.has(number)) return;
+			this.missing.add(number);
+			canvas.width = 0;
 		} finally {
 			// The sheet it was drawn on aside is done with: its pixels go at once.
 			sheet.width = 0;
@@ -134,7 +144,7 @@ export class PdfPages {
 	#release(number: number, canvas: HTMLCanvasElement) {
 		this.#tasks.get(number)?.cancel();
 		this.#tasks.delete(number);
-		this.#drawn.delete(number);
+		this.#targets.delete(number);
 		canvas.width = 0;
 		canvas.height = 0;
 	}

@@ -478,7 +478,6 @@
 						bind:this={partPages}
 						pages={part.pages}
 						label={m.beam_pages({ title: part.title })}
-						note={null}
 						start="one"
 					/>
 				{/key}
