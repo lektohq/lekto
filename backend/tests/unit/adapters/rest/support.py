@@ -400,19 +400,10 @@ async def yellow(
     return await upload(api, auth(owner)), contact
 
 
-ACTORS = [
-    "owner",
-    "reader",
-    "writer",
-    "stranger",
-    "admin",
-    "read_token",
-    "expired_token",
-    "revoked_token",
-    "deactivated",
-    "deactivated_admin",
-]
+ACTORS = ["owner", "reader", "writer", "stranger", "admin", "read_token"]
+"""The actors of a scene whose credentials hold (`Scene.headers`)."""
 DENIED = {"expired_token": 401, "revoked_token": 401, "deactivated": 401, "deactivated_admin": 401}
+"""The callers of a scene whose credentials do not hold, each with the status they get."""
 PEOPLE = ["owner", "reader", "writer", "stranger", "admin"]
 """The actors who can sign in. Each acts with their API token; `Scene.session` signs one in."""
 
