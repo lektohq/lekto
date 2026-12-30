@@ -2,13 +2,13 @@
 (`MemoryRows`), with optimistic locking on `version` where the rows change
 (`MemoryRepository`)."""
 
-import copy
 import dataclasses
 from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
 
 from lekto.adapters.outbound.memory.database import Table
+from lekto.adapters.outbound.memory.private_copy import private
 from lekto.core.domain.entity import Entity, Identified
 from lekto.core.domain.errors import ConcurrencyError, NotFoundError
 
@@ -20,7 +20,7 @@ _REMOVED = None
 
 def _copy[E](entity: E) -> E:
     """A private copy. `replace` drops transient state such as recorded domain events."""
-    return copy.deepcopy(dataclasses.replace(entity))  # type: ignore[type-var]
+    return private(dataclasses.replace(entity))  # type: ignore[type-var]
 
 
 class MemoryRows[K: UUID, E: Identified[UUID]]:

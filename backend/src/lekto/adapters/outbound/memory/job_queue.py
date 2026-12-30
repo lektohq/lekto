@@ -1,12 +1,12 @@
 """In-memory job queue, on the jobs of the in-memory unit of work."""
 
-import copy
 import dataclasses
 from collections import Counter
 from collections.abc import Collection, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from lekto.adapters.outbound.memory.private_copy import private
 from lekto.core.domain.errors import ConcurrencyError, ConflictError, NotFoundError
 from lekto.core.domain.ids import (
     JobId,
@@ -49,7 +49,7 @@ class MemoryJobQueue(JobQueue):
         job = Job(
             id=JobId(new_id()),
             kind=kind,
-            payload=copy.deepcopy(dict(payload)),
+            payload=private(dict(payload)),
             dedup_key=dedup_key,
             coalesce_key=coalesce_key,
             status=JobStatus.QUEUED,
@@ -88,7 +88,7 @@ class MemoryJobQueue(JobQueue):
             started_at=now,
         )
         self._write(claimed)
-        return copy.deepcopy(claimed)
+        return private(claimed)
 
     async def next_due(self, *, kinds: Collection[str] | None = None) -> datetime | None:
         times = [due for job in self._all() if (due := _due_at(job, kinds)) is not None]
@@ -106,7 +106,7 @@ class MemoryJobQueue(JobQueue):
                 status=JobStatus.DONE,
                 locked_until=None,
                 finished_at=require_utc(now, "now"),
-                result=copy.deepcopy(dict(result)) if result is not None else None,
+                result=private(dict(result)) if result is not None else None,
             )
         )
 
@@ -169,7 +169,7 @@ class MemoryJobQueue(JobQueue):
             result=None,
         )
         self._write(queued, queued=True)
-        return copy.deepcopy(queued)
+        return private(queued)
 
     async def overview(self, *, now: datetime) -> JobOverview:
         counts = Counter((job.kind, job.state(now)) for job in self._all())
@@ -196,7 +196,7 @@ class MemoryJobQueue(JobQueue):
             if job.state(now) in states and (kind is None or job.kind == kind)
         ]
         found.sort(key=lambda job: _job_order(job, now))
-        return copy.deepcopy(found[offset : offset + limit])
+        return private(found[offset : offset + limit])
 
     async def finished(
         self, *, since: datetime, kinds: Collection[str] | None = None, limit: int | None = None
@@ -219,7 +219,7 @@ class MemoryJobQueue(JobQueue):
                 run_at=job.run_at,
                 started_at=job.started_at,
                 finished_at=job.finished_at,
-                result=copy.deepcopy(job.result),
+                result=private(job.result),
             )
             for job in done
             if job.started_at is not None and job.finished_at is not None
@@ -236,7 +236,7 @@ class MemoryJobQueue(JobQueue):
         found = self._uow._jobs.get(job) or self._uow._db.jobs.get(job)
         if found is None or job in self._uow._purged_jobs:
             raise NotFoundError("job", job)
-        return copy.deepcopy(found)
+        return private(found)
 
     async def purge(self, *, before: datetime) -> int:
         finished = [

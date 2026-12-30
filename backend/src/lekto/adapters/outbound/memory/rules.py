@@ -1,6 +1,5 @@
 """In-memory rule repositories, on the tables of the in-memory unit of work."""
 
-import copy
 from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
@@ -15,6 +14,7 @@ from lekto.adapters.outbound.memory.database import (
     date_mark_row_id,
     row_key,
 )
+from lekto.adapters.outbound.memory.private_copy import private
 from lekto.adapters.outbound.memory.rows import _REMOVED, MemoryRepository, MemoryRows, _copy
 from lekto.core.domain.bulk import BulkOperation
 from lekto.core.domain.date_trigger import DateMark
@@ -128,7 +128,7 @@ class MemoryRuleRepository(MemoryRepository[RuleId, Rule], RuleRepository):
     async def mark_dates(self, marks: Collection[DateMark]) -> None:
         for mark in marks:
             id = date_mark_row_id(mark.rule_id, mark.document_id, mark.day)
-            self._uow._write(RULE_DATE_MARKS, id, DateMarkRow(id, copy.deepcopy(mark)))
+            self._uow._write(RULE_DATE_MARKS, id, DateMarkRow(id, private(mark)))
 
     async def unmark_date(self, rule: RuleId, document: DocumentId, day: date) -> None:
         self._marks._remove_rows(
