@@ -22,6 +22,7 @@ from lekto.core.domain.ids import UserId
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import User
 from lekto.core.services.auth import AuthService
+from tests.budget import aside
 
 # API tokens of the test users, issued through the real AuthService.
 _TOKENS: dict[UserId, str] = {}
@@ -33,7 +34,8 @@ def published_document() -> dict[str, object]:
     """The OpenAPI document as `openapi_document` builds it: built once for the tests of a
     process, each of which gets a copy of its own."""
     if not _PUBLISHED:
-        _PUBLISHED.append(openapi_document())
+        with aside():
+            _PUBLISHED.append(openapi_document())
     return copy.deepcopy(_PUBLISHED[0])
 
 

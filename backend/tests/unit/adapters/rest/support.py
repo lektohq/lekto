@@ -46,6 +46,7 @@ from lekto.core.services.objects import archive_key, preview_key
 from lekto.core.services.pipeline import MetadataResult
 from tests import builders
 from tests.api import auth, bearer, issue_token
+from tests.budget import aside
 from tests.builders import PASSWORD, SAMPLES, UNCERTAIN, PlaceholderNode, Returns
 
 MAX_UPLOAD = 1024 * 1024
@@ -110,6 +111,9 @@ def _shared(app: FastAPI) -> FastAPI:
     document = app.openapi
 
     def copied() -> dict[str, Any]:
+        if app.openapi_schema is None:
+            with aside():
+                document()
         return copy.deepcopy(document())
 
     app.openapi = copied  # type: ignore[method-assign]
@@ -139,7 +143,8 @@ def lent_app(context: ApiContext, *, own: bool = False, mcp: bool = False) -> It
         app = free.pop()
         _bind(app, context)
     else:
-        app = _shared(_own_app(context))
+        with aside():
+            app = _shared(_own_app(context))
     routes = list(app.router.routes)
     try:
         yield app

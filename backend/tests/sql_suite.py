@@ -84,6 +84,7 @@ from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.services.rules.running import provenance
 from lekto.core.services.users import UserService
 from tests import builders
+from tests.budget import aside
 from tests.builders import HOUR, NOW
 from tests.conditions import all_
 from tests.contracts.event_bus import EventBusFactory, Recorder, publish, received
@@ -6677,10 +6678,11 @@ async def _sqlite_at(revision: str) -> Path:
         if below is not None:
             shutil.copyfile(_SQLITE_STARTS[below], path)
         database = Database.sqlite(path)
-        try:
-            await migrate(database, revision)
-        finally:
-            await database.dispose()
+        with aside():
+            try:
+                await migrate(database, revision)
+            finally:
+                await database.dispose()
         _SQLITE_STARTS[revision] = path
     return _SQLITE_STARTS[revision]
 
