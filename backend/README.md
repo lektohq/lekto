@@ -1716,7 +1716,8 @@ What is expensive is built once and shared:
 
 - The REST tests take their app from `lent_app` (`tests/unit/adapters/rest/support.py`): one
   app per process, pointed at the context of each test. `own=True` builds one for a test that
-  changes the app itself.
+  changes the app itself. The MCP tests add their endpoint to that app for as long as a test
+  runs (`endpoint_on`, `tests/unit/adapters/mcp/support.py`).
 - `published_document()` (`tests/api.py`) is the OpenAPI document as the command writes it,
   built once per process; each test gets a copy.
 - `small_set` (`tests/unit/evaluation_support.py`) is the evaluation set with the cases a test
