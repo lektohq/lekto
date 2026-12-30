@@ -415,6 +415,7 @@ class EditingService:
             kind=kind,
             created_by=actor.id,
             detail=detail,
+            pipeline_version=self._version,
             now=now,
         )
 

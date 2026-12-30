@@ -4,6 +4,7 @@ there and comes in again is held red until a person decides.
 
 Why it is built so: `.knowledge/plans/trash.md`."""
 
+from collections.abc import Awaitable, Callable
 from datetime import timedelta
 
 import pytest
@@ -21,7 +22,14 @@ from lekto.core.domain.errors import (
 )
 from lekto.core.domain.events import DocumentDeleted, DocumentRestored
 from lekto.core.domain.ids import DocumentId
-from lekto.core.domain.pipeline import Lane, Node, Outcome, ProcessingStatus
+from lekto.core.domain.pipeline import (
+    ACTOR,
+    Lane,
+    Node,
+    Outcome,
+    ProcessingHistory,
+    ProcessingStatus,
+)
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.spaces import SpaceRole
@@ -207,6 +215,41 @@ async def test_a_held_document_is_taken_in(world: World) -> None:
     await world.drain()
     taken = await world.documents.get(Actor(owner.id), held.id)
     assert taken.lane is not None and taken.lane is not Lane.RED
+    # The old one stays in the trash until its time.
+    assert (await world.documents.view(Actor(owner.id), document.id)).document.trash is not None
+
+
+async def _replace_the_file(world: World, owner: User, held: Document) -> None:
+    await world.pipeline().new_version(
+        Actor(owner.id), held.id, incoming(OTHER), filename="other.pdf"
+    )
+
+
+async def _edit_the_pages(world: World, owner: User, held: Document) -> None:
+    await world.editing.edit(Actor(owner.id), held.id, [part((0, 1, 90), replaces=True)])
+
+
+@pytest.mark.parametrize("replace", [_replace_the_file, _edit_the_pages])
+async def test_another_file_takes_a_held_document_in(
+    world: World, replace: Callable[[World, User, Document], Awaitable[None]]
+) -> None:
+    owner, document = await received(world)
+    await world.documents.delete(Actor(owner.id), document.id)
+    held = await world.pipeline().receive(Actor(owner.id), incoming(STACK), filename="again.pdf")
+    assert held.held_for_trash
+
+    await replace(world, owner, held)
+    taken = await world.documents.get(Actor(owner.id), held.id)
+    assert not taken.held_for_trash and taken.processing.due() == (Node.SEPARATE,)
+    async with world.uow() as uow:
+        log = ProcessingHistory(await uow.processing_log.list_for(held.id))
+    entry = log.latest(Node.RECEIVE)
+    assert entry is not None
+    assert (entry.run, entry.result.outcome) == (taken.processing.run, Outcome.OK)
+    assert entry.result.input == {ACTOR: str(owner.id)}
+    await world.drain()
+    done = await world.documents.get(Actor(owner.id), held.id)
+    assert done.processing.status is not ProcessingStatus.PROCESSING
     # The old one stays in the trash until its time.
     assert (await world.documents.view(Actor(owner.id), document.id)).document.trash is not None
 
