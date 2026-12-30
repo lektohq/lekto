@@ -1,6 +1,5 @@
 """In-memory repository of the documents' versions."""
 
-import copy
 import dataclasses
 from typing import TYPE_CHECKING
 
@@ -9,6 +8,7 @@ from lekto.adapters.outbound.memory.database import (
     DocumentVersionRow,
     document_version_row_id,
 )
+from lekto.adapters.outbound.memory.private_copy import private
 from lekto.adapters.outbound.memory.rows import _REMOVED
 from lekto.core.domain.documents import Sha256
 from lekto.core.domain.errors import NotFoundError
@@ -33,12 +33,12 @@ class MemoryDocumentVersionRepository(DocumentVersionRepository):
         id = document_version_row_id(version.document_id, version.number)
         if self._uow._row(DOCUMENT_VERSIONS, id) not in (None, _REMOVED):
             raise self._uow._violated(f"document version already exists: {version.number}")
-        self._uow._write(DOCUMENT_VERSIONS, id, DocumentVersionRow(id, copy.deepcopy(version)))
+        self._uow._write(DOCUMENT_VERSIONS, id, DocumentVersionRow(id, private(version)))
 
     async def of_document(self, document: DocumentId) -> list[DocumentVersion]:
         self._uow._check_open()
         found = [
-            copy.deepcopy(row.version)
+            private(row.version)
             for row in self._uow._rows(DOCUMENT_VERSIONS)
             if row.version.document_id == document
         ]
@@ -48,7 +48,7 @@ class MemoryDocumentVersionRepository(DocumentVersionRepository):
         self._uow._check_open()
         return next(
             (
-                copy.deepcopy(row.version)
+                private(row.version)
                 for row in self._uow._rows(DOCUMENT_VERSIONS)
                 if row.version.sha256 == sha256 and not row.trashed
             ),
@@ -65,7 +65,7 @@ class MemoryDocumentVersionRepository(DocumentVersionRepository):
             ),
             key=lambda version: (version.document_id, version.number),
         )
-        return copy.deepcopy(found[0]) if found else None
+        return private(found[0]) if found else None
 
     async def mark_trashed(self, document: DocumentId, trashed: bool) -> None:
         self._uow._check_open()

@@ -1,11 +1,11 @@
 """In-memory mail records and mail origins, on the tables of the in-memory unit of work."""
 
-import copy
 from collections import Counter
 from collections.abc import Collection
 from datetime import datetime
 
 from lekto.adapters.outbound.memory.database import DOCUMENTS, MAILBOXES
+from lekto.adapters.outbound.memory.private_copy import private
 from lekto.adapters.outbound.memory.rows import MemoryRows, _copy
 from lekto.core.domain.errors import NotFoundError
 from lekto.core.domain.ids import DocumentId, MailboxId, MailRecordId, MailRuleId
@@ -83,7 +83,7 @@ class MemoryMailRecordRepository(MemoryRows[MailRecordId, MailRecord], MailRecor
             raise NotFoundError(self._table.name, record.id)
         changed = _copy(current)
         for name in SETTLED:
-            setattr(changed, name, copy.deepcopy(getattr(record, name)))
+            setattr(changed, name, private(getattr(record, name)))
         self._uow._write(self._table, record.id, changed)
 
     async def forget_beyond(self, mailbox: MailboxId, *, keep: int, now: datetime) -> int:

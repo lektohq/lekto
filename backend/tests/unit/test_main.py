@@ -5,6 +5,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 import asyncio
 import json
 import os
+import shutil
 import signal
 import sqlite3
 import subprocess
@@ -38,12 +39,12 @@ def _events(capsys: pytest.CaptureFixture[str]) -> list[str]:
 
 
 @pytest.fixture
-def sqlite_instance(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def sqlite_instance(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, sqlite_template: Path) -> None:
     """A migrated SQLite database in `tmp_path`; OCR and parser are fakes."""
+    shutil.copyfile(sqlite_template, tmp_path / "lekto.db")
     monkeypatch.setenv("LEKTO_DB_SQLITE_PATH", str(tmp_path / "lekto.db"))
     monkeypatch.setitem(container.OCR_ENGINES, "ocrmypdf", lambda _: FakeOcr())
     monkeypatch.setitem(container.PARSERS, "layout", lambda _: FakeParser())
-    assert main(["migrate"]) == 0
 
 
 def test_valid_configuration_exits_zero_and_masks_secrets(
@@ -407,7 +408,7 @@ then. Read on import, before `clean_environment` sets another uid."""
 
 
 def test_the_worker_stops_cleanly_on_sigterm(tmp_path: Path) -> None:
-    """In a process of its own: start on SQLite and the filesystem, then SIGTERM."""
+    """In a process of its own: migrate and start on SQLite and the filesystem, then SIGTERM."""
     environment = {key: value for key, value in os.environ.items() if not key.startswith("LEKTO_")}
     environment |= {
         "LEKTO_DB_SQLITE_PATH": str(tmp_path / "lekto.db"),
@@ -442,10 +443,11 @@ def test_the_worker_stops_cleanly_on_sigterm(tmp_path: Path) -> None:
     assert (kept["log_level"]["value"], kept["log_level"]["source"]) == ("INFO", "environment")
 
 
-def test_the_api_serves_health_and_stops_on_sigterm(tmp_path: Path) -> None:
-    """In a process of its own: start on SQLite and the filesystem, on the port the operating
-    system picks, which the start line names; ask /health, SIGTERM. The first admin is created
-    from the configuration; the password never shows in the log."""
+def test_the_api_serves_health_and_stops_on_sigterm(tmp_path: Path, sqlite_template: Path) -> None:
+    """In a process of its own: start on a migrated SQLite file and the filesystem, on the port
+    the operating system picks, which the start line names; ask /health, SIGTERM. The first admin
+    is created from the configuration; the password never shows in the log."""
+    shutil.copyfile(sqlite_template, tmp_path / "lekto.db")
     password_file = tmp_path / "admin-password"
     password_file.write_text(PASSWORD + "\n")
     environment = {key: value for key, value in os.environ.items() if not key.startswith("LEKTO_")}
@@ -461,7 +463,6 @@ def test_the_api_serves_health_and_stops_on_sigterm(tmp_path: Path) -> None:
         **AS_ROOT,
     }
     command = [sys.executable, "-m", "lekto.composition"]
-    subprocess.run([*command, "migrate"], env=environment, check=True, capture_output=True)
 
     with subprocess.Popen(
         [*command, "api"], env=environment, stderr=subprocess.PIPE, text=True
@@ -513,11 +514,14 @@ def test_check_schema_tells_whether_the_database_is_migrated(
 
 
 def test_check_schema_rejects_a_database_of_a_newer_version(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    sqlite_template: Path,
 ) -> None:
     path = tmp_path / "lekto.db"
+    shutil.copyfile(sqlite_template, path)
     monkeypatch.setenv("LEKTO_DB_SQLITE_PATH", str(path))
-    assert main(["migrate"]) == 0
     with sqlite3.connect(path) as connection:
         connection.execute("UPDATE alembic_version SET version_num = '9999'")
     capsys.readouterr()

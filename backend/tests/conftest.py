@@ -1,3 +1,4 @@
+import gc
 import zlib
 from pathlib import Path
 
@@ -11,6 +12,10 @@ pytest.register_assert_rewrite(
     *(f"tests.{path.stem}" for path in _TESTS_DIR.iterdir() if path.stem != "conftest")
 )
 
+from tests import budget  # noqa: E402 (after the line above, which it is rewritten by)
+
+pytest_plugins = ["pytester"]
+
 
 def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption(
@@ -19,6 +24,22 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         help="run only the K-th of N parts of the tests, split by their ids (CI runs the parts "
         "side by side)",
     )
+    parser.addoption(
+        budget.OPTION,
+        action="store_true",
+        help="do not fail a unit test that takes more CPU time than it may (under a profiler)",
+    )
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    budget.watch(config)
+
+
+def pytest_collection_finish() -> None:
+    """What the collection left in memory stays: the garbage collector passes over it from here
+    on (`.knowledge/architecture/lekto-reasons-tests-speed.md`)."""
+    gc.collect()
+    gc.freeze()
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:

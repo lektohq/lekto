@@ -88,7 +88,8 @@ mypy_path = "../migration/src"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["../migration/src"]
-addopts = "--strict-markers"
+# worksteal: an idle worker of `-n` takes over tests another still holds.
+addopts = "--strict-markers --dist worksteal"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 filterwarnings = [

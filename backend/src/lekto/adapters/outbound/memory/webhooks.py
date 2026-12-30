@@ -1,6 +1,5 @@
 """In-memory webhook repository, on the tables of the in-memory unit of work."""
 
-import copy
 from collections import Counter
 from collections.abc import Collection, Iterable
 from datetime import datetime
@@ -8,6 +7,7 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from lekto.adapters.outbound.memory.database import WEBHOOK_DELIVERIES, Table
+from lekto.adapters.outbound.memory.private_copy import private
 from lekto.adapters.outbound.memory.rows import _REMOVED, MemoryRepository, MemoryRows, _copy
 from lekto.core.domain.errors import NotFoundError
 from lekto.core.domain.ids import ApiTokenId, UserId, WebhookId
@@ -68,7 +68,7 @@ class MemoryWebhookRepository(MemoryRepository[WebhookId, Webhook], WebhookRepos
             and (event_type is None or row.event_type == event_type)
         ]
         rows.sort(key=lambda delivery: delivery.id, reverse=True)
-        return [copy.deepcopy(row) for row in rows[offset : offset + limit]]
+        return [private(row) for row in rows[offset : offset + limit]]
 
     async def delivery_counts(
         self, webhook: WebhookId, *, event_type: str | None = None

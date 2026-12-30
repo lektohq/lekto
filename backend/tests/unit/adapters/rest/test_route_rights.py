@@ -4,15 +4,15 @@
 from typing import Any
 
 from lekto.adapters.inbound.rest.auth import ANY, READS_KEY, RIGHT_KEY, SESSION
-from lekto.composition.openapi import openapi_document
 from lekto.core.domain.rights import ADMIN_RIGHTS, READ_RIGHTS, TokenRight
+from tests.api import published_document
 
 METHODS = ("get", "post", "put", "patch", "delete")
 PREFIX = "/api/v1"
 
 
 def _operations() -> dict[tuple[str, str], dict[str, Any]]:
-    paths: dict[str, dict[str, Any]] = openapi_document()["paths"]  # type: ignore[assignment]
+    paths: dict[str, dict[str, Any]] = published_document()["paths"]  # type: ignore[assignment]
     return {
         (method.upper(), path.removeprefix(PREFIX)): operation
         for path, item in paths.items()

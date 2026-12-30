@@ -1,6 +1,5 @@
 """In-memory repository of the documents with their queries, and the processing log."""
 
-import copy
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
@@ -17,6 +16,7 @@ from lekto.adapters.outbound.memory.database import (
     SPACES,
 )
 from lekto.adapters.outbound.memory.ordering import Rank, rank
+from lekto.adapters.outbound.memory.private_copy import private
 from lekto.adapters.outbound.memory.rows import _REMOVED, MemoryRepository, _copy
 from lekto.core.domain.aggregates import FieldSum, add_up, summand
 from lekto.core.domain.document_facts import (
@@ -511,14 +511,14 @@ class MemoryProcessingLog(ProcessingLog):
 
     async def append(self, run: NodeRun) -> None:
         self._uow._check_open()
-        self._uow._log.append(copy.deepcopy(run))
+        self._uow._log.append(private(run))
 
     async def list_for(self, document: DocumentId) -> list[NodeRun]:
         self._uow._check_open()
         if self._uow._row(DOCUMENTS, document) is _REMOVED:
             return []
         entries = [*self._uow._db.processing_log, *self._uow._log]
-        return [copy.deepcopy(entry) for entry in entries if entry.document_id == document]
+        return [private(entry) for entry in entries if entry.document_id == document]
 
     async def newest(self, model_version: str, *, limit: int) -> list[NodeRun]:
         self._uow._check_open()
@@ -529,7 +529,7 @@ class MemoryProcessingLog(ProcessingLog):
             if entry.result.model_version == model_version
             and self._uow._row(DOCUMENTS, entry.document_id) is not _REMOVED
         ]
-        return [copy.deepcopy(entry) for entry in found[:limit]]
+        return [private(entry) for entry in found[:limit]]
 
 
 @dataclass(frozen=True)

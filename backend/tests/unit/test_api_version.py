@@ -7,7 +7,7 @@ from copy import deepcopy
 from typing import Any
 
 from lekto.adapters.inbound.rest.version import API_VERSION, FINGERPRINT
-from lekto.composition.openapi import openapi_document
+from tests.api import published_document
 from tests.api_shape import fingerprint
 
 
@@ -17,7 +17,7 @@ def test_the_version_is_major_dot_minor() -> None:
 
 
 def test_the_version_rises_with_the_api() -> None:
-    document = openapi_document()
+    document = published_document()
     assert document["info"]["version"] == API_VERSION  # type: ignore[index]
     current = fingerprint(document)
     assert current == FINGERPRINT, (

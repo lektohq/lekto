@@ -9,28 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from lekto.adapters.outbound.sql import Database, migrate
+from lekto.adapters.outbound.sql import Database
 from tests.sql_fixtures import event_bus_factory, uow_factory, wakeup_factory
 
 __all__ = ["event_bus_factory", "uow_factory", "wakeup_factory"]
-
-
-@pytest.fixture(scope="session")
-def sqlite_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """A database file migrated once with the real migrations; tests work on copies."""
-    import asyncio
-
-    path = tmp_path_factory.mktemp("sqlite") / "template.db"
-
-    async def create() -> None:
-        database = Database.sqlite(path)
-        try:
-            await migrate(database)
-        finally:
-            await database.dispose()
-
-    asyncio.run(create())
-    return path
 
 
 @pytest.fixture
