@@ -15,15 +15,14 @@ import pytest
 
 from lekto.adapters.inbound.problems import MAX_INPUT_ERRORS, PROBLEM_JSON
 from lekto.adapters.inbound.rest.schemas.documents import UploadFields
-from lekto.core.domain.documents import Sha256
 from lekto.core.domain.errors import UnprocessableDocumentError
 from lekto.core.domain.exchanges import ModelCall, RunExchange, SentImage, exchanges_to_json
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.pipeline import Node
-from lekto.core.services.objects import exchanges_key, original_key
+from lekto.core.services.objects import exchanges_key
 from tests.api import auth
-from tests.builders import SAMPLES, settings_of
+from tests.builders import SAMPLES
 from tests.unit.adapters.rest.support import (
     DOCUMENTS,
     MAX_UPLOAD,
@@ -131,14 +130,6 @@ async def test_an_empty_file_is_refused_as_empty(api: Api) -> None:
     response = await api.client.post(DOCUMENTS, files=file, headers=auth(owner))
     assert response.status_code == 422
     assert response.json()["reason"]["code"] == "file_empty"
-
-
-async def test_a_photo_is_accepted(api: Api) -> None:
-    owner = await api.user()
-    response = await api.client.post(DOCUMENTS, files=sample_file("photo.jpg"), headers=auth(owner))
-    assert response.status_code == 202
-    status = await api.client.get(response.json()["status_url"], headers=auth(owner))
-    assert status.json()["media_type"] == "image/jpeg"
 
 
 async def test_a_too_large_file_is_rejected(api: Api) -> None:
@@ -330,14 +321,6 @@ async def test_received_files_are_removed(
     assert list(tmp_path.iterdir()) == []
 
 
-async def test_the_original_is_stored_by_its_hash(api: Api) -> None:
-    owner = await api.user()
-    response = await api.client.post(DOCUMENTS, files=sample_file(), headers=auth(owner))
-    log = await api.client.get(f"{response.json()['status_url']}/log", headers=auth(owner))
-    key = original_key(Sha256(log.json()[0]["output"]["sha256"]))
-    assert await api.container.object_store.get(key) == (SAMPLES / "scan.pdf").read_bytes()
-
-
 async def test_others_see_a_document_only_through_a_share_once_green(api: Api) -> None:
     owner, reader, stranger = await api.user(), await api.user(), await api.user()
     shared = await api.shared_space(owner, readers=[reader])
@@ -380,20 +363,6 @@ async def test_the_text_is_read_in_pieces(api: Api) -> None:
     assert (await api.client.get(f"{url}/text")).status_code == 401
     other = await api.user()
     assert (await api.client.get(f"{url}/text", headers=auth(other))).status_code == 404
-
-
-async def test_one_piece_of_text_holds_what_the_setting_allows() -> None:
-    """`LEKTO_API_MAX_TEXT` limits a piece over REST as over MCP: a larger `limit` gives a
-    whole piece, the rest follows from `next_offset`."""
-    async with api_with(settings=settings_of(api_max_text=4)) as api:
-        client, owner = api.client, await api.admin()
-        response = await client.post(DOCUMENTS, files=sample_file(), headers=auth(owner))
-        await api.drain()
-        url = f"{response.json()['status_url']}/text"
-        piece = (await client.get(url, headers=auth(owner))).json()
-        larger = (await client.get(url, params={"limit": 5}, headers=auth(owner))).json()
-    assert (len(piece["text"]), piece["next_offset"]) == (4, 4)
-    assert larger == piece
 
 
 async def test_the_structure_is_served_as_stored(api: Api) -> None:

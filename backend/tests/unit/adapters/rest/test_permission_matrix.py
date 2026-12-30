@@ -1,11 +1,15 @@
-"""The rights matrix over HTTP: every actor against every endpoint on a document, a space, master
+"""The rights matrix over HTTP: the actors against every endpoint on a document, a space, master
 data or a user. Each case on a document runs on a fresh scene.
 
 Actors: the owner (who made the shared space and edits it); a reader of it (`read`); a second
-editor of it (`writer`, `edit`); a stranger; an admin (no member); the owner's `read` token; an
-expired token; a revoked token; a deactivated user who was an editor; a deactivated admin. Each
+editor of it (`writer`, `edit`); a stranger; an admin (no member); the owner's `read` token. Each
 acts with an API token. What needs a session is asked by the five who can sign in as well, signed
 in (`signed_in`).
+
+An endpoint on a document is asked by the reader, the writer, the stranger and the admin, and by
+the owner where the owner gets another answer than the writer. A caller without valid credentials
+is refused by every route (`test_authentication.py`); what the rights of a token open follows the
+mark of the route (`test_route_rights.py`, `test_token_rights_api.py`).
 
 Documents in the shared space: green (its readers see it), yellow and in processing (its
 editors and admins only). Who uploaded a document has no rights for it. Admins have every
@@ -36,7 +40,6 @@ from tests.api import published_document
 from tests.contracts.images import image
 from tests.unit.adapters.rest.support import (
     ACTORS,
-    DENIED,
     PEOPLE,
     Api,
     Scene,
@@ -129,32 +132,13 @@ HIDDEN = {"stranger": 404}
 
 # Each actor who may read the green document reads it.
 READ_ALL: Mapping[str, int] = MappingProxyType(
-    {
-        "owner": 200,
-        "reader": 200,
-        "writer": 200,
-        "read_token": 200,
-        "admin": 200,
-        **HIDDEN,
-        **DENIED,
-    }
+    {"reader": 200, "writer": 200, "admin": 200, **HIDDEN}
 )
 
 
-def editors(done: int, *, read_token: int = 403) -> Mapping[str, int]:
-    """What only its editors and admins may do with the green document, done with `done`; the
-    owner's read token may do it if it only reads (`read_token`)."""
-    return MappingProxyType(
-        {
-            "owner": done,
-            "reader": 403,
-            "writer": done,
-            "read_token": read_token,
-            "admin": done,
-            **HIDDEN,
-            **DENIED,
-        }
-    )
+def editors(done: int) -> Mapping[str, int]:
+    """What only its editors and admins may do with the green document, done with `done`."""
+    return MappingProxyType({"reader": 403, "writer": done, "admin": done, **HIDDEN})
 
 
 # For the green document in the shared space.
@@ -167,30 +151,8 @@ GREEN: dict[str, tuple[Call, Mapping[str, int]]] = {
     "structure": (doc("GET", "/structure"), READ_ALL),
     "page": (doc("GET", "/pages/1"), READ_ALL),
     "files": (doc("GET", "/files"), READ_ALL),
-    "change": (
-        doc("PATCH", body={"title": "Changed"}),
-        {
-            "owner": 200,
-            "reader": 403,
-            "writer": 200,
-            "read_token": 403,
-            "admin": 200,
-            **HIDDEN,
-            **DENIED,
-        },
-    ),
-    "dry_run": (
-        doc("POST", "/dry-run", {"title": "Changed"}),
-        {
-            "owner": 200,
-            "reader": 403,
-            "writer": 200,
-            "read_token": 200,  # the owner's: a dry run stores nothing (`x-reads`)
-            "admin": 200,
-            **HIDDEN,
-            **DENIED,
-        },
-    ),
+    "change": (doc("PATCH", body={"title": "Changed"}), editors(200)),
+    "dry_run": (doc("POST", "/dry-run", {"title": "Changed"}), editors(200)),
     "move": (
         doc("POST", "/move", lambda scene, _: {"space_id": str(scene.own_space.id)}),
         {
@@ -199,119 +161,18 @@ GREEN: dict[str, tuple[Call, Mapping[str, int]]] = {
             "writer": 404,  # the owner's private space is none of theirs
             "stranger": 404,
             "admin": 204,  # admins move any document into any space
-            "read_token": 403,
-            **DENIED,
         },
     ),
-    "delete": (
-        doc("DELETE"),
-        {
-            "owner": 204,
-            "reader": 403,
-            "writer": 204,
-            "read_token": 403,
-            "admin": 204,
-            **HIDDEN,
-            **DENIED,
-        },
-    ),
-    "log": (
-        doc("GET", "/log"),
-        {
-            "owner": 200,
-            "reader": 403,
-            "writer": 200,
-            "read_token": 200,
-            "admin": 200,
-            **HIDDEN,
-            **DENIED,
-        },
-    ),
-    "exchanges": (
-        doc("GET", "/exchanges/signal_llm"),
-        {
-            "owner": 200,
-            "reader": 403,
-            "writer": 200,
-            "read_token": 200,
-            "admin": 200,
-            **HIDDEN,
-            **DENIED,
-        },
-    ),
+    "delete": (doc("DELETE"), editors(204)),
+    "log": (doc("GET", "/log"), editors(200)),
+    "exchanges": (doc("GET", "/exchanges/signal_llm"), editors(200)),
     # Only on a document in the trash, or held for one there: refused on the green one.
-    "restore": (
-        doc("POST", "/restore"),
-        {
-            "owner": 409,
-            "reader": 403,
-            "writer": 409,
-            "read_token": 403,
-            "admin": 409,
-            **HIDDEN,
-            **DENIED,
-        },
-    ),
-    "accept": (
-        doc("POST", "/accept"),
-        {
-            "owner": 409,
-            "reader": 403,
-            "writer": 409,
-            "read_token": 403,
-            "admin": 409,
-            **HIDDEN,
-            **DENIED,
-        },
-    ),
-    "discard": (
-        doc("POST", "/discard"),
-        {
-            "owner": 409,
-            "reader": 403,
-            "writer": 409,
-            "read_token": 403,
-            "admin": 409,
-            **HIDDEN,
-            **DENIED,
-        },
-    ),
-    "retry": (
-        doc("POST", "/retry"),
-        {
-            "owner": 409,
-            "reader": 403,
-            "writer": 409,
-            "read_token": 403,
-            "admin": 409,
-            **HIDDEN,
-            **DENIED,
-        },
-    ),
-    "reprocess": (
-        doc("POST", "/reprocess", {"from_node": "parse"}),
-        {
-            "owner": 202,
-            "reader": 403,
-            "writer": 202,
-            "read_token": 403,
-            "admin": 202,
-            **HIDDEN,
-            **DENIED,
-        },
-    ),
-    "review": (
-        doc("GET", "/review"),
-        {
-            "owner": 200,
-            "reader": 403,
-            "writer": 200,
-            "read_token": 200,
-            "admin": 200,
-            **HIDDEN,
-            **DENIED,
-        },
-    ),
+    "restore": (doc("POST", "/restore"), editors(409)),
+    "accept": (doc("POST", "/accept"), editors(409)),
+    "discard": (doc("POST", "/discard"), editors(409)),
+    "retry": (doc("POST", "/retry"), editors(409)),
+    "reprocess": (doc("POST", "/reprocess", {"from_node": "parse"}), editors(202)),
+    "review": (doc("GET", "/review"), editors(200)),
     "versions": (
         doc("POST", "/versions", files=lambda: file_part("v2.pdf", unique_pdf("v2"))),
         editors(202),
@@ -330,13 +191,10 @@ GREEN: dict[str, tuple[Call, Mapping[str, int]]] = {
         editors(200),
     ),
     "vision": (doc("POST", "/vision"), editors(202)),
-    "reading": (doc("GET", "/reading"), editors(200, read_token=200)),
+    "reading": (doc("GET", "/reading"), editors(200)),
     "facts": (doc("GET", "/facts"), READ_ALL),
     "decide_fact": (doc("POST", "/facts/decisions", FACT), editors(200)),
-    "place": (
-        doc("GET", "/places/customer_number/{before}", before=with_fact),
-        READ_ALL,
-    ),
+    "place": (doc("GET", "/places/customer_number/{before}", before=with_fact), READ_ALL),
     "origin": (doc("GET", "/origin"), READ_ALL),
     "search_places": (doc("POST", "/search-places", {"q": "green"}), READ_ALL),
     "relations": (doc("GET", "/relations"), READ_ALL),
@@ -351,7 +209,7 @@ GREEN: dict[str, tuple[Call, Mapping[str, int]]] = {
         editors(200),
     ),
     "unrelate": (doc("DELETE", "/relations/{before}", before=related), editors(200)),
-    "resubmission": (doc("GET", "/resubmission"), editors(200, read_token=200)),
+    "resubmission": (doc("GET", "/resubmission"), editors(200)),
     "resubmit": (doc("PUT", "/resubmission", lambda scene, _: {"day": ahead(scene)}), editors(200)),
     "remove_resubmission": (doc("DELETE", "/resubmission"), editors(204)),
     # Only with a resubmission due: refused on the green one, which has none.
@@ -364,18 +222,7 @@ GREEN: dict[str, tuple[Call, Mapping[str, int]]] = {
     "reset_retention": (doc("DELETE", "/retention"), editors(200)),
     "hide": (doc("PUT", "/hidden"), editors(204)),
     "unhide": (doc("DELETE", "/hidden"), editors(204)),
-    "confirm": (
-        doc("POST", "/confirm", {}),
-        {
-            "owner": 409,
-            "reader": 403,
-            "writer": 409,
-            "read_token": 403,
-            "admin": 409,
-            **HIDDEN,
-            **DENIED,
-        },
-    ),
+    "confirm": (doc("POST", "/confirm", {}), editors(409)),
 }
 
 # The routes whose rights other tests check, here or in another file, and which.
@@ -431,9 +278,9 @@ def test_every_route_of_the_matrix_is_in_it(api: Api) -> None:
 
 
 CASES = [
-    pytest.param(name, actor, expected.get(actor), id=f"{name}-{actor}")
+    pytest.param(name, actor, status, id=f"{name}-{actor}")
     for name, (_, expected) in GREEN.items()
-    for actor in ACTORS
+    for actor, status in expected.items()
 ]
 
 
@@ -514,9 +361,6 @@ async def test_the_inbox_is_the_editors_and_all_of_them_for_admins(api: Api) -> 
                 method, path, params={"all_users": True}, headers=scene.headers[actor]
             )
             assert response.status_code == 403, (path, actor)
-        for actor in DENIED:
-            response = await api.client.request(method, path, headers=scene.headers[actor])
-            assert response.status_code == 401, (path, actor)
     confirm = doc("POST", "/confirm", {})
     for actor in ("reader", "stranger"):
         response = await confirm(scene, api.client, scene.headers[actor], "yellow")
@@ -581,11 +425,6 @@ async def test_all_users_is_for_admins(api: Api, method: str, path: str) -> None
             method, f"{PREFIX}{path}", headers=scene.headers[actor], **request
         )
         assert response.status_code == 403, (actor, response.text)
-    for actor in DENIED:
-        response = await api.client.request(
-            method, f"{PREFIX}{path}", headers=scene.headers[actor], **request
-        )
-        assert response.status_code == 401, actor
 
 
 INBOX_LISTS = [
@@ -603,7 +442,6 @@ SEEN = {
     "read_token": 403,
     "admin": 204,
     **HIDDEN,
-    **DENIED,
 }
 
 
@@ -671,9 +509,6 @@ async def test_lists_show_only_readable_documents(api: Api) -> None:
         scene.yellow,
         scene.processing,
     }
-    for actor in ("expired_token", "revoked_token", "deactivated", "deactivated_admin"):
-        response = await api.client.get(f"{PREFIX}/documents", headers=scene.headers[actor])
-        assert response.status_code == 401
 
 
 async def test_a_cursor_does_not_reveal_hidden_documents(api: Api) -> None:
@@ -707,9 +542,6 @@ async def test_a_cursor_does_not_reveal_hidden_documents(api: Api) -> None:
         ("reader", "yellow", 404),
         ("reader", "processing", 404),
         ("stranger", "green", 404),
-        ("expired_token", "green", 401),
-        ("deactivated", "green", 401),
-        ("deactivated_admin", "green", 401),
     ],
 )
 async def test_event_streams_of_one_document(
@@ -792,7 +624,6 @@ EVERYONE: Mapping[str, int] = MappingProxyType(
         "stranger": 200,
         "admin": 200,
         "read_token": 200,
-        **DENIED,
     }
 )
 NOT_ADMIN = {"owner": 403, "reader": 403, "writer": 403, "stranger": 403, "read_token": 403}
@@ -800,7 +631,7 @@ NOT_ADMIN = {"owner": 403, "reader": 403, "writer": 403, "stranger": 403, "read_
 
 def admins(done: int) -> Mapping[str, int]:
     """What admins alone may do, done with `done`."""
-    return MappingProxyType({**NOT_ADMIN, "admin": done, **DENIED})
+    return MappingProxyType({**NOT_ADMIN, "admin": done})
 
 
 def signed_in(person: str) -> str:
@@ -828,7 +659,6 @@ def space_editors(done: int) -> Mapping[str, int]:
             "stranger": 404,
             "admin": done,
             "read_token": 403,
-            **DENIED,
         }
     )
 
@@ -954,7 +784,7 @@ BEYOND: dict[str, tuple[At, Mapping[str, int]]] = {
     "spaces_list": (At("GET", "/spaces"), EVERYONE),
     "space_create": (
         At("POST", "/spaces", {"name": "New"}),
-        {**{actor: 201 for actor in EVERYONE if actor not in DENIED}, "read_token": 403, **DENIED},
+        {**dict.fromkeys(EVERYONE, 201), "read_token": 403},
     ),
     "space_read": (
         At("GET", "/spaces/{id}", target=shared),
@@ -1114,16 +944,14 @@ async def test_a_contacts_logo_is_read_by_all_and_changed_by_admins(api: Api) ->
     scene = await build_scene(api)
     url = f"{PREFIX}/contacts/{scene.contact}/logo"
     files = file_part("logo.png", image((64, 64)))
-    for actor, status in {**NOT_ADMIN, **DENIED}.items():
+    for actor, status in NOT_ADMIN.items():
         response = await api.client.put(url, files=files, headers=scene.headers[actor])
         assert response.status_code == status, actor
     uploaded = await api.client.put(url, files=files, headers=scene.headers["admin"])
     assert uploaded.status_code == 200
     for actor in ("owner", "reader", "stranger", "admin", "read_token"):
         assert (await api.client.get(url, headers=scene.headers[actor])).status_code == 200
-    for actor in DENIED:
-        assert (await api.client.get(url, headers=scene.headers[actor])).status_code == 401
-    for actor, status in {**NOT_ADMIN, **DENIED}.items():
+    for actor, status in NOT_ADMIN.items():
         response = await api.client.delete(url, headers=scene.headers[actor])
         assert response.status_code == status, actor
         response = await api.client.post(f"{url}/fetch", headers=scene.headers[actor])

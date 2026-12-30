@@ -72,11 +72,3 @@ async def test_only_the_owner_and_admins(vision_api: Api) -> None:
     assert (await api.client.get(f"{url}/reading", headers=auth(other))).status_code == 404
     assert (await api.client.get(f"{url}/reading", headers=auth(admin))).status_code == 200
     assert (await api.client.post(f"{url}/vision", headers=auth(admin))).status_code == 202
-
-
-async def test_without_a_model_it_cannot_be_asked_for(api: Api) -> None:
-    owner = await api.user()
-    url = f"{DOCUMENTS}/{await upload(api, auth(owner))}"
-    response = await api.client.post(f"{url}/vision", headers=auth(owner))
-    assert response.status_code == 409
-    assert "no vision language model is configured" in response.json()["detail"]

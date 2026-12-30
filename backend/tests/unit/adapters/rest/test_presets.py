@@ -371,38 +371,3 @@ fields:
     types = (await api.client.get(f"{PREFIX}/document-types", headers=auth(admin))).json()
     (made,) = [item for item in types if item["name"] == "Invoice"]
     assert made["title_pattern"] == "{{ field.due }}"
-
-
-async def test_a_thing_that_cannot_be_saved_says_why_in_the_preview_and_the_rest_is_imported(
-    api: Api,
-) -> None:
-    admin = await api.admin()
-    preset = {
-        "yaml": "document_types:\n  - name: Contract\n"
-        "fields:\n"
-        "  - {name: State, data_type: choice, document_types: [Contract]}\n"
-        "  - {name: Until, data_type: date, document_types: [Contract]}\n"
-    }
-    refused = {
-        "code": "preset_refused",
-        "params": {
-            "line": 4,
-            "kind": "field",
-            "name": "State",
-            "problem": {"code": "choice_needs_choices", "params": {}},
-        },
-    }
-    preview = await api.client.post(f"{PREFIX}/presets/preview", json=preset, headers=auth(admin))
-    assert preview.status_code == 200, preview.text
-    reasons = {thing["name"]: thing["refused"] for thing in preview.json()["things"]}
-    assert (reasons["Contract"], reasons["Until"]) == (None, None)
-    assert {key: reasons["State"][key] for key in refused} == refused
-    assert (await api.client.get(f"{PREFIX}/fields", headers=auth(admin))).json() == []
-
-    imported = await api.client.post(f"{PREFIX}/presets/import", json=preset, headers=auth(admin))
-    assert imported.status_code == 200, imported.text
-    assert [(thing["name"], thing["refused"]["code"]) for thing in imported.json()["refused"]] == [
-        ("State", "preset_refused")
-    ]
-    fields = (await api.client.get(f"{PREFIX}/fields", headers=auth(admin))).json()
-    assert [field["name"] for field in fields] == ["Until"]

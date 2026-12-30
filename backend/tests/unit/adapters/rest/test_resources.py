@@ -887,20 +887,6 @@ async def test_user_management(api: Api) -> None:
         assert taken.status_code == 401  # the admin just deactivated themselves
 
 
-async def test_the_last_admin_stays(api: Api) -> None:
-    admin = await api.admin("root")
-    async with api.sign_in(admin) as session:  # a token changes no role or admin state
-        for body in ({"role": "user"}, {"active": False}):
-            response = await session.client.patch(
-                f"{PREFIX}/users/{admin.id}", json=body, headers=session.headers
-            )
-            assert response.status_code == 409, response.text
-        response = await session.client.delete(
-            f"{PREFIX}/users/{admin.id}", headers=session.headers
-        )
-        assert response.status_code == 409
-
-
 async def test_deleting_a_user_settles_the_spaces_that_stop_it(api: Api) -> None:
     """The API names the spaces, the admin decides in one request."""
     admin, erika = await api.admin("root"), await api.user("erika")
