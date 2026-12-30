@@ -15,6 +15,12 @@ export const MOST_ZOOM = 4;
 /** A zoom this close to a layout's counts as that layout. */
 const NEAR = 0.03;
 
+/** The size of a page at 100 %, in CSS pixels. */
+export interface PageSize {
+	width: number;
+	height: number;
+}
+
 /** The room of the viewer: its inner width, its padding left and right, the gap of a row. */
 export interface Room {
 	width: number;

@@ -140,27 +140,50 @@ export function pageHref(url: Address, number: number | null): string {
 	return hrefOf(url, params);
 }
 
-type Viewed = Pick<components['schemas']['DocumentDetails'], 'id' | 'media_type' | 'page_count'>;
+type Viewed = Pick<
+	components['schemas']['DocumentDetails'],
+	'id' | 'media_type' | 'page_count' | 'processing' | 'sha256'
+>;
 
-/** Whether the archive PDF exists: once the text is recognised. Until then the page images stand
- * in, or, before they are rendered, the original PDF. */
-export function hasArchive(
-	document: Pick<components['schemas']['DocumentDetails'], 'processing'>
-): boolean {
-	return document.processing.nodes.some(
+/** The reading of the text that wrote the archive PDF. */
+const archived = (document: Pick<Viewed, 'processing'>) =>
+	document.processing.nodes.find(
 		(state) => state.node === 'ocr' && state.status === 'done' && state.outcome !== 'failed'
 	);
+
+/** Whether the archive PDF exists: once the text is recognised. Until then the original PDF or
+ * the page images stand in. */
+export function hasArchive(document: Pick<Viewed, 'processing'>): boolean {
+	return archived(document) !== undefined;
+}
+
+/** What the viewer is to show of a document. */
+export interface ViewerFile {
+	/** Another one is another file, also at the same address. */
+	version: string;
+	/** Where the PDF is; null where there is none to open: the page images stand in. */
+	sources: string[] | null;
 }
 
 /**
  * What the PDF viewer shows of a document: the archive PDF once it exists; before, while no
  * page images stand in, the original if it is a PDF, else nothing (an image is shown once its
- * page image exists). Nothing is asked for that cannot be there yet.
+ * page image exists). Nothing is asked for that cannot be there yet. A new version of the
+ * original and a text read anew are other files.
  */
-export function viewerSources(document: Viewed, archive: boolean): string[] {
+export function viewerFile(document: Viewed): ViewerFile {
 	const base = documentApi(document.id);
-	if (archive) return [`${base}/archive`];
-	return document.media_type === 'application/pdf' ? [`${base}/original`] : [];
+	const reading = archived(document);
+	if (reading)
+		return {
+			version: `archive:${document.sha256}:${reading.finished_at}`,
+			sources: [`${base}/archive`]
+		};
+	if (document.page_count) return { version: `images:${document.sha256}`, sources: null };
+	return {
+		version: `original:${document.sha256}`,
+		sources: document.media_type === 'application/pdf' ? [`${base}/original`] : []
+	};
 }
 
 /** The document's place in the API; the id as a path segment, whatever it contains. */

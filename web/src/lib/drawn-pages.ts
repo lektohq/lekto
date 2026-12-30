@@ -29,6 +29,11 @@ export class DrawnPages<T> {
 		return this.#drawn.has(number);
 	}
 
+	/** The drawn pages that are not near the view. */
+	away(): [number, T][] {
+		return [...this.#drawn].filter(([number]) => !this.#near.has(number));
+	}
+
 	/** The page came near the view: it is not let go while it is there, and counts as looked
 	 * at now. */
 	show(number: number): void {

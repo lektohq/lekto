@@ -319,8 +319,10 @@ for a decision, yellow or red, the first before it if none follows, never a new 
 processing (`nextDecision`); without one, back to the inbox.
 
 - **Pages:** the archive PDF with PDF.js; until the archive exists (the text is still being
-  recognised), the page images from the API stand in, and before they exist the original of a
-  PDF (an image shows nothing yet; `viewerSources`: nothing is asked for that cannot be there).
+  recognised), the original of a PDF, or, where none is open by then, the page images from the
+  API (an image shows nothing before them; `viewerFile`: nothing is asked for that cannot be
+  there). A file that comes later is read beside the one that stands and takes its place at the
+  same size and spot (`PdfViewer`, `PageViewer.exchange`).
   Both are shown by `PageViewer`: the pages side by side, wrapping into rows, their width
   following the zoom (100 % is a page's printed size), so the zoom decides how many stand in a
   row. The layouts one page, two pages

@@ -1,9 +1,11 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import type { ComponentProps } from 'svelte';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { BASE } from '#lib/base.ts';
 import { formatPercent } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { marksAt } from '#lib/document-view.ts';
 import { pdfjsAssets } from '../../../vite-pdfjs.js';
 import PdfViewer from './PdfViewer.svelte';
 import {
@@ -117,9 +119,9 @@ describe('PdfViewer', () => {
 		render(PdfViewer, { sources: SOURCES, label: 'PDF' });
 		expect(await screen.findByText(m.pdf_unreadable())).toBeTruthy();
 		expect(screen.queryByText(/Invalid PDF structure/)).toBeNull();
-		expect(destroy).not.toHaveBeenCalled();
-		await userEvent.click(screen.getByRole('button', { name: m.retry() }));
+		// What was opened of it is given back at once.
 		expect(destroy).toHaveBeenCalledOnce();
+		await userEvent.click(screen.getByRole('button', { name: m.retry() }));
 		await waitFor(() =>
 			expect(calls(fetchMock).filter((call) => call.endsWith('/archive'))).toHaveLength(2)
 		);
@@ -233,19 +235,22 @@ describe('the pages of a file', () => {
 		};
 	}
 
-	/** Shows a file of these pages; null for one that pdf.js cannot read. */
+	/** A file of these pages as pdf.js opens it; null for one that it cannot read. */
+	const file = (...pages: (ReturnType<typeof paper> | null)[]) => ({
+		promise: Promise.resolve({
+			numPages: pages.length,
+			getPage: async (number: number) => {
+				const page = pages[number - 1];
+				if (!page) throw new Error('Page dictionary kids object is not an array.');
+				return page;
+			}
+		}),
+		destroy: vi.fn(async () => {})
+	});
+
+	/** Shows a file of these pages. */
 	function show(...pages: (ReturnType<typeof paper> | null)[]) {
-		pdfjs.getDocument.mockReturnValue({
-			promise: Promise.resolve({
-				numPages: pages.length,
-				getPage: async (number: number) => {
-					const page = pages[number - 1];
-					if (!page) throw new Error('Page dictionary kids object is not an array.');
-					return page;
-				}
-			}),
-			destroy: vi.fn(async () => {})
-		});
+		pdfjs.getDocument.mockReturnValue(file(...pages));
 		return render(PdfViewer, { sources: SOURCES, label: 'PDF' });
 	}
 
@@ -421,5 +426,167 @@ describe('the pages of a file', () => {
 		await waitFor(() => expect(page.drawings).toHaveLength(1));
 		unmount();
 		expect(page.drawings[0].cancel).toHaveBeenCalledOnce();
+	});
+
+	describe('beside another version of it', () => {
+		const ORIGINAL = ['/api/v1/documents/d1/original'];
+		const MARKS = marksAt([{ page: 1, boxes: [{ x: 0.1, y: 0.2, width: 0.3, height: 0.02 }] }], {
+			key: 'total',
+			label: 'Total'
+		});
+		const marked = () => document.querySelectorAll('[data-mark]').length;
+		const drawings = () =>
+			[...document.querySelectorAll('canvas')].map((canvas) => canvas.width > 0);
+		const images = () =>
+			[...document.querySelectorAll('img')].map((image) => image.getAttribute('src'));
+
+		/** Shows the original of two pages, the first of them drawn. */
+		async function opened(props: Partial<ComponentProps<typeof PdfViewer>> = {}) {
+			const [first, second] = [paper(600, 800), paper(600, 800)];
+			const original = file(first, second);
+			pdfjs.getDocument.mockReturnValueOnce(original);
+			const viewer = render(PdfViewer, {
+				sources: ORIGINAL,
+				version: 'original',
+				original: 'aa',
+				note: 'Preview',
+				label: 'PDF',
+				...props
+			});
+			await screen.findAllByRole('img');
+			await move(1, true);
+			await waitFor(() => expect(first.drawings).toHaveLength(1));
+			first.drawings[0].done();
+			await waitFor(() => expect(drawings()[0]).toBe(true));
+			return { ...viewer, original, first };
+		}
+		const archive = { sources: SOURCES, version: 'archive', note: null, marks: MARKS };
+
+		it('stays until that is open, which takes its place page by page', async () => {
+			const download = held();
+			const api = serve(download.route, { 'GET /api/v1/documents/d1/original': bytes });
+			const { rerender, original } = await opened();
+			const [view, pages] = [screen.getByRole('document'), screen.getAllByRole('img')];
+			await rerender(archive);
+			await waitFor(() => expect(download.asked).toBe(1));
+			// The marks belong to what is on its way.
+			expect([names().length, marked()]).toEqual([2, 0]);
+			expect(screen.getByText(/Preview/)).toBeTruthy();
+			expect(screen.queryByText(m.loading())).toBeNull();
+
+			const read = paper(600, 800);
+			pdfjs.getDocument.mockReturnValueOnce(file(read, paper(600, 800)));
+			download.answer(bytes());
+			await waitFor(() => expect(marked()).toBe(1));
+			expect(screen.queryByText(/Preview/)).toBeNull();
+			expect([screen.getByRole('document'), ...screen.getAllByRole('img')]).toEqual([
+				view,
+				...pages
+			]);
+			expect(original.destroy).toHaveBeenCalledOnce();
+			// The drawing of before stands until the new one is done.
+			await waitFor(() => expect(read.drawings).toHaveLength(1));
+			expect(drawings()[0]).toBe(true);
+			// Read anew with every event, the document names the same file.
+			await rerender({ ...archive, sources: [...SOURCES] });
+			await settled();
+			expect(calls(api).filter((call) => call.includes('/d1/'))).toEqual([
+				'GET /api/v1/documents/d1/original',
+				'GET /api/v1/documents/d1/archive'
+			]);
+		});
+
+		it('leaves no drawing of before on a page that cannot be drawn', async () => {
+			serve(bytes, { 'GET /api/v1/documents/d1/original': bytes });
+			const { rerender } = await opened();
+			const broken = paper(600, 800);
+			pdfjs.getDocument.mockReturnValueOnce(file(broken, paper(600, 800)));
+			await rerender(archive);
+			await waitFor(() => expect(broken.drawings).toHaveLength(1));
+			broken.drawings[0].fail(new Error('Unknown font.'));
+			expect(await screen.findByText(missing('1', '2'))).toBeTruthy();
+			expect(drawings()[0]).toBe(false);
+		});
+
+		it('stays where that does not come, which it says above the pages', async () => {
+			serve(
+				inTurn(() => problem(500, { detail: 'boom' }), bytes),
+				{ 'GET /api/v1/documents/d1/original': bytes }
+			);
+			const { rerender } = await opened();
+			await rerender({ ...archive, original: 'aa' });
+			expect(await screen.findByText('boom')).toBeTruthy();
+			expect([names().length, marked()]).toEqual([2, 0]);
+			pdfjs.getDocument.mockReturnValueOnce(file(paper(600, 800)));
+			await userEvent.click(screen.getByRole('button', { name: m.retry() }));
+			await waitFor(() => expect(marked()).toBe(1));
+			expect(screen.queryByText('boom')).toBeNull();
+		});
+
+		it('goes where another original does not come', async () => {
+			serve(() => problem(500, { detail: 'boom' }), {
+				'GET /api/v1/documents/d1/original': bytes
+			});
+			const { rerender, original } = await opened();
+			await rerender({ ...archive, original: 'bb' });
+			expect(await screen.findByText('boom')).toBeTruthy();
+			expect(screen.queryAllByRole('img')).toEqual([]);
+			expect(original.destroy).toHaveBeenCalledOnce();
+		});
+
+		it('stays while there is only page images of it', async () => {
+			serve(bytes, { 'GET /api/v1/documents/d1/original': bytes });
+			const { rerender } = await opened({ note: null });
+			const later = { sources: null, version: 'images', images: ['/p/1', '/p/2'], note: 'Preview' };
+			await rerender(later);
+			expect(await screen.findByText(/Preview/)).toBeTruthy();
+			expect([names().length, images()]).toEqual([2, []]);
+			// Those of another original are not its own.
+			await rerender({ ...later, version: 'other', original: 'bb' });
+			await waitFor(() => expect(images()).toEqual(['/p/1', '/p/2']));
+		});
+
+		it('drops a file that comes after another one was asked for', async () => {
+			const download = held();
+			serve(download.route, { 'GET /api/v1/documents/d1/original': bytes });
+			const { rerender } = await opened();
+			await rerender(archive);
+			await waitFor(() => expect(download.asked).toBe(1));
+			await rerender({ sources: null, version: 'images' });
+			download.answer(bytes());
+			await settled();
+			expect(pdfjs.getDocument).toHaveBeenCalledOnce();
+			expect(marked()).toBe(0);
+		});
+
+		it('comes for the page images, each of which stays until its page is drawn', async () => {
+			serve(bytes);
+			const { rerender } = render(PdfViewer, {
+				sources: null,
+				version: 'images',
+				images: ['/p/1', '/p/2', '/p/3'],
+				note: 'Preview',
+				label: 'PDF'
+			});
+			await waitFor(() => expect(images()).toEqual(['/p/1', '/p/2', '/p/3']));
+			expect(screen.getByText(/Preview/)).toBeTruthy();
+			const [one, two] = document.querySelectorAll('img');
+			for (const image of [one, two]) {
+				Object.defineProperty(image, 'naturalWidth', { value: 1000 });
+				Object.defineProperty(image, 'naturalHeight', { value: 1500 });
+				await fireEvent.load(image);
+			}
+			expect(sizes()[0]).not.toEqual(sizes()[2]);
+			await move(1, true);
+			const page = paper(600, 800);
+			pdfjs.getDocument.mockReturnValueOnce(file(page, paper(600, 800), paper(600, 800)));
+			await rerender(archive);
+			// The third image was not there yet: nothing asks for it any more.
+			await waitFor(() => expect(images()).toEqual(['/p/1', '/p/2']));
+			expect(document.querySelector('img')).toBe(one);
+			await waitFor(() => expect(page.drawings).toHaveLength(1));
+			page.drawings[0].done();
+			await waitFor(() => expect(images()).toEqual(['/p/2']));
+		});
 	});
 });

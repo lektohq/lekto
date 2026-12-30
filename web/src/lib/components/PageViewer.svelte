@@ -27,6 +27,7 @@
 		shiftFor,
 		type Anchor,
 		type Layout,
+		type PageSize,
 		type Point,
 		type Room
 	} from '#lib/viewer/zoom.ts';
@@ -47,7 +48,8 @@
 	// pages stand when the file is still loading. What a page shows comes from `page`; `onshow`
 	// tells when a page comes near the view, `onsettle` when
 	// the zoom has come to rest, with the pages in view (to be drawn anew at their size);
-	// `onpage` the page in the upper third of the view, as the toolbar counts it.
+	// `onpage` the page in the upper third of the view, as the toolbar counts it. `exchange` puts
+	// other pages in place of these, the archive PDF for the original, where the reader stands.
 	// Where the text of these pages stands, said by whoever shows the viewer (`text-hint.ts`).
 	const uid = $props.id();
 	const whereText = getContext<TextHint | undefined>(TEXT_HINT);
@@ -71,12 +73,13 @@
 		onpage
 	}: {
 		/** Each page's size at 100 %, in CSS pixels. */
-		sizes: readonly { width: number; height: number }[];
+		sizes: readonly PageSize[];
 		/** The pages that cannot be shown, by their numbers: each says so in its place. */
 		missing?: ReadonlySet<number>;
 		label: string;
 		marks?: readonly Mark[];
 		loading?: boolean;
+		/** Why there are no pages, or, above those that stand, no others. */
 		problem?: string | null;
 		/** Reads the pages again: "Erneut versuchen" below the problem. */
 		onretry?: () => void;
@@ -103,6 +106,8 @@
 	const NARROW = 560;
 	/** The zoom has come to rest when nothing changed it for this long. */
 	const REST = 150;
+	/** Moved by less than this, in pixels, a page stands still. */
+	const STILL = 0.1;
 
 	let container = $state<HTMLDivElement | null>(null);
 	let zoom = $state(1);
@@ -163,7 +168,7 @@
 
 	// The first fit, once the pages and the room are known: two pages, one on a narrow screen.
 	$effect(() => {
-		if (fitted || !container || sizes.length === 0) return;
+		if (!container || sizes.length === 0 || fitted) return;
 		fitted = true;
 		const first: Layout = start ?? (container.clientWidth < NARROW ? 'one' : 'two');
 		layout = first;
@@ -192,14 +197,45 @@
 		zoom = bounded(next, space, widest);
 		layout = chosen ?? layoutAt(zoom, space, widest);
 		restSoon();
-		if (!anchor) return;
+		if (anchor) await hold(anchor);
+	}
+
+	/** Once the pages stand anew, scroll so that the anchor's spot is under its point again. */
+	async function hold(anchor: Anchor) {
 		await tick();
 		const node = nodes.get(anchor.page);
 		if (!node || !container) return;
 		const shift = shiftFor(anchor, node.getBoundingClientRect());
-		container.scrollLeft += shift.x;
+		// Where nothing moved, nothing scrolls: it would end a scrolling under way.
+		if (Math.abs(shift.x) > STILL) container.scrollLeft += shift.x;
+		if (Math.abs(shift.y) <= STILL) return;
 		if (scrollsItself()) container.scrollTop += shift.y;
 		else scrollOutside(shift.y, false);
+	}
+
+	/** Let `change` put other pages in place of these. A chosen layout keeps its number of pages,
+	 * any other zoom the size of the page in view, and the spot in view stays where it is: the
+	 * page's upper edge while it is to be seen. */
+	export async function exchange(change: () => void) {
+		const node = nodes.get(current);
+		let anchor: Anchor | null = null;
+		if (container && node) {
+			const rect = node.getBoundingClientRect();
+			const spot = center();
+			if (rect.top >= view().top) spot.y = rect.top;
+			anchor = anchorOn(current, rect, spot);
+		}
+		const across = () => (layout ? widest : sizes[Math.min(current, sizes.length) - 1].width);
+		const before = sizes.length > 0 ? across() : 0;
+		change();
+		// None stand: the next ones start anew.
+		if (sizes.length === 0) fitted = false;
+		if (!fitted || !container || before === 0) return;
+		const space = room();
+		zoom = bounded((zoom * before) / across(), space, widest);
+		layout ??= layoutAt(zoom, space, widest);
+		restSoon();
+		if (anchor) await hold(anchor);
 	}
 
 	/** Scroll by `top` where the viewer does not scroll itself: on a page the window, which
@@ -424,6 +460,10 @@
 		{@render end?.()}
 	</div>
 	{#if textHint}<span id="{uid}-text" class="sr-only">{textHint}</span>{/if}
+	{#if problem && !loading && sizes.length > 0}
+		<!-- Other pages did not come: those from before stay. -->
+		<div class="border-b bg-card px-3 py-2"><LoadProblem {problem} {onretry} /></div>
+	{/if}
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 	<div
 		bind:this={container}
@@ -442,7 +482,7 @@
 	>
 		{#if loading}
 			<Loading class="w-full py-16 text-center" />
-		{:else if problem}
+		{:else if problem && sizes.length === 0}
 			<div class="w-full p-6"><LoadProblem {problem} {onretry} /></div>
 		{:else}
 			{#each sizes as size, index (index)}

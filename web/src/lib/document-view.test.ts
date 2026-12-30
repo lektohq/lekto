@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { components } from '#lib/api/schema.ts';
 import {
 	shortIdOf,
 	keepsForm,
@@ -7,6 +8,7 @@ import {
 	laterReveals,
 	REVEAL_WAITS,
 	marksOf,
+	documentApi,
 	pageHref,
 	pageOf,
 	placesApply,
@@ -15,7 +17,7 @@ import {
 	stepOf,
 	tabHref,
 	tabOf,
-	viewerSources,
+	viewerFile,
 	viewHref,
 	viewOf
 } from './document-view.ts';
@@ -100,6 +102,10 @@ describe('the view of the document tab', () => {
 		expect(pageOf(new URL(`http://lekto${href}`))).toBe(3);
 		expect(pageHref(new URL(`http://lekto${href}`), null)).toBe(
 			'/ui/documents/1?from=inbox&left=pages&right=form'
+		);
+		// The other pane as it is.
+		expect(pageHref(new URL('http://lekto/ui/documents/1?left=text&right=facts'), 2)).toBe(
+			'/ui/documents/1?left=pages&right=facts&page=2'
 		);
 		expect(pageOf(new URL('http://lekto/ui/documents/1?page=0'))).toBeNull();
 		expect(pageOf(new URL('http://lekto/ui/documents/1?page=x'))).toBeNull();
@@ -201,18 +207,72 @@ describe('places by page', () => {
 	});
 });
 
-describe('viewerSources', () => {
-	const pdf = { id: 'd1', media_type: 'application/pdf', page_count: null };
-	const image = { id: 'd2', media_type: 'image/png', page_count: null };
+describe('viewerFile', () => {
+	/** A document with its text read so far; `ocr` differs from a node still waiting. */
+	const seen = (
+		ocr: Partial<components['schemas']['NodeStateOut']> = {},
+		more: Partial<Parameters<typeof viewerFile>[0]> = {}
+	): Parameters<typeof viewerFile>[0] => ({
+		id: 'd1',
+		media_type: 'application/pdf',
+		page_count: null,
+		sha256: 'aa',
+		processing: {
+			status: 'processing',
+			run: 1,
+			vision: false,
+			nodes: [
+				{
+					node: 'ocr',
+					status: 'waiting',
+					outcome: null,
+					started_at: null,
+					finished_at: null,
+					deadline: null,
+					...ocr
+				}
+			]
+		},
+		...more
+	});
+	const read = { status: 'done', outcome: 'ok', finished_at: '2026-10-01T10:00:00Z' } as const;
+	const image = { media_type: 'image/png' };
 
-	it('shows the archive once it exists', () => {
-		expect(viewerSources(pdf, true)).toEqual(['/api/v1/documents/d1/archive']);
-		expect(viewerSources(image, true)).toEqual(['/api/v1/documents/d2/archive']);
+	it('is the archive once it exists', () => {
+		const archive = ['/api/v1/documents/d1/archive'];
+		expect(viewerFile(seen(read)).sources).toEqual(archive);
+		expect(viewerFile(seen(read, { ...image, page_count: 2 })).sources).toEqual(archive);
 	});
 
-	it('asks for no archive before it can exist', () => {
-		expect(viewerSources(pdf, false)).toEqual(['/api/v1/documents/d1/original']);
-		expect(viewerSources(image, false)).toEqual([]);
+	it('is no archive before it can exist, nor where the text could not be read', () => {
+		const original = ['/api/v1/documents/d1/original'];
+		expect(viewerFile(seen()).sources).toEqual(original);
+		expect(viewerFile(seen({ ...read, outcome: 'failed' })).sources).toEqual(original);
+		expect(viewerFile(seen({}, image)).sources).toEqual([]);
+	});
+
+	it('is none to open once the page images stand in', () => {
+		expect(viewerFile(seen({}, { page_count: 2 })).sources).toBeNull();
+	});
+
+	it('is another one for another original and for a text read anew, and no other', () => {
+		const { version } = viewerFile(seen(read));
+		expect(viewerFile(seen({ ...read, outcome: 'uncertain' }, { page_count: 2 })).version).toBe(
+			version
+		);
+		const others = [
+			seen({ ...read, finished_at: '2026-10-02T10:00:00Z' }),
+			seen(read, { sha256: 'bb' }),
+			seen(),
+			seen({}, { page_count: 2 })
+		].map((each) => viewerFile(each).version);
+		expect(new Set([version, ...others]).size).toBe(5);
+	});
+});
+
+describe('the address of a document in the API', () => {
+	it('holds the id as one segment, whatever the link had there', () => {
+		expect(documentApi('../users?x')).toBe('/api/v1/documents/..%2Fusers%3Fx');
 	});
 });
 

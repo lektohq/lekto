@@ -1026,11 +1026,16 @@ modal, over a dialog too.
 - **It only shows:** the eyebrow "Beam", the title, a line with contact · type · date; then,
   with more than one document, the `Stepper` "‹ › Dokument 2 von 24" (keys ← →); the pages exactly as the
   document view shows them, only in another window: one component for both,
-  `DocumentPages` (the archive PDF once it exists, the page images until then, the original PDF
-  before those; marks on the archive only), one page to a row at the start; buttons, Ctrl/⌘ with the
-  wheel, pinch, double click, + − 0; `design-system.test.ts` keeps `PdfViewer` and `PageImages`
-  inside `DocumentPages` (and the parts below); at the bottom "Dokument öffnen", on a phone across
-  the width. Editing happens in the document view.
+  `DocumentPages` (the archive PDF once it exists; until then the original PDF, or the page images
+  where none is open; marks on the archive only), one page to a row at the start; buttons, Ctrl/⌘
+  with the wheel, pinch, double click, + − 0; `design-system.test.ts` keeps `PdfViewer` and
+  `PageImages` inside `DocumentPages` (and the parts below); at the bottom "Dokument öffnen", on a
+  phone across the width. Editing happens in the document view.
+- **A file that comes later takes the place of the one before it where the reader stands**
+  (`PageViewer.exchange`): the archive for the original, a new version for the old one. Zoom and
+  spot stay, the pages stand until the new ones are read and drawn; one that does not come says so
+  above them (`LoadProblem`). "Vorschau, bis das Archiv-PDF fertig ist" beside the page count
+  names what is not the archive yet.
 - **The parts of an edit**: from "PDF bearbeiten" it shows the parts before
   they are stored, in the same sheet, head, paging and viewer (`showPages`): each part's pages as
   they are to be (turned, in their order, an added file's too, as large as page images;

@@ -92,6 +92,40 @@ describe('PageViewer', () => {
 		expect(percent()).toBeLessThan(start);
 	});
 
+	it('zooms in and out with its buttons', async () => {
+		render(PageViewer, { sizes: [{ width: 600, height: 800 }], label: 'PDF', page });
+		const width = () => parseFloat(screen.getByRole('img').style.width);
+		const before = width();
+		await fireEvent.click(screen.getByRole('button', { name: m.pdf_zoom_in() }));
+		expect(width()).toBeCloseTo(before * 1.25, 6);
+		await fireEvent.click(screen.getByRole('button', { name: m.pdf_zoom_out() }));
+		expect(width()).toBeCloseTo(before, 6);
+	});
+
+	it('keeps the layout chosen where the room for it changes', async () => {
+		let resized = () => {};
+		vi.stubGlobal(
+			'ResizeObserver',
+			class {
+				constructor(heard: () => void) {
+					resized = heard;
+				}
+				observe() {}
+				unobserve() {}
+				disconnect() {}
+			}
+		);
+		render(PageViewer, { sizes: [{ width: 600, height: 800 }], label: 'PDF', page, start: 'one' });
+		const width = () => parseFloat(screen.getByRole('img').style.width);
+		await waitFor(() => expect(width()).toBe(800 - 24 - 1));
+		Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+			configurable: true,
+			value: 1000
+		});
+		resized();
+		await waitFor(() => expect(width()).toBe(1000 - 24 - 1));
+	});
+
 	it('writes the zoom as the app writes a percent', () => {
 		render(PageViewer, { sizes: [{ width: 600, height: 800 }], label: 'PDF', page });
 		const reset = screen.getByRole('button', { name: new RegExp(m.pdf_zoom_reset().slice(1)) });
@@ -150,32 +184,37 @@ describe('PageViewer', () => {
 		dialog.remove();
 	});
 
+	/** Places the pages as the browser does in a view 600 px high, scrolled down by `scrolled`: as
+	 * many in a row as fit, 12 px apart. Returns what scrolls. */
+	function layOut(scrolled: number) {
+		vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+			this: Element
+		) {
+			if (!(this instanceof HTMLElement && this.dataset.page)) return new DOMRect(0, 0, 800, 600);
+			let [left, top, row] = [12, 12, 0];
+			for (const page of document.querySelectorAll<HTMLElement>('[role=document] [data-page]')) {
+				const [width, height] = [parseFloat(page.style.width), parseFloat(page.style.height)];
+				if (left > 12 && left + width > 800 - 12) [left, top, row] = [12, top + row + 12, 0];
+				if (page === this) return new DOMRect(left, top - scrolled, width, height);
+				left += width + 12;
+				row = Math.max(row, height);
+			}
+			throw new Error('A page beside the viewer');
+		});
+		return vi.spyOn(window, 'scrollBy').mockImplementation(((by: ScrollToOptions) => {
+			scrolled += by.top ?? 0;
+			window.dispatchEvent(new Event('scroll'));
+		}) as typeof window.scrollBy);
+	}
+	/** Six pages of this size at 100 %. */
+	const six = (width: number, height: number) =>
+		Array.from({ length: 6 }, () => ({ width, height }));
+
 	describe('zooming, which wraps the pages into other rows', () => {
-		/** Shows six pages in rows of two in a view 600 px high, scrolled to the third row, and
-		 * places them as the browser does: as many in a row as fit, 12 px apart. */
+		/** Shows six pages in rows of two, scrolled to the third row. */
 		async function thirdRow() {
-			let scrolled = 1000;
-			vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
-				this: Element
-			) {
-				if (!(this instanceof HTMLElement && this.dataset.page)) return new DOMRect(0, 0, 800, 600);
-				const [width, height] = [parseFloat(this.style.width), parseFloat(this.style.height)];
-				const inRow = Math.floor((800 - 24 + 12) / (width + 12));
-				const index = Number(this.dataset.page) - 1;
-				const row = Math.floor(index / inRow);
-				return new DOMRect(
-					12 + (index % inRow) * (width + 12),
-					12 + row * (height + 12) - scrolled,
-					width,
-					height
-				);
-			});
-			vi.spyOn(window, 'scrollBy').mockImplementation(((by: ScrollToOptions) => {
-				scrolled += by.top ?? 0;
-				window.dispatchEvent(new Event('scroll'));
-			}) as typeof window.scrollBy);
-			const sizes = Array.from({ length: 6 }, () => ({ width: 600, height: 800 }));
-			render(PageViewer, { sizes, label: 'PDF', page });
+			layOut(1000);
+			render(PageViewer, { sizes: six(600, 800), label: 'PDF', page });
 			await screen.findByText(m.pdf_pages({ first: '5', last: '6', total: '6' }));
 		}
 		/** What lies under a point of the window. */
@@ -193,6 +232,21 @@ describe('PageViewer', () => {
 			expect(await now('5')).toBeTruthy();
 		});
 
+		it('goes back to the overview with a second double click, where the first came from it', async () => {
+			await thirdRow();
+			const layout = () =>
+				[m.pdf_layout_one(), m.pdf_layout_two(), m.pdf_layout_overview()].map((name) =>
+					screen.getByRole('button', { name }).getAttribute('aria-pressed')
+				);
+			await fireEvent.click(screen.getByRole('button', { name: m.pdf_layout_overview() }));
+			expect(layout()).toEqual(['false', 'false', 'true']);
+			const [first] = screen.getAllByRole('img');
+			await fireEvent.dblClick(first, { clientX: 100, clientY: 100 });
+			expect(layout()).toEqual(['true', 'false', 'false']);
+			await fireEvent.dblClick(first, { clientX: 100, clientY: 100 });
+			expect(layout()).toEqual(['false', 'false', 'true']);
+		});
+
 		it('keeps what a double click pointed at under the pointer', async () => {
 			await thirdRow();
 			const sixth = screen.getAllByRole('img')[5];
@@ -206,6 +260,86 @@ describe('PageViewer', () => {
 			await fireEvent.dblClick(sixth, { clientX: 600, clientY: 300 });
 			expect(await now('6')).toBeTruthy();
 			expect(spot()).toBeCloseTo(before, 6);
+		});
+	});
+
+	describe('other pages in place of these', () => {
+		/** Shows six pages, scrolled down by `scrolled`. */
+		async function shown(scrolled: number) {
+			const scroll = layOut(scrolled);
+			const viewer = render(PageViewer, { sizes: six(600, 800), label: 'PDF', page });
+			const [first, last] = scrolled ? ['5', '6'] : ['1', '2'];
+			await screen.findByText(m.pdf_pages({ first, last, total: '6' }));
+			return {
+				scroll,
+				/** Puts pages of these sizes there. */
+				exchange: (sizes: { width: number; height: number }[]) =>
+					viewer.component.exchange(() => void viewer.rerender({ sizes }))
+			};
+		}
+		const pages = () => screen.getAllByRole('img');
+		const rectOf = (number: number) => pages()[number - 1].getBoundingClientRect();
+		const zoom = () =>
+			screen.getByRole('button', { name: new RegExp(m.pdf_zoom_reset().slice(1)) }).textContent;
+		const twoInARow = () =>
+			screen.getByRole('button', { name: m.pdf_layout_two() }).getAttribute('aria-pressed');
+
+		it('are as wide as these, and what was read stays where it is', async () => {
+			const { exchange } = await shown(1200);
+			await fireEvent.keyDown(screen.getByRole('document'), { key: '+' });
+			await screen.findByText(m.pdf_page({ current: '5', total: '6' }));
+			/** How far down the page the upper third of the view stands. */
+			const spot = () => (200 - rectOf(5).top) / rectOf(5).height;
+			const [{ top, width }, read, percent] = [rectOf(5), spot(), zoom()];
+			expect(top).toBeLessThan(0);
+			// Of another width at 100 %, and longer: those above push the page down.
+			await exchange(six(300, 500));
+			expect(rectOf(5).width).toBeCloseTo(width, 6);
+			expect(spot()).toBeCloseTo(read, 6);
+			expect(zoom()).not.toBe(percent);
+		});
+
+		it('scroll nothing where they are the same size', async () => {
+			const { exchange, scroll } = await shown(1000);
+			await exchange(six(600, 800));
+			expect(scroll).not.toHaveBeenCalled();
+		});
+
+		it('stand at the upper edge of a page where that was in view, also turned', async () => {
+			const { exchange, scroll } = await shown(0);
+			const { top } = rectOf(1);
+			await exchange(six(800, 600));
+			expect(rectOf(1).top).toBe(top);
+			expect(scroll).not.toHaveBeenCalled();
+		});
+
+		it('keep the layout, also where one of them is wider', async () => {
+			const { exchange } = await shown(0);
+			expect(twoInARow()).toBe('true');
+			const { width } = rectOf(1);
+			await exchange([...six(600, 800), { width: 1200, height: 800 }]);
+			expect(twoInARow()).toBe('true');
+			expect(rectOf(7).width).toBeCloseTo(width, 6);
+		});
+
+		it('are laid out anew after there were none', async () => {
+			const { exchange } = await shown(0);
+			const { width } = rectOf(1);
+			await fireEvent.keyDown(screen.getByRole('document'), { key: '+' });
+			await exchange([]);
+			await exchange(six(300, 400));
+			expect(twoInARow()).toBe('true');
+			expect(rectOf(1).width).toBeCloseTo(width, 6);
+		});
+
+		it('that did not come leave these, and say why above them', async () => {
+			layOut(0);
+			const onretry = vi.fn();
+			render(PageViewer, { sizes: six(600, 800), label: 'PDF', page, problem: 'boom', onretry });
+			expect(screen.getByRole('alert').textContent).toContain('boom');
+			expect(pages()).toHaveLength(6);
+			await fireEvent.click(screen.getByRole('button', { name: m.retry() }));
+			expect(onretry).toHaveBeenCalledOnce();
 		});
 	});
 });
