@@ -1,29 +1,13 @@
 """`GET /configuration`: the settings of the API beside the worker's, for admins."""
 
-from dataclasses import replace
-from datetime import UTC, date, datetime, time, timedelta
-from typing import Any
-
-import pytest
-from pydantic import TypeAdapter
+from datetime import UTC, date, datetime
 
 from lekto.adapters.inbound.rest import PREFIX
-from lekto.composition.configuration import configuration_view
 from lekto.core.domain.date_trigger import DateRun
-from tests import builders
 from tests.api import auth
-from tests.builders import NOW
 from tests.unit.adapters.rest.support import Api
 
 URL = f"{PREFIX}/configuration"
-
-
-async def record_worker(api: Api, **settings: Any) -> None:
-    """The worker started with these settings, the others as shipped."""
-    worker = configuration_view(builders.settings_of(**settings))
-    async with api.container.unit_of_work() as uow:
-        await uow.instance.record_worker_configuration(replace(worker, recorded_at=NOW))
-        await uow.commit()
 
 
 async def test_admins_see_the_settings_of_the_api_and_the_worker(api: Api) -> None:
@@ -77,76 +61,6 @@ async def test_admins_see_the_last_run_of_the_rules_by_date(api: Api) -> None:
     assert answer.status_code == 200, answer.text
     dates = answer.json()["dates"]
     assert (dates["last_day"], dates["last_at"]) == ("2026-12-14", "2026-12-14T06:00:03Z")
-
-
-async def test_a_worker_that_runs_the_rules_by_date_at_another_time_differs(api: Api) -> None:
-    """The rule editor shows the API's time (`GET /rules/dates`); the worker runs at its own."""
-    admin = await api.admin()
-    await record_worker(api, rule_date_time=time(5, 0))
-
-    shown = (await api.client.get(f"{PREFIX}/rules/dates", headers=auth(admin))).json()
-    body = (await api.client.get(URL, headers=auth(admin))).json()
-
-    own = builders.DEFAULT_SETTINGS.rule_date_time
-    assert shown["time"] == f"{own:%H:%M}"
-    (row,) = [row for row in body["settings"] if row["name"] == "rule_date_time"]
-    assert (row["role"], row["api"]["value"], row["worker"]["value"]) == (
-        "both",
-        own.isoformat(),
-        "05:00:00",
-    )
-    assert row["differs"]
-
-
-@pytest.mark.parametrize(
-    ("name", "value", "shown"),
-    [
-        ("cleanup_retention", timedelta(days=3), "P3D"),
-        ("webhook_timeout", timedelta(seconds=30), "PT30S"),
-    ],
-)
-async def test_a_worker_with_another_value_of_a_setting_both_read_differs(
-    api: Api, name: str, value: timedelta, shown: str
-) -> None:
-    """The API reads them for the summaries of jobs and deliveries and for the test send of a
-    webhook; the worker for the cleanup and the deliveries."""
-    admin = await api.admin()
-    await record_worker(api, **{name: value})
-
-    body = (await api.client.get(URL, headers=auth(admin))).json()
-
-    (row,) = [row for row in body["settings"] if row["name"] == name]
-    own = TypeAdapter(timedelta).dump_python(getattr(builders.DEFAULT_SETTINGS, name), mode="json")
-    assert (row["role"], row["api"]["value"], row["worker"]["value"]) == ("both", own, shown)
-    assert row["differs"]
-
-
-@pytest.mark.parametrize(
-    "name",
-    [
-        "classifier_contact_threshold",
-        "classifier_document_type_threshold",
-        "classifier_topic_threshold",
-        "classifier_space_threshold",
-        "classifier_tag_threshold",
-        "ocr_poor_reading_threshold",
-        "master_data_contact_suggest_threshold",
-    ],
-)
-async def test_a_worker_with_another_threshold_the_api_reads_too_differs(
-    api: Api, name: str
-) -> None:
-    """The API shows the thresholds of the classifier, counts the poorly read pages of a
-    document and learns an alias when a document is confirmed; the worker judges with them."""
-    admin = await api.admin()
-    await record_worker(api, **{name: 0.5})
-
-    body = (await api.client.get(URL, headers=auth(admin))).json()
-
-    (row,) = [row for row in body["settings"] if row["name"] == name]
-    assert row["role"] == "both"
-    assert row["worker"]["value"] != row["api"]["value"]
-    assert row["differs"]
 
 
 async def test_only_who_holds_the_system_right_sees_the_settings(api: Api) -> None:

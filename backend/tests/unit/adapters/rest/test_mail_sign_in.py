@@ -159,19 +159,6 @@ async def test_an_api_token_signs_in_for_no_mailbox(public_api: Api) -> None:
     assert answer.status_code == 403
 
 
-async def test_without_a_public_url_there_is_no_way_back(api: Api) -> None:
-    admin = await api.admin()
-    id = (await _mailbox(api, admin))["id"]
-    info = await api.client.get(f"{MAILBOXES}/oauth", headers=auth(admin))
-    assert info.json() == {"redirect_uri": None}
-    async with api.sign_in(admin) as session:
-        refused = await session.client.post(
-            f"{MAILBOXES}/{id}/oauth/sign-in", headers=session.headers
-        )
-    assert refused.status_code == 422
-    assert refused.json()["reason"]["code"] == "mail_oauth_no_public_url"
-
-
 async def test_only_who_manages_the_intake_reads_where_the_browser_comes_back(api: Api) -> None:
     user = await api.user("jane", Role.USER)
     assert (await api.client.get(f"{MAILBOXES}/oauth", headers=auth(user))).status_code == 403

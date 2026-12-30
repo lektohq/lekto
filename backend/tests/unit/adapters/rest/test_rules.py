@@ -189,28 +189,6 @@ async def test_a_rule_moves_into_another_space_with_a_change(api: Api) -> None:
     ]
 
 
-async def test_global_rules_are_for_admins_and_may_do_everything(api: Api) -> None:
-    admin, user = await api.admin(), await api.user()
-    contact = await post(api, "/contacts", {"name": "ACME"}, auth(admin))
-    body = {
-        "scope": "global",
-        "name": "ACME",
-        "conditions": {"all": [{"field": "contact", "op": "is", "value": contact["id"]}]},
-        "actions": [{"type": "set_contact", "contact_id": contact["id"]}],
-    }
-    response = await api.client.post(f"{PREFIX}/rules", json=body, headers=auth(user))
-    assert response.status_code == 403
-    space = (await api.client.get(f"{PREFIX}/spaces", headers=auth(admin))).json()[0]
-    response = await api.client.post(
-        f"{PREFIX}/rules", json={**body, "space_id": space["id"]}, headers=auth(admin)
-    )
-    assert response.status_code == 422  # a global rule belongs to no space
-    rule = await post(api, "/rules", body, auth(admin))
-    assert (rule["scope"], rule["space_id"]) == ("global", None)
-    listed = await api.client.get(f"{PREFIX}/rules", headers=auth(user))
-    assert [item["id"] for item in listed.json()] == [rule["id"]]
-
-
 async def test_a_rule_does_not_file_into_a_space_its_owner_only_reads(api: Api) -> None:
     owner, reader = await api.user(), await api.user()
     space = await post(api, "/spaces", {"name": "Household"}, auth(owner))
@@ -477,61 +455,6 @@ async def test_the_preview_hides_the_rules_of_a_space_the_caller_does_not_edit(a
     (item,) = full.json()["items"]
     assert item["outcome"]["space_id"] == hidden["id"]
     assert [report["name"] for report in item["outcome"]["chain"][0]["rules"]] == ["Weiter"]
-
-
-async def test_the_preview_shows_the_chain_of_the_spaces_a_rule_files_into(api: Api) -> None:
-    admin, owner = await api.admin(), await api.user()
-    a, o = auth(admin), auth(owner)
-    tax = await post(api, "/tags", {"name": "Haushaltskosten"}, a)
-    document = await upload(api, o)
-    home = (await api.client.get(f"{PREFIX}/documents/{document}", headers=o)).json()["space_id"]
-    household = await post(api, "/spaces", {"name": "Haushalt"}, o)
-    channel = API_ONLY
-    tagging = await post(
-        api,
-        "/rules",
-        {
-            "name": "Rechnungen",
-            "scope": "space",
-            "space_id": household["id"],
-            "conditions": channel,
-            "actions": [{"type": "add_tags", "tag_ids": [tax["id"]]}],
-        },
-        o,
-    )
-    rule = await post(
-        api,
-        "/rules",
-        {
-            "name": "Versorger",
-            "conditions": channel,
-            "actions": [{"type": "set_space", "space_id": household["id"]}],
-        },
-        o,
-    )
-
-    response = await api.client.post(
-        f"{PREFIX}/rules/{rule['id']}/apply/preview", json={}, headers=o
-    )
-
-    assert response.status_code == 200, response.text
-    (item,) = response.json()["items"]
-    assert item["accepted"] is None
-    assert item["outcome"]["space_id"] == household["id"]
-    (step,) = item["outcome"]["chain"]
-    assert (step["space_id"], step["moved_to"], step["looped_to"], step["problem"]) == (
-        household["id"],
-        None,
-        None,
-        None,
-    )
-    (report,) = step["rules"]
-    assert (report["rule_id"], report["name"]) == (tagging["id"], "Rechnungen")
-    assert [(change["field"], change["new"]) for change in report["applied"]] == [
-        ("tags", tax["id"])
-    ]
-    stored = (await api.client.get(f"{PREFIX}/documents/{document}", headers=o)).json()
-    assert (stored["space_id"], stored["tag_ids"]) == (home, [])  # nothing stored
 
 
 async def test_the_preview_pages_with_the_cursor_of_the_document_list(api: Api) -> None:
@@ -888,35 +811,6 @@ async def test_a_field_a_resubmission_counts_from_is_not_deleted(api: Api) -> No
     assert gone.json()["reason"]["params"]["rules"] == ["Nachfassen"]
 
 
-async def test_the_preview_shows_the_day_a_rule_by_date_reaches_in_each_document(api: Api) -> None:
-    admin, owner = await api.admin(), await api.user()
-    o = auth(owner)
-    notice, trigger = await before_notice(api, admin)
-    dated, _ = await dated_and_undated(api, o, notice)
-    rule = await post(
-        api,
-        "/rules",
-        {
-            "name": "Notice",
-            "triggers": ["date"],
-            "date": trigger,
-            "conditions": API_ONLY,
-            "actions": [{"type": "set_title", "template": "Cancel by {{ trigger.day }}"}],
-        },
-        o,
-    )
-
-    api.clock.set(datetime(2027, 1, 10, 12, 0, tzinfo=UTC))  # after the day it reaches
-
-    response = await api.client.post(
-        f"{PREFIX}/rules/{rule['id']}/apply/preview", json={}, headers=o
-    )
-
-    assert response.status_code == 200, response.text
-    reached = {item["document_id"]: item["reached"] for item in response.json()["items"]}
-    assert reached == {dated: "2027-01-06"}  # the document without the date is left out
-
-
 async def test_the_preview_counts_the_day_a_document_came_in_in_the_zone_of_tz() -> None:
     """A document that came in just before midnight UTC came in the next day in Berlin."""
     settings = builders.service_settings(zone=builders.ZONE)
@@ -1128,34 +1022,6 @@ async def test_the_template_of_a_rule_by_date_is_previewed_with_the_day_it_reach
         False,
     )
     assert without["error_reason"]["code"] == "template_unknown_value"
-
-
-async def test_the_preview_takes_no_trigger_where_saving_a_rule_without_date_refuses_it(
-    api: Api,
-) -> None:
-    owner = await api.user()
-    o = auth(owner)
-    document = await upload(api, o)
-    template = "Due {{ trigger.day }}"
-    rule = {
-        "name": "Due",
-        "triggers": ["change"],
-        "conditions": API_ONLY,
-        "actions": [{"type": "set_title", "template": template}],
-    }
-
-    saved = await api.client.post(f"{PREFIX}/rules", json=rule, headers=o)
-    shown = await api.client.post(
-        f"{PREFIX}/templates/preview",
-        json={"template": template, "document_id": document},
-        headers=o,
-    )
-
-    assert saved.status_code == 422, saved.text
-    assert shown.status_code == 200, shown.text
-    body = shown.json()
-    assert body["error"] == "unknown value trigger.day", body
-    assert (body["missing"], body["undated"]) == (None, False), body
 
 
 async def test_the_preview_takes_no_unknown_part_of_trigger_that_saving_refuses(

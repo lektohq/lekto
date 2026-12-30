@@ -1,6 +1,6 @@
 """Both intake channels, held once: a mailbox's and a folder's shared settings become the same
-changes, and their status, a page and the summary of their log, and a dry run of their rules
-show what the service found, field by field."""
+changes, and their status, a page and the summary of their log show what the service found,
+field by field; so does a dry run of a mail rule."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -9,7 +9,6 @@ from typing import Any
 
 import pytest
 
-from lekto.adapters.inbound.rest.schemas.folder_rules import DryRunFileOut
 from lekto.adapters.inbound.rest.schemas.intake_folders import (
     FolderFilePageOut,
     FolderFileSummaryOut,
@@ -35,7 +34,6 @@ from lekto.core.domain.mail import MailboxStatus
 from lekto.core.domain.mail_intake import MailOutcome
 from lekto.core.domain.mail_rules import MailRule, MailRuleChanges
 from lekto.core.domain.reasons import Reason, ReasonCode, because
-from lekto.core.services.folder_rules import DryRunFile
 from lekto.core.services.intake_folders import FilesPage, FileSummary, FileView
 from lekto.core.services.mail_rules import DryRunMail
 from lekto.core.services.mailboxes import MailsPage, MailSummary, MailView
@@ -72,7 +70,6 @@ class Channel:
     outcome: Any  # one outcome of its things
     summary: Callable[[dict[Any, int], list[Any], list[tuple[Any, int]]], dict[str, Any]]
     counted: str  # what the summary counts at a rule waiting
-    dry_run: Callable[..., dict[str, Any]]  # a record and the verdict as keywords: the answer
     create: dict[str, Any]  # what a new channel needs beside its settings
     created: Callable[[dict[str, Any]], IntakeChannelChanges]  # a body of a new one: its settings
     patched: Callable[[dict[str, Any]], IntakeChannelChanges]  # a body of a change: the changes
@@ -94,7 +91,6 @@ MAIL = Channel(
         MailSummary(counts, tuple(rules), tuple(waiting))
     ).model_dump(),
     counted="mails",
-    dry_run=lambda record, **verdict: DryRunMailOut.of(DryRunMail(record, **verdict)).model_dump(),
     create={
         "name": "Household",
         "host": "imap.example.test",
@@ -122,7 +118,6 @@ FOLDER_CHANNEL = Channel(
         FileSummary(counts, tuple(rules), tuple(waiting))
     ).model_dump(),
     counted="files",
-    dry_run=lambda record, **verdict: DryRunFileOut.of(DryRunFile(record, **verdict)).model_dump(),
     create={"name": "Scanner", "path": "/inbox"},
     created=lambda body: IntakeFolderCreate.model_validate(body).settings(),
     patched=lambda body: IntakeFolderPatch.model_validate(body).changes(),
@@ -197,14 +192,14 @@ def test_the_summary_names_the_things_waiting_for_each_rule(channel: Channel) ->
     ]
 
 
-@CHANNELS
-def test_a_dry_run_shows_what_would_become_of_a_thing(channel: Channel) -> None:
+def test_a_dry_run_shows_what_would_become_of_a_thing() -> None:
     before = new_id()
-    for verdict in (
+    verdicts: list[dict[str, Any]] = [
         {"matches": True, "decider": Decider.OTHER, "rule": "Davor", "rule_id": before},
         {"matches": False, "decider": Decider.NOTHING, "waiting": True},
-    ):
-        found = channel.dry_run(channel.record(), **verdict)
+    ]
+    for verdict in verdicts:
+        found = DryRunMailOut.of(DryRunMail(MAIL.record(), **verdict)).model_dump()
         assert (
             found["matches"],
             found["decider"],

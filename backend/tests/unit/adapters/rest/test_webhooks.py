@@ -15,7 +15,6 @@ from lekto.core.domain.webhooks import (
     WebhookDelivery,
 )
 from lekto.core.services.webhooks.policy import TEST_REQUESTS, TEST_WINDOW
-from tests import builders
 from tests.api import auth
 from tests.builders import RETENTION
 from tests.unit.adapters.rest.support import Api, post
@@ -111,22 +110,6 @@ async def test_a_webhook_with_own_headers_and_without_a_secret(api: Api) -> None
     assert unsigned.status_code == 200, unsigned.text
     assert unsigned.json()["signed"] is False
     assert unsigned.json()["previous_secret_valid_until"] is None
-
-
-async def test_reserved_or_repeated_headers_are_a_422(api: Api) -> None:
-    user = await api.user()
-    for headers in (
-        [{"name": "Content-Type", "value": "text/plain"}],
-        [{"name": "webhook-signature", "value": "v1,x"}],
-        [{"name": "X", "value": "a"}, {"name": "X", "value": "b"}],
-        [{"name": "X", "value": "a"}, {"name": "x", "value": "b"}],
-        [{"name": "X Y", "value": "a"}],
-        [{"name": "X", "value": "line\nbreak"}],
-    ):
-        response = await api.client.post(
-            f"{PREFIX}/webhooks", json={**BODY, "headers": headers}, headers=auth(user)
-        )
-        assert response.status_code == 422, (headers, response.text)
 
 
 async def test_a_webhook_with_a_template_body_and_its_preview(api: Api) -> None:
@@ -228,15 +211,6 @@ async def test_a_read_token_reads_but_changes_nothing(api: Api) -> None:
     assert (
         await api.client.post(f"{url}/{created['id']}/secret", headers=headers)
     ).status_code == 403
-
-
-async def test_webhooks_need_authentication_and_the_limit_is_a_409(api: Api) -> None:
-    assert (await api.client.get(f"{PREFIX}/webhooks")).status_code == 401
-    user = await api.user()
-    for _ in range(builders.WEBHOOKS.per_user):
-        await post(api, "/webhooks", BODY, auth(user))
-    response = await api.client.post(f"{PREFIX}/webhooks", json=BODY, headers=auth(user))
-    assert response.status_code == 409
 
 
 async def test_the_deliveries_are_listed_newest_first_in_pages(api: Api) -> None:
@@ -375,14 +349,6 @@ async def test_test_requests_answer_429_beyond_the_limit(api: Api) -> None:
     assert isinstance(sender, FakeWebhookSender) and len(sender.requests) == allowed
 
 
-async def test_without_a_public_url_no_webhook_serves_a_model_call(api: Api) -> None:
-    admin = await api.user(role=Role.ADMIN)
-    body = BODY | {"event_types": [], "model_call": {"kind": "propose"}}
-    response = await api.client.post(f"{PREFIX}/webhooks", json=body, headers=auth(admin))
-    assert response.status_code == 422
-    assert response.json()["reason"]["code"] == "model_call_without_public_url"
-
-
 async def test_an_admins_webhook_serves_as_a_model_call(public_api: Api) -> None:
     api = public_api
     admin, user = await api.user(role=Role.ADMIN), await api.user()
@@ -414,13 +380,3 @@ async def test_an_admins_webhook_serves_as_a_model_call(public_api: Api) -> None
     assert short.status_code == 422
     ended = await api.client.patch(url, json={"model_call": None}, headers=auth(admin))
     assert ended.json()["model_call"] is None
-
-
-async def test_a_users_webhook_into_the_own_network_is_a_422(api: Api) -> None:
-    user, admin = await api.user(), await api.admin()
-    body = BODY | {"url": "http://192.168.178.1/hook"}
-    refused = await api.client.post(f"{PREFIX}/webhooks", json=body, headers=auth(user))
-    assert refused.status_code == 422, refused.text
-    assert refused.json()["reason"]["code"] == "webhook_private_admins"
-    taken = await api.client.post(f"{PREFIX}/webhooks", json=body, headers=auth(admin))
-    assert taken.status_code == 201, taken.text

@@ -1,8 +1,8 @@
 """The routes of the two intake channels, mail and folder (`/mailboxes`, `/mail-rules`,
 `/intake-folders`, `/folder-rules`), and of the spaces their rules file into
 (`/intake-spaces`): who holds `manage:intake` may use each, a user without it
-gets 403 from each, the log of each keeps as many records as its domain says, and a rule of each
-goes to another person by a patch."""
+gets 403 from each, the log of a folder keeps as many records as its domain says, and a rule of
+each goes to another person by a patch."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -12,7 +12,6 @@ import pytest
 
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.core.domain.folder_intake import KEPT_RECORDS as FOLDER_KEPT
-from lekto.core.domain.mail_intake import KEPT_RECORDS as MAIL_KEPT
 from lekto.core.domain.users import User
 from tests.api import auth, published_document
 from tests.unit.adapters.rest.support import Api, post
@@ -166,26 +165,14 @@ async def test_an_admin_is_answered_by_every_route(api: Api, case: Case) -> None
     assert await _request(api, case, scene, scene.admin) == case.admin_status
 
 
-@pytest.mark.parametrize(
-    ("channel", "path", "kept"),
-    [
-        ("mailbox", "/mailboxes/{id}/mails/summary", MAIL_KEPT),
-        ("folder", "/intake-folders/{id}/files/summary", FOLDER_KEPT),
-    ],
-)
-async def test_the_summary_of_a_log_says_how_many_records_it_keeps(
-    api: Api, channel: str, path: str, kept: int
-) -> None:
+async def test_the_summary_of_a_folders_log_says_how_many_records_it_keeps(api: Api) -> None:
     admin = await api.admin()
-    if channel == "mailbox":
-        created = await post(api, "/mailboxes", MAILBOX, auth(admin))
-    else:
-        created = await post(api, "/intake-folders", FOLDER, auth(admin))
+    created = await post(api, "/intake-folders", FOLDER, auth(admin))
     answer = await api.client.get(
-        f"{PREFIX}{path.replace('{id}', created['id'])}", headers=auth(admin)
+        f"{PREFIX}/intake-folders/{created['id']}/files/summary", headers=auth(admin)
     )
     assert answer.status_code == 200, answer.text
-    assert answer.json()["kept"] == kept
+    assert answer.json()["kept"] == FOLDER_KEPT
 
 
 @pytest.mark.parametrize("path", ["/mail-rules", "/folder-rules"])

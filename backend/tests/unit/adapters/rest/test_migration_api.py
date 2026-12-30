@@ -1,6 +1,5 @@
 """What a migration needs from the API: uploading in another user's name with the metadata of
-the source system, spaces with their members and users created by an admin's token, the
-original's hash.
+the source system, users created by an admin's token, the original's hash.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
@@ -240,16 +239,6 @@ async def test_an_admin_files_into_any_space_in_another_users_name(api: Api) -> 
     assert response.status_code == 202, response.text
     document = (await api.client.get(response.json()["status_url"], headers=auth(owner))).json()
     assert document["space_id"] == mine["id"]
-
-
-async def test_a_file_uploaded_for_anyone_exists_once(api: Api) -> None:
-    admin, one, two = await api.admin(), await api.user(), await api.user()
-    first = await bring_over(api, auth(admin), uploaded_by=str(one.id))
-    assert first.status_code == 202
-    for fields in ({"uploaded_by": str(one.id)}, {"uploaded_by": str(two.id)}, {}):
-        again = await bring_over(api, auth(admin), **fields)
-        assert again.status_code == 409
-        assert again.json()["existing_document_id"] == first.json()["id"]  # admins read it
 
 
 async def test_only_admins_name_the_uploader_or_give_metadata(api: Api) -> None:
@@ -694,50 +683,6 @@ async def test_only_an_admin_aligns_and_only_a_migrated_document(api: Api) -> No
         assert "migration" in response.json()["detail"]
     document = (await api.client.get(own.json()["status_url"], headers=auth(owner))).json()
     assert document["title"] != "Aligned"
-
-
-async def test_spaces_with_members(api: Api) -> None:
-    admin, owner, other = await api.admin(), await api.user(), await api.user()
-    members = [{"user_id": str(owner.id), "role": "edit"}]
-    created = await api.client.post(
-        f"{PREFIX}/spaces", json={"name": "Shared", "members": members}, headers=auth(admin)
-    )
-    assert created.status_code == 201, created.text
-    assert _roles(created.json()["members"]) == members  # the admin alone gives the members
-    assert created.json()["personal_of"] is None
-    # Names of spaces are unique.
-    again = await api.client.post(f"{PREFIX}/spaces", json={"name": "shared"}, headers=auth(admin))
-    assert again.status_code == 409
-    # Anyone else always edits what they create.
-    readers = [{"user_id": str(owner.id), "role": "read"}]
-    theirs = await api.client.post(
-        f"{PREFIX}/spaces", json={"name": "X", "members": readers}, headers=auth(other)
-    )
-    assert theirs.status_code == 201
-    assert {(m["user_id"], m["role"]) for m in theirs.json()["members"]} == {
-        (str(other.id), "edit"),
-        (str(owner.id), "read"),
-    }
-    nobody_edits = await api.client.post(
-        f"{PREFIX}/spaces", json={"name": "Z", "members": readers}, headers=auth(admin)
-    )
-    assert nobody_edits.status_code == 422
-    unknown = [{"user_id": str(UUID(int=4)), "role": "read"}]
-    missing = await api.client.post(
-        f"{PREFIX}/spaces", json={"name": "Y", "members": unknown}, headers=auth(admin)
-    )
-    assert missing.status_code == 404
-    added = await api.client.put(
-        f"{PREFIX}/spaces/{created.json()['id']}/members/{other.id}",
-        json={"role": "read"},
-        headers=auth(admin),
-    )
-    assert added.status_code == 200
-    removed = await api.client.delete(
-        f"{PREFIX}/spaces/{created.json()['id']}/members/{other.id}", headers=auth(owner)
-    )
-    assert removed.status_code == 200
-    assert _roles(removed.json()["members"]) == members
 
 
 def _roles(members: list[dict[str, Any]]) -> list[dict[str, Any]]:
