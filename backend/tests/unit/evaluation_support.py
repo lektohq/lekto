@@ -1,5 +1,7 @@
 """What the tests of both evaluations share: a client that is closed, a run that fails, and
-the set with few cases."""
+the set with few cases.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-speed.md`."""
 
 import json
 import shutil

@@ -1,7 +1,7 @@
 """The app the REST tests share (`support.lent_app`): each test finds it pointed at its own
 context, and what `create_app` takes from a context is what the sharing knows of.
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-speed.md`."""
 
 import ast
 import copy
