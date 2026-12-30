@@ -80,7 +80,7 @@
 	current: boolean,
 	lens: boolean
 )}
-	{@const Icon = icon}
+	{const Icon = $derived(icon)}
 	<li>
 		<a
 			href={link}

@@ -68,7 +68,7 @@
 	{:else}
 		<ul class="flex flex-col divide-y border-t">
 			{#each values.latest as item (item.document_id)}
-				{@const kind = kindOf(item.verdict)}
+				{const kind = $derived(kindOf(item.verdict))}
 				<li class="flex flex-col gap-1 py-2.5">
 					<div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
 						<span class="text-sm font-semibold tabular-nums">

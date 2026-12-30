@@ -306,7 +306,7 @@
 									</Table.Cell>
 									<Table.Cell class="max-w-[22rem]">
 										{#if job.document}
-											{@const shown = job.document}
+											{const shown = $derived(job.document)}
 											<BeamTitle
 												title={shown.title}
 												class="max-w-full"

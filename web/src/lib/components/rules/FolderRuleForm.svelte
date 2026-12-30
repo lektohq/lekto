@@ -98,8 +98,8 @@
 	<section class="flex flex-col gap-3" aria-labelledby="folder-rule-conditions">
 		<SectionTitle id="folder-rule-conditions">{m.rule_conditions()}</SectionTitle>
 		{#snippet conditionRow(condition: FolderConditionNode, moves: RowMoves)}
-			{@const invalid = Boolean(errors[condition.key])}
-			{@const errorId = `folder-rule-${condition.key}-error`}
+			{const invalid = $derived(Boolean(errors[condition.key]))}
+			{const errorId = $derived(`folder-rule-${condition.key}-error`)}
 			<RuleRow key={condition.key} error={errors[condition.key]} {errorId} moves {...moves}>
 				<Select
 					aria-label={m.rule_condition_subject()}

@@ -129,8 +129,8 @@
 {#snippet actions()}
 	<ul>
 		{#each ACTIONS as action (action.key)}
-			{@const count = waiting(action.kind)}
-			{@const off = action.key === 'logos' && logoFetch === false}
+			{const count = $derived(waiting(action.kind))}
+			{const off = $derived(action.key === 'logos' && logoFetch === false)}
 			<!-- On a phone the name has its line, the count and the button share the next. -->
 			<li class="flex flex-wrap items-center gap-x-4 gap-y-2 border-t py-3.5">
 				<div class="flex min-w-0 flex-1 basis-56 items-center gap-1 max-sm:basis-full">

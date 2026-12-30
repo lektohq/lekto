@@ -84,10 +84,10 @@
 		{/if}
 	{:else}
 		{#each step.done.entries as entry, index (`${entry.run}-${index}`)}
-			{@const usage = usageOf(entry.output)}
-			{@const settled = overruled(entry, entry === lastOf(step.done.entries))}
-			{@const actor = actorOf(entry)}
-			{@const separation = entry.node === 'separate' ? separationOf(entry.output) : null}
+			{const usage = $derived(usageOf(entry.output))}
+			{const settled = $derived(overruled(entry, entry === lastOf(step.done.entries)))}
+			{const actor = $derived(actorOf(entry))}
+			{const separation = $derived(entry.node === 'separate' ? separationOf(entry.output) : null)}
 			<div class="flex flex-col gap-1.5 text-sm" data-run={entry.run}>
 				<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
 					<span>

@@ -78,7 +78,7 @@
 	{:else}
 		<Card.Root as="ul" size="flush" class="flex flex-col divide-y">
 			{#each rows as item (item.id)}
-				{@const name = nameOf(item.id)}
+				{const name = $derived(nameOf(item.id))}
 				<li class="flex items-center gap-3 px-3 py-1.5">
 					<span class="min-w-0 flex-1 truncate text-sm">{name}</span>
 					<label class="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">

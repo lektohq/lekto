@@ -283,8 +283,8 @@
 />
 
 {#if shown}
-	{@const token = shown}
-	{@const held = new Set(token.rights)}
+	{const token = $derived(shown)}
+	{const held = $derived(new Set(token.rights))}
 	<EditorShell
 		bind:open={() => shown !== null, (open) => !open && (shown = null)}
 		title={token.name}

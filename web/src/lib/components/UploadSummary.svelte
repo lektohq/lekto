@@ -82,7 +82,7 @@
 								{m.upload_duplicate()}
 							</span>
 							{#if item.documentId}
-								{@const existing = item.documentId}
+								{const existing = $derived(item.documentId)}
 								<BeamTitle
 									title={m.upload_existing()}
 									label={m.beam_open_named({ title: item.name })}

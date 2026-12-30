@@ -81,8 +81,8 @@
 		<SectionTitle size="card" id="runs-heading">{m.log_runs()}</SectionTitle>
 		<ul class="-mx-2 -mt-2 flex max-h-80 flex-col gap-0.5 overflow-y-auto">
 			{#each runs as run (run)}
-				{@const glance = run === shown ? current : glanceOf(run)}
-				{@const took = length(glance)}
+				{const glance = $derived(run === shown ? current : glanceOf(run))}
+				{const took = $derived(length(glance))}
 				<li>
 					<button
 						type="button"

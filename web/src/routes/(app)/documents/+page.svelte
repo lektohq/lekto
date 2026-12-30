@@ -1068,7 +1068,7 @@
 <!-- The page's own search, where the header has none (`header-search.ts`): on a phone in the
 row of filters, on a desktop narrow by the title. -->
 {#snippet searchForm(compact: boolean)}
-	{@const places = searchPlaces(visibleSections().length)}
+	{const places = $derived(searchPlaces(visibleSections().length))}
 	<form
 		role="search"
 		novalidate
@@ -1262,7 +1262,7 @@ is its own. -->
 				{:else if facets && !searching}
 					{m.documents_total({ count: formatNumber(facets.total) })}
 					{#each summed as field (field.id)}
-						{@const text = sums && sumText(sums, field)}
+						{const text = $derived(sums && sumText(sums, field))}
 						{#if text}
 							<span aria-hidden="true">·</span>
 							<span>
@@ -1407,7 +1407,7 @@ is its own. -->
 				<DropdownMenu.Root>
 					<DropdownMenu.Trigger>
 						{#snippet child({ props })}
-							{@const Shown = LAYOUT_ICONS[layout]}
+							{const Shown = $derived(LAYOUT_ICONS[layout])}
 							<IconButton
 								{...props}
 								variant="outline"
@@ -1519,7 +1519,7 @@ is its own. -->
 			{:else if list.empty}
 				<!-- The owl only before the first document (web/DESIGN.md, "Logo and owl"). -->
 				<!-- A selection from a link that finds nothing is no empty archive either. -->
-				{@const first = !isFiltered(filters) && !searching && selected.length === 0}
+				{const first = $derived(!isFiltered(filters) && !searching && selected.length === 0)}
 				<EmptyNote mascot={first}>
 					{isFiltered(filters)
 						? m.documents_none_filtered()

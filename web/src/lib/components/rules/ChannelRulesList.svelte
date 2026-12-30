@@ -94,7 +94,7 @@
 {:else}
 	<div class="flex flex-col gap-6">
 		{#each channels as channel (channel.id)}
-			{@const own = (list.items ?? []).filter((rule) => channelOf(rule) === channel.id)}
+			{const own = $derived((list.items ?? []).filter((rule) => channelOf(rule) === channel.id))}
 			<section class="flex flex-col gap-2" aria-labelledby="{kind}-rules-{channel.id}">
 				<div class="flex flex-wrap items-center justify-between gap-2">
 					<SectionTitle size="card" id="{kind}-rules-{channel.id}">

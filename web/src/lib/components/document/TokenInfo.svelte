@@ -72,7 +72,7 @@
 	     report (`cache_creation_ephemeral_5m_input_tokens`) after an underscore, else anywhere. -->
 	<dl class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-0.5 tabular-nums">
 		{#each rows as [name, value], index (index)}
-			{@const parts = name.split('_')}
+			{const parts = $derived(name.split('_'))}
 			<dt class="wrap-anywhere opacity-75">
 				{#each parts as part, at (at)}{part}{#if at < parts.length - 1}_<wbr />{/if}{/each}
 			</dt>

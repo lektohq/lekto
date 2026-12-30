@@ -177,7 +177,7 @@
 	{#if kind === 'mail'}
 		<PanelState problem={mailRules.problem} loading={!mailRules.items} onretry={retry} />
 		{#if mailRules.items && mailLookup}
-			{@const names = mailNames(mailLookup)}
+			{const names = $derived(mailNames(mailLookup))}
 			<ChannelRulesList
 				kind="mail"
 				channels={mailLookup.mailboxes}
@@ -200,7 +200,7 @@
 	{:else if kind === 'folder'}
 		<PanelState problem={folderRules.problem} loading={!folderRules.items} onretry={retry} />
 		{#if folderRules.items && folderLookup}
-			{@const names = folderNames(folderLookup)}
+			{const names = $derived(folderNames(folderLookup))}
 			<ChannelRulesList
 				kind="folder"
 				channels={folderLookup.folders}

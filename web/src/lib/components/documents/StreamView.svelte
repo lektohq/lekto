@@ -177,7 +177,7 @@
 
 {#snippet expected(lane: StreamLane)}
 	{#if lane.expected}
-		{@const overdue = lane.expected.state === 'overdue'}
+		{const overdue = $derived(lane.expected.state === 'overdue')}
 		<div
 			class={[
 				'flex items-center gap-1 rounded-lg border border-dashed px-2 py-1 text-xs',

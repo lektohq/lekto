@@ -282,9 +282,9 @@
 {/snippet}
 
 {#snippet line(item: IdentifierRow)}
-	{@const open = opened === item.key}
-	{@const topic = topicOf(item.topic_id)}
-	{@const index = indexOf(item)}
+	{const open = $derived(opened === item.key)}
+	{const topic = $derived(topicOf(item.topic_id))}
+	{const index = $derived(indexOf(item))}
 	<li>
 		<div class={['flex items-center gap-1 pr-1', open && 'bg-secondary/60']}>
 			<button
@@ -361,7 +361,7 @@
 							/>
 						</div>
 					{/if}
-					{@const ownTopics = topicsFor(item)}
+					{const ownTopics = $derived(topicsFor(item))}
 					<div
 						class={[
 							'grid gap-2',
@@ -513,7 +513,7 @@
 		{#if byContact.length > 0}
 			<Card.Root as="ul" size="flush" class="divide-y overflow-hidden">
 				{#each byContact as group (group.id)}
-					{@const open = isOpen(group)}
+					{const open = $derived(isOpen(group))}
 					<li>
 						<button
 							type="button"

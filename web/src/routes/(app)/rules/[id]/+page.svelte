@@ -179,7 +179,7 @@
 							})}
 						</span>
 						{#if moved.get(version.version)}
-							{@const [from, to] = moved.get(version.version) ?? ['', '']}
+							{const [from, to] = $derived(moved.get(version.version) ?? ['', ''])}
 							<span class="text-muted-foreground">
 								· {m.rule_version_moved({ from: placed(from), to: placed(to) })}
 							</span>

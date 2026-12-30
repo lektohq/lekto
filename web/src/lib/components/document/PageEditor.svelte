@@ -560,14 +560,14 @@
 </script>
 
 {#snippet pageActions()}
-	{@const size = phone.current ? 'stack' : 'sm'}
-	{@const none = chosen.size === 0}
+	{const size = $derived(phone.current ? 'stack' : 'sm')}
+	{const none = $derived(chosen.size === 0)}
 	{#each TURNS as { by, icon: Icon, label, short } (by)}
-		{@const props = {
+		{const props = $derived({
 			variant: 'outline',
 			disabled: none,
 			onclick: () => act((s, k) => turn(s, k, by))
-		} as const}
+		} as const)}
 		{#if phone.current}
 			<Button type="button" {...props} {size} aria-label={label()}>
 				<Icon aria-hidden="true" />
@@ -897,7 +897,7 @@
 </EditorShell>
 
 {#snippet becoming(key: string)}
-	{@const index = Number(key)}
+	{const index = $derived(Number(key))}
 	<span class="block">{summary.becomes(index)}</span>
 	{#if replacing === index}
 		<span class="block text-muted-foreground">{m.page_edit_kept_decisions()}</span>

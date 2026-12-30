@@ -377,7 +377,7 @@
 <!-- The bar to tap on a desktop, of a year, of "Früher" or of "Später" (in `place`, the year
      before or after the axis); its name and count as a tooltip ("Help and tooltips"). -->
 {#snippet stop(place: number, label: string, pressed: boolean, count: number)}
-	{@const beyond = beyondAt(place)}
+	{const beyond = $derived(beyondAt(place))}
 	<Tip text={label}>
 		{#snippet children(props)}
 			<button
@@ -405,7 +405,7 @@
 <div class="flex flex-col gap-2.5">
 	<div class="grid grid-cols-3 gap-1 max-[360px]:grid-cols-[auto_auto_auto]">
 		{#each RELATIVE_PERIODS as quick (quick)}
-			{@const active = period.period === quick}
+			{const active = $derived(period.period === quick)}
 			<Chip
 				size={phone.current ? 'md' : 'sm'}
 				pressed={active}
@@ -479,7 +479,7 @@
 						<span aria-hidden="true"></span>
 					{/if}
 					{#each axis as year (year)}
-						{@const count = counts.get(year) ?? 0}
+						{const count = $derived(counts.get(year) ?? 0)}
 						{@render stop(
 							year,
 							showCounts
@@ -544,10 +544,12 @@
 				aria-label={m.facet_months({ year: String(focus) })}
 			>
 				{#each months as month (month.month)}
-					{@const active = chosen?.kind === 'month' && chosen.month === month.month}
-					{@const label = showCounts
-						? m.facet_month_count({ month: month.name, count: formatNumber(month.count) })
-						: month.name}
+					{const active = $derived(chosen?.kind === 'month' && chosen.month === month.month)}
+					{const label = $derived(
+						showCounts
+							? m.facet_month_count({ month: month.name, count: formatNumber(month.count) })
+							: month.name
+					)}
 					<!-- Its name and count as a tooltip, as a year's ("Help and tooltips"); without counts
 					     its bar is two fifths high, as a year's. -->
 					<Tip text={label}>

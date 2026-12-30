@@ -303,7 +303,7 @@
 		     tooltip there (`named`). One with a single icon is a square of 44 px there. -->
 		<div class="flex flex-wrap gap-2">
 			{#if document.contact_id}
-				{@const contact = document.contact_id}
+				{const contact = $derived(document.contact_id)}
 				<!-- The stream of its contact. -->
 				{#snippet stream(props: Record<string, unknown>)}
 					<a

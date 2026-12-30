@@ -124,7 +124,7 @@
 			<div class="flex max-h-[55vh] flex-col gap-4 overflow-auto">
 				<p class="text-sm">{m.user_delete_spaces()}</p>
 				{#each blocking as space (space.space_id)}
-					{@const decision = decisions[space.space_id]}
+					{const decision = $derived(decisions[space.space_id])}
 					<fieldset class={cn(cardVariants({ size: 'sm' }), 'flex flex-col gap-2')}>
 						<legend class="px-1 text-sm font-medium">{title(space)}</legend>
 						{#if choicesOf(space).length > 1}

@@ -271,7 +271,7 @@
 {/snippet}
 
 {#snippet row(setting: ConfigSetting, all: boolean, role: boolean)}
-	{@const own = leading(setting)}
+	{const own = $derived(leading(setting))}
 	<li
 		class="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 border-t py-2.5 text-meta sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)] sm:gap-x-4"
 	>
@@ -287,7 +287,7 @@
 {/snippet}
 
 {#snippet sectionRows(one: ConfigSection)}
-	{@const mixed = sharedRole(one.settings) === null}
+	{const mixed = $derived(sharedRole(one.settings) === null)}
 	<div
 		class="-mx-3 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 rounded-md bg-muted/60 px-3 py-2"
 	>

@@ -420,7 +420,7 @@
 	{:else}
 		<div bind:this={listElement} class="flex flex-col gap-6" aria-busy={list.loading}>
 			{#each grouped as section (section.group ?? 'all')}
-				{@const group = titled ? section.group : null}
+				{const group = $derived(titled ? section.group : null)}
 				<section class="flex flex-col gap-3" aria-label={group ? GROUP_TITLES[group]() : undefined}>
 					{#if group}
 						<GroupTitle

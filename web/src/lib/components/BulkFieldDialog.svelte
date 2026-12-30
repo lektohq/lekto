@@ -155,7 +155,7 @@
 			placeholder={m.bulk_field_pick()}
 		>
 			{#snippet chosen(option)}
-				{@const definition = fields.find((entry) => entry.id === option.value)}
+				{const definition = $derived(fields.find((entry) => entry.id === option.value))}
 				<span class="flex min-w-0 items-center gap-2">
 					{#if definition}<FieldTypeTile type={definition.data_type} class="size-6" />{/if}
 					<span class="truncate">{option.label}</span>

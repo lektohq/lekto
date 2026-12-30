@@ -75,7 +75,7 @@
 	{#if children}
 		{@render children(Loaded)}
 	{:else}
-		{@const Bare = Loaded as unknown as Component}
+		{const Bare = $derived(Loaded as unknown as Component)}
 		<Bare />
 	{/if}
 {:else if problem}

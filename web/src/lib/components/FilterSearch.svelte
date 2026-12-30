@@ -324,7 +324,7 @@
 							{group.title}
 						</Eyebrow>
 						{#each group.found as found (found.key)}
-							{@const index = all.indexOf(found)}
+							{const index = $derived(all.indexOf(found))}
 							{@render option(found, index)}
 						{/each}
 					</div>
@@ -351,7 +351,7 @@
 {/snippet}
 
 {#snippet option(found: Found, index: number)}
-	{@const match = found.match}
+	{const match = $derived(found.match)}
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<div
 		id={optionId(index)}
@@ -393,7 +393,7 @@
 			{/if}
 			<span class="min-w-0 flex-1 truncate">{@render marked(found)}</span>
 			{#if match.kind === 'contacts' && match.contact.group_ids.length > 0}
-				{@const group = values.tagById.get(match.contact.group_ids[0])}
+				{const group = $derived(values.tagById.get(match.contact.group_ids[0]))}
 				{#if group}
 					<TagChip tag={group} look="group" size="sm" />
 				{/if}

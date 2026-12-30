@@ -442,8 +442,11 @@
 			<div class="w-full p-6"><LoadProblem {problem} {onretry} /></div>
 		{:else}
 			{#each sizes as size, index (index)}
-				{@const lost = missing?.has(index + 1)}
-				{@const place = { current: formatNumber(index + 1), total: formatNumber(sizes.length) }}
+				{const lost = $derived(missing?.has(index + 1))}
+				{const place = $derived({
+					current: formatNumber(index + 1),
+					total: formatNumber(sizes.length)
+				})}
 				<!-- A page is an image of the document; its name says which one, or that it is missing. -->
 				<div
 					use:watch={index + 1}

@@ -1088,8 +1088,8 @@
 		</FieldGroup>
 
 		{#snippet fieldShell(field: FieldDefinition)}
-			{@const key = fieldKey(field.id)}
-			{@const computed = field.assignment === 'template'}
+			{const key = $derived(fieldKey(field.id))}
+			{const computed = $derived(field.assignment === 'template')}
 			<FieldShell
 				{key}
 				meanwhile={meanwhile(key)}

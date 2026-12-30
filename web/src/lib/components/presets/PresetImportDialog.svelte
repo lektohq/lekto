@@ -334,8 +334,8 @@
 </EditorShell>
 
 {#if editing && names && lookup && draft && draftKind}
-	{@const thing = editing}
-	{@const before = draft}
+	{const thing = $derived(editing)}
+	{const before = $derived(draft)}
 	<MasterDataDialog
 		bind:open={() => editing !== null, (value) => (editing = value ? editing : null)}
 		title={KINDS[draftKind].add()}
@@ -348,7 +348,7 @@
 		onsubmit={async (values) => take(thing, itemSettings(thing, values, before, names))}
 	/>
 {:else if editing?.kind === 'field' && names && lookup}
-	{@const thing = editing}
+	{const thing = $derived(editing)}
 	<FieldDialog
 		bind:open={() => editing !== null, (value) => (editing = value ? editing : null)}
 		types={draftTypes(lookup, names)}

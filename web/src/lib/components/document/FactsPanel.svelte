@@ -303,7 +303,7 @@
 </script>
 
 {#snippet contactLink(id: string)}
-	{@const contact = contactOf(id)}
+	{const contact = $derived(contactOf(id))}
 	{#if maintains}
 		<!-- Who maintains contacts changes the contact right here: its dialog opens over the page. -->
 		<button
@@ -394,9 +394,9 @@
 {/snippet}
 
 {#snippet entryRow(entry: Entry, group: 'own' | 'others' | 'unknown' | 'third')}
-	{@const id = entryId(entry)}
-	{@const identifier = 'kind' in entry ? entry : null}
-	{@const named = 'kind' in entry ? null : entry}
+	{const id = $derived(entryId(entry))}
+	{const identifier = $derived('kind' in entry ? entry : null)}
+	{const named = $derived('kind' in entry ? null : entry)}
 	<div class={cn('rounded-xl transition-colors', active === id && 'bg-panel')} {...rowOf(id)}>
 		<div class="flex items-center gap-2 px-2.5 py-2">
 			<button {...markOf(id)} class="flex min-w-0 flex-1 flex-col items-start gap-0.5 text-left">
@@ -667,7 +667,7 @@
 				</SectionTitle>
 			</div>
 			{#each facts.persons as person (person.user_id)}
-				{@const id = personId(person)}
+				{const id = $derived(personId(person))}
 				<div class={cn('rounded-xl transition-colors', active === id && 'bg-panel')} {...rowOf(id)}>
 					<button
 						{...markOf(id)}
@@ -705,7 +705,7 @@
 			<EmptyNote size="line" class="px-1">{m.codes_none()}</EmptyNote>
 		{:else}
 			{#each facts.codes as code, index (index)}
-				{@const id = codeId(index)}
+				{const id = $derived(codeId(index))}
 				<div
 					class={cn('flex gap-3 rounded-xl p-2.5 transition-colors', active === id && 'bg-panel')}
 					{...rowOf(id)}
@@ -733,8 +733,8 @@
 							</span>
 						</div>
 						{#if code.giro}
-							{@const giro = code.giro}
-							{@const contact = ibanContact(giro.iban)}
+							{const giro = $derived(code.giro)}
+							{const contact = $derived(ibanContact(giro.iban))}
 							{#snippet from()}{#if contact}{@render contactLink(contact)}{/if}{/snippet}
 							{#snippet mono(value: string)}<span class="font-mono text-xs">{value}</span>{/snippet}
 							{#snippet amount(value: string)}
@@ -748,7 +748,7 @@
 									{/each}
 								</span>
 							{/snippet}
-							{@const rows: (DetailRow | null)[] = [
+							{const rows: (DetailRow | null)[] = $derived([
 								[m.code_giro_name(), giro.name],
 								contact ? [m.field_contact(), from] : null,
 								[m.identifier_kind_iban(), mono, shown({ kind: 'iban', value: giro.iban })],
@@ -761,7 +761,7 @@
 										]
 									: null,
 								giro.purpose ? [m.code_giro_purpose(), giro.purpose] : null
-							]}
+							])}
 							<DetailList size="sm" rows={rows.filter((row) => row !== null)} />
 						{:else}
 							<div class="flex items-start gap-1 rounded-lg bg-surface py-1.5 pr-1 pl-2.5">

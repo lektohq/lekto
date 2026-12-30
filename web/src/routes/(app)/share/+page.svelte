@@ -171,7 +171,7 @@
 			<Alert.Root variant="warning"><Alert.Description>{gone}</Alert.Description></Alert.Root>
 		{/if}
 		{#each shares as share, index (share.id)}
-			{@const own = share.id === asked}
+			{const own = $derived(share.id === asked)}
 			<Card.Root
 				as="section"
 				class="flex flex-col gap-4"

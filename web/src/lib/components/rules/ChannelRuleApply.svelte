@@ -86,7 +86,7 @@
 {/snippet}
 
 {#snippet row(item: D)}
-	{@const shown = channel.row(item)}
+	{const shown = $derived(channel.row(item))}
 	<li class="flex items-start gap-3 px-4 py-2.5">
 		<div class="flex min-w-0 flex-1 flex-col gap-1 text-sm">
 			<span class="truncate text-base font-medium">{shown.title}</span>

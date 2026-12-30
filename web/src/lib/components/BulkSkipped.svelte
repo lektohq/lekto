@@ -75,7 +75,7 @@
 		{/if}
 		<ul class="flex max-h-[60vh] flex-col divide-y overflow-y-auto">
 			{#each rows as row (row.document_id)}
-				{@const title = titleOf(row)}
+				{const title = $derived(titleOf(row))}
 				<li class="flex flex-col gap-0.5 py-2">
 					{#if title !== undefined || found}
 						{#if title !== undefined && open(row)}

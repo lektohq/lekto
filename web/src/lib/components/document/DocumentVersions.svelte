@@ -126,7 +126,7 @@
 						{#if version.current}<Badge variant="primary">{m.version_current()}</Badge>{/if}
 					</span>
 					{#if version.kind === 'split' && version.origin}
-						{@const origin = version.origin}
+						{const origin = $derived(version.origin)}
 						<span class="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
 							<span class="shrink-0">{m.version_split_from()}</span>
 							<BeamTitle

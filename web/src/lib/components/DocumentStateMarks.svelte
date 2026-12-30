@@ -28,7 +28,7 @@
 {#if resubmission || expired || hidden}
 	<span class="flex flex-wrap items-center gap-1.5 {className}">
 		{#if resubmission}
-			{@const due = isDue(resubmission, today)}
+			{const due = $derived(isDue(resubmission, today))}
 			<Badge variant={due ? 'yellow' : 'muted'} size="sm">
 				<AlarmClock aria-hidden="true" />
 				<!-- "fällig" in words, not only by the yellow. -->

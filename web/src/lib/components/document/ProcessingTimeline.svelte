@@ -82,9 +82,9 @@
 		{m.processing_steps()} · {m.log_run({ run })}
 	</SectionTitle>
 	{#each groups as group, index (group.phase)}
-		{@const line = lines[index]}
-		{@const last = index === groups.length - 1}
-		{@const grid = group.phase === 'recognise'}
+		{const line = $derived(lines[index])}
+		{const last = $derived(index === groups.length - 1)}
+		{const grid = $derived(group.phase === 'recognise')}
 		<div class="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3">
 			<div class="flex flex-col items-center" aria-hidden="true">
 				<span class={cn('mt-0.5 size-3.5 shrink-0 rounded-full', dots[line.dot])}></span>
@@ -121,7 +121,7 @@
 					{/each}
 				</div>
 				{#if grid}
-					{@const open = group.steps.find((step) => step.node === selected)}
+					{const open = $derived(group.steps.find((step) => step.node === selected))}
 					{#if open}{@render panel(open)}{/if}
 				{/if}
 			</div>

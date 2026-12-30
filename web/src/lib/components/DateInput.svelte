@@ -197,7 +197,7 @@
 				{#each segments as { part, value: text }, index (index)}
 					<DatePicker.Segment {part}>
 						{#snippet child({ props })}
-							{@const empty = props['aria-valuetext'] === EMPTY}
+							{const empty = $derived(props['aria-valuetext'] === EMPTY)}
 							<span
 								{...props}
 								aria-label={PARTS[part]?.() ?? (props['aria-label'] as string | undefined)}

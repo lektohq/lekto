@@ -132,7 +132,7 @@
 						</span>
 					</Table.Head>
 					{#each row.cells as cell (cell.signal)}
-						{@const said = `${NODE_LABELS[cell.signal]()}: ${word(cell.kind, row.open)}`}
+						{const said = $derived(`${NODE_LABELS[cell.signal]()}: ${word(cell.kind, row.open)}`)}
 						<Table.Cell class="py-2.5 text-center">
 							{#if cell.title}
 								<!-- What the signal said, on a click or a tap as well as on hover. -->

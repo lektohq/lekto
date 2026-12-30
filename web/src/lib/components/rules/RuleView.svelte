@@ -43,7 +43,7 @@
 	<dd>
 		<ul class="flex flex-col gap-1.5">
 			{#each model.actions as action, index (action.key)}
-				{@const template = actionTemplate(action, lookup)}
+				{const template = $derived(actionTemplate(action, lookup))}
 				<li>
 					{#if template}
 						{template.lead}<TemplateText

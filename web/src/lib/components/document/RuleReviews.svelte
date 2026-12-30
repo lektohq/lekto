@@ -58,7 +58,7 @@
 	<Alert.Description class="flex flex-col gap-3">
 		<ul class="flex flex-col gap-2">
 			{#each reviews as review (review.rule_id)}
-				{@const resubmitted = due && review.by_resubmission}
+				{const resubmitted = $derived(due && review.by_resubmission)}
 				<li class="flex flex-col gap-0.5 border-t pt-2 first:border-t-0 first:pt-0">
 					<!-- The rule is named in the line below. -->
 					<span class="flex items-start gap-1.5 text-foreground">

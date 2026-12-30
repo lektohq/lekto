@@ -154,8 +154,8 @@
 				<Table.Head class="pr-0">{m.folder_col_after()}</Table.Head>
 			{/snippet}
 			{#snippet row(item)}
-				{@const taken = takenText(item)}
-				{@const note = noteOf(item)}
+				{const taken = $derived(takenText(item))}
+				{const note = $derived(noteOf(item))}
 				<Table.Row class="align-top">
 					<Table.Cell class="pl-0 text-muted-foreground tabular-nums">
 						{formatMoment(item.read_at, 'short')}

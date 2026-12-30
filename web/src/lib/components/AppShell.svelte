@@ -186,7 +186,7 @@
 {/snippet}
 
 {#snippet pill(section: Section, vertical: boolean)}
-	{@const current = isCurrent(section, currentPath)}
+	{const current = $derived(isCurrent(section, currentPath))}
 	<a
 		href={href(section)}
 		aria-current={current ? 'page' : undefined}
@@ -267,7 +267,9 @@
 					<span class="hidden xl:contents">{@render pill(section, false)}</span>
 				{/each}
 				{#if setupSections.length > 0}
-					{@const within = setupSections.some((section) => isCurrent(section, currentPath))}
+					{const within = $derived(
+						setupSections.some((section) => isCurrent(section, currentPath))
+					)}
 					<DropdownMenu.Root>
 						<DropdownMenu.Trigger
 							class={cn(

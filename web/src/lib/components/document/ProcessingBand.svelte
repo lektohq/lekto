@@ -188,7 +188,7 @@
 </script>
 
 {#snippet segment(step: BandStep, text: string | null, stripe: boolean)}
-	{@const on = step.node === highlighted}
+	{const on = $derived(step.node === highlighted)}
 	<button
 		type="button"
 		data-band-node={step.node}
@@ -237,10 +237,10 @@
 		bind:clientWidth={width}
 	>
 		{#each phases as phase, phaseIndex (phase.phase)}
-			{@const sizes = groupWidths(widths[phaseIndex] * room, phase.groups)}
+			{const sizes = $derived(groupWidths(widths[phaseIndex] * room, phase.groups))}
 			<span class="flex min-w-0" style:gap={`${GROUP_GAP}px`}>
 				{#each phase.groups as group, index (index)}
-					{@const [main, ...beside] = group.steps}
+					{const [main, ...beside] = $derived(group.steps)}
 					<span
 						class="flex min-w-0 flex-col gap-0.5"
 						style:flex={`${group.grow} 1 ${group.basis}px`}
