@@ -118,7 +118,7 @@
 	<section class="flex flex-col gap-3" aria-labelledby="mail-rule-conditions">
 		<SectionTitle id="mail-rule-conditions">{m.rule_conditions()}</SectionTitle>
 		{#snippet conditionRow(condition: MailConditionNode, moves: RowMoves)}
-			{@const invalid = Boolean(errors[condition.key])}
+			{const invalid = $derived(Boolean(errors[condition.key]))}
 			<RuleRow key={condition.key} error={errors[condition.key]} moves {...moves}>
 				<Select
 					aria-label={m.rule_condition_subject()}
@@ -233,9 +233,9 @@
 		<!-- What becomes of the mail on the server, step by step: a move or
 		the trash ends the list, so it stays last and does not move. -->
 		{#each form.steps as step, index (step.key)}
-			{@const ends = ENDING.includes(step.action)}
-			{@const last = form.steps.findLastIndex((item) => !ENDING.includes(item.action))}
-			{@const invalid = Boolean(errors[step.key])}
+			{const ends = $derived(ENDING.includes(step.action))}
+			{const last = $derived(form.steps.findLastIndex((item) => !ENDING.includes(item.action)))}
+			{const invalid = $derived(Boolean(errors[step.key]))}
 			<RuleRow
 				label={STEP_LABELS[step.action]()}
 				error={errors[step.key]}

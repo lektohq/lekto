@@ -4,8 +4,8 @@ import { zoomGestures } from './gestures.ts';
 function setup(zoom = 1) {
 	const node = document.createElement('div');
 	const zoomTo = vi.fn();
-	const action = zoomGestures(node, { zoom: () => zoom, zoomTo });
-	return { node, zoomTo, action };
+	const detach = zoomGestures({ zoom: () => zoom, zoomTo })(node);
+	return { node, zoomTo, detach };
 }
 
 describe('zoom gestures', () => {
@@ -42,9 +42,9 @@ describe('zoom gestures', () => {
 		expect(zoomTo).toHaveBeenLastCalledWith(1, { x: 10, y: 20 });
 	});
 
-	it('stops listening when it is destroyed', () => {
-		const { node, zoomTo, action } = setup();
-		action.destroy();
+	it('stops listening when it is detached', () => {
+		const { node, zoomTo, detach } = setup();
+		detach?.();
 		node.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, ctrlKey: true, cancelable: true }));
 		expect(zoomTo).not.toHaveBeenCalled();
 	});

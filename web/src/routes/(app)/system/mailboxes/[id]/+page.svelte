@@ -158,9 +158,9 @@
 				<Table.Head class="pr-0">{m.mailbox_col_server()}</Table.Head>
 			{/snippet}
 			{#snippet row(item)}
-				{@const shown = viewOf(item.outcome)}
-				{@const taken = takenText(item)}
-				{@const note = noteOf(item)}
+				{const shown = $derived(viewOf(item.outcome))}
+				{const taken = $derived(takenText(item))}
+				{const note = $derived(noteOf(item))}
 				<Table.Row class="align-top">
 					<Table.Cell class="pl-0 text-muted-foreground tabular-nums">
 						{formatMoment(item.fetched_at, 'short')}

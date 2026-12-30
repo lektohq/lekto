@@ -141,7 +141,7 @@
 			aria-label={m.preset_list()}
 		>
 			{#each shown as entry (entry.path)}
-				{@const more = along(entry)}
+				{const more = $derived(along(entry))}
 				<li class={cn('transition-colors', chosen.includes(entry.path) && 'bg-panel')}>
 					<Choice
 						class="w-full max-w-full gap-3 px-4 py-3"

@@ -170,7 +170,7 @@
 {/snippet}
 
 {#snippet documents(proposal: Proposal)}
-	{@const first = proposal.documents[0]}
+	{const first = $derived(proposal.documents[0])}
 	<span class="flex min-w-0 flex-col items-start gap-0.5">
 		{#if first}
 			<BeamTitle

@@ -68,7 +68,7 @@
 {#snippet tiles(group: PageGroup, mine: readonly number[], coded: readonly number[])}
 	<ol class="flex gap-1.5">
 		{#each group.pages as page (page)}
-			{@const own = mine.includes(page)}
+			{const own = $derived(mine.includes(page))}
 			<li
 				class={cn(
 					'relative flex h-12 w-9 items-center justify-center rounded-md border bg-card text-micro text-muted-foreground tabular-nums',
@@ -96,7 +96,9 @@
 {#snippet strip(groups: PageGroup[], mine: readonly number[], coded: readonly number[])}
 	<ol class="flex items-start gap-3 overflow-x-auto pb-1">
 		{#each groups as group (group.pages[0])}
-			{@const marked = mine.length === 0 ? group.part !== null : mine.includes(group.pages[0])}
+			{const marked = $derived(
+				mine.length === 0 ? group.part !== null : mine.includes(group.pages[0])
+			)}
 			<li class="flex shrink-0 flex-col gap-1">
 				{@render tiles(group, mine, coded)}
 				{#if group.part === null}
@@ -146,9 +148,9 @@
 {/snippet}
 
 {#if separation.kind === 'looked'}
-	{@const parts = partsOf(separation.pages, separation.sheets)}
-	{@const sheet = separation.sheets.length > 0}
-	{@const coded = sheet ? [] : [...new Set(separation.codes.map((code) => code.page))]}
+	{const parts = $derived(partsOf(separation.pages, separation.sheets))}
+	{const sheet = $derived(separation.sheets.length > 0)}
+	{const coded = $derived(sheet ? [] : [...new Set(separation.codes.map((code) => code.page))])}
 	<figure class="m-0 flex flex-col gap-2">
 		<figcaption class="flex flex-wrap items-baseline gap-x-2 text-sm">
 			<span class="font-medium">
@@ -177,8 +179,8 @@
 	{#if sheet && separation.version !== null && parts.length > 0}
 		<Card.Root as="ul" size="flush" class="flex flex-col" aria-label={m.details_separate_parts()}>
 			{#each parts as pages, index (pages[0])}
-				{@const id = index === 0 ? null : (separation.splitOff[index - 1] ?? null)}
-				{@const brief = id ? briefs[id] : undefined}
+				{const id = $derived(index === 0 ? null : (separation.splitOff[index - 1] ?? null))}
+				{const brief = $derived(id ? briefs[id] : undefined)}
 				<li
 					class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-3.5 py-2.5 text-sm first:border-t-0"
 				>

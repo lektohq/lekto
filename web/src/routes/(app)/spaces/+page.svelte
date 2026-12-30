@@ -176,9 +176,9 @@
 </div>
 
 {#snippet row(space: Space)}
-	{@const Icon = space.personal_of === null ? Archive : UserRound}
-	{@const members = memberLine(space)}
-	{@const editable = canDescribeSpace(space, session.user)}
+	{const Icon = $derived(space.personal_of === null ? Archive : UserRound)}
+	{const members = $derived(memberLine(space))}
+	{const editable = $derived(canDescribeSpace(space, session.user))}
 	<!-- Where the space can be edited, its name opens the editor. -->
 	<ListRow name={label(space)} onclick={editable ? () => (editing = space) : undefined}>
 		{#snippet lead()}<Icon class="size-5 text-muted-foreground" aria-hidden="true" />{/snippet}

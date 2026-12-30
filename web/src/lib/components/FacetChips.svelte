@@ -58,8 +58,8 @@
 			aria-label={label}
 		>
 			{#each items as item (item.id)}
-				{@const active = selected.includes(item.id)}
-				{@const left = excluded.includes(item.id)}
+				{const active = $derived(selected.includes(item.id))}
+				{const left = $derived(excluded.includes(item.id))}
 				{#if look === 'plain'}
 					<Chip
 						{size}

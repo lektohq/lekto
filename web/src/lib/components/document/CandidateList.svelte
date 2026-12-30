@@ -59,9 +59,9 @@
 	<p class="text-xs font-medium text-muted-foreground">{m.candidates_title()}</p>
 	<ul class="flex flex-col gap-1.5">
 		{#each candidates as candidate, index (index)}
-			{@const held = candidate.value !== null && candidate.value === current}
-			{@const proposal = candidate.value === null ? proposalOf?.(candidate) : undefined}
-			{@const made = candidate.value === null ? null : (madeBy?.(candidate) ?? null)}
+			{const held = $derived(candidate.value !== null && candidate.value === current)}
+			{const proposal = $derived(candidate.value === null ? proposalOf?.(candidate) : undefined)}
+			{const made = $derived(candidate.value === null ? null : (madeBy?.(candidate) ?? null))}
 			<li
 				class={cn(
 					'flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-2.5 py-1.5 text-sm',

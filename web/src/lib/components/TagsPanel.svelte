@@ -231,8 +231,8 @@
 		onretry={list.load}
 	>
 		{#each shown as { kind, rows, open } (kind)}
-			{@const Icon = SECTIONS[kind].icon}
-			{@const title = KINDS[kind].title()}
+			{const Icon = $derived(SECTIONS[kind].icon)}
+			{const title = $derived(KINDS[kind].title())}
 			<Card.Root
 				as="section"
 				size="flush"
@@ -286,7 +286,7 @@
 					{:else}
 						<ul id="tags-{kind}-list" class="divide-y border-t" aria-label={title}>
 							{#each rows as { tag, depth, hasChildren } (tag.id)}
-								{@const viewing = !session.may(rightOf(kind, 'maintain'))}
+								{const viewing = $derived(!session.may(rightOf(kind, 'maintain')))}
 								<MasterRow
 									onopen={() => masterDataDialogs.open(kind, tag)}
 									editLabel={viewing
@@ -342,7 +342,7 @@
 											</span>
 										{/if}
 										{#if !phone.current && kind === 'type-groups'}
-											{@const typeNames = members(tag)}
+											{const typeNames = $derived(members(tag))}
 											{#if typeNames}
 												<span class="min-w-0 truncate text-sm text-muted-foreground">
 													{typeNames}

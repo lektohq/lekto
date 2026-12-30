@@ -310,7 +310,7 @@
 					class={cn(cardIds.length === 0 && 'hidden')}
 				>
 					{#snippet aside(id)}
-						{@const field = named(id)}
+						{const field = $derived(named(id))}
 						{#if field}
 							<span class="shrink-0 text-xs text-muted-foreground">
 								{fieldTypeLabel(field.data_type)}

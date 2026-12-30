@@ -49,7 +49,7 @@
 </script>
 
 {#if icon}
-	{@const Icon = icon}
+	{const Icon = $derived(icon)}
 	<Icon class={cn('shrink-0', className)} aria-hidden="true" />
 {:else if icon === null}
 	<CircleDashed class={cn('shrink-0', className)} aria-hidden="true" data-unknown-icon />

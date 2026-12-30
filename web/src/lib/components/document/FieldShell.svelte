@@ -235,10 +235,10 @@
 <!-- Before a proposed contact its logo or initials, before a proposed type its icon. -->
 {#snippet lead(candidate: Candidate)}
 	{#if key === 'contact'}
-		{@const found = lookup.contacts.find((entry) => entry.id === candidate.value)}
+		{const found = $derived(lookup.contacts.find((entry) => entry.id === candidate.value))}
 		{#if found}<ContactAvatar contact={found} size="xs" />{/if}
 	{:else if key === 'document_type'}
-		{@const found = lookup.documentTypes.find((entry) => entry.id === candidate.value)}
+		{const found = $derived(lookup.documentTypes.find((entry) => entry.id === candidate.value))}
 		<TypeIcon icon={found?.icon} class="size-3.5 text-muted-foreground" />
 	{/if}
 {/snippet}

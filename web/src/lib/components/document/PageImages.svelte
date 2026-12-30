@@ -54,8 +54,8 @@
 
 <PageViewer bind:this={viewer} {sizes} {label} {note} {start} {end} {onpage}>
 	{#snippet page(number: number)}
-		{@const shown = pages[number - 1]}
-		{@const aspect = aspectOf(number)}
+		{const shown = $derived(pages[number - 1])}
+		{const aspect = $derived(aspectOf(number))}
 		<!-- Turned sideways, the image is as wide as the box is high, and the other way round. -->
 		<!-- The viewer names the page ("Seite 1 von 3"); the image inside says nothing more. -->
 		<span class="relative block size-full overflow-hidden">

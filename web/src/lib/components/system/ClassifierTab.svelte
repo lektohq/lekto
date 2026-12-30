@@ -245,7 +245,7 @@
 				<div class="flex flex-wrap items-start justify-between gap-3">
 					<div class="flex flex-col gap-0.5">
 						{#if status.model}
-							{@const model = status.model}
+							{const model = $derived(status.model)}
 							<SectionTitle
 								size="card"
 								tip={{
@@ -288,14 +288,14 @@
 					{/if}
 				</div>
 				{#if status.model}
-					{@const model = status.model}
+					{const model = $derived(status.model)}
 					<div class="grid grid-cols-[repeat(auto-fit,minmax(120px,1fr))] gap-3">
 						{#each [[model.classes.contact, m.classifier_class_contacts()], [model.classes.document_type, m.classifier_class_types()], [model.classes.topic, m.classifier_class_topics()], [model.classes.tags, m.classifier_class_tags()], [model.classes.space, m.classifier_class_spaces()], [model.learned_identifiers, m.classifier_class_identifiers()]] as const as [count, label] (label)}
 							<StatTile value={formatNumber(count)} {label} tone="quiet" />
 						{/each}
 					</div>
 					{#if model.accuracy}
-						{@const accuracy = model.accuracy}
+						{const accuracy = $derived(model.accuracy)}
 						<div class="flex flex-col gap-2.5">
 							<span class="text-meta text-muted-foreground">
 								{m.classifier_tested({ tested: formatNumber(accuracy.tested) })}

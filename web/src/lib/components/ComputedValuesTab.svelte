@@ -106,7 +106,7 @@
 	{:else}
 		<ul class="flex flex-col divide-y border-t">
 			{#each latest as item (item.document_id)}
-				{@const empty = item.value === null}
+				{const empty = $derived(item.value === null)}
 				<li class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 py-2.5">
 					<BeamTitle
 						title={item.title}

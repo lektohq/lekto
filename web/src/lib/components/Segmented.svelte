@@ -82,7 +82,7 @@
 </script>
 
 {#snippet entry(option: Segment, props: Record<string, unknown>)}
-	{@const chosen = option.value === value}
+	{const chosen = $derived(option.value === value)}
 	<button
 		{...mergeProps(props, { onclick: () => choose(option.value) })}
 		type="button"
@@ -148,8 +148,9 @@
 			class="pointer-events-none absolute top-0 left-0 rounded-full border border-transparent bg-card shadow-sm data-moving:motion-safe:transition-[transform,width,height] data-moving:motion-safe:duration-300 data-moving:motion-safe:ease-out"
 		></span>
 		{#each options as option (option.value)}
-			{@const tip =
-				option.hint ?? (names === 'hidden' || names.startsWith('@') ? option.label : undefined)}
+			{const tip = $derived(
+				option.hint ?? (names === 'hidden' || names.startsWith('@') ? option.label : undefined)
+			)}
 			<Tip text={tip}>
 				{#snippet children(props)}{@render entry(option, props)}{/snippet}
 			</Tip>

@@ -129,11 +129,11 @@
 
 <div class="@container flex flex-col gap-3">
 	{#if entry.node === 'separate'}
-		{@const separation = separationOf(entry.output)}
+		{const separation = $derived(separationOf(entry.output))}
 		{#if separation}<SeparationDetails {separation} />{/if}
 	{:else if entry.node === 'ocr'}
-		{@const notes = ocrNotes(output)}
-		{@const bars = pageBars(output)}
+		{const notes = $derived(ocrNotes(output))}
+		{const bars = $derived(pageBars(output))}
 		{#if latest && context.files}
 			<div
 				role="group"
@@ -156,7 +156,7 @@
 			</ul>
 		{/if}
 		{#if bars.length > 0}
-			{@const poor = latest ? context.poor : []}
+			{const poor = $derived(latest ? context.poor : [])}
 			<figure class="m-0 flex flex-col gap-2">
 				<figcaption class="flex items-center gap-1 text-sm">
 					<span class="font-medium">{m.details_reading()}</span>
@@ -164,7 +164,7 @@
 				</figcaption>
 				<ol class="flex items-end gap-2 overflow-x-auto pb-1">
 					{#each bars as page (page.page)}
-						{@const weak = poor.includes(page.page)}
+						{const weak = $derived(poor.includes(page.page))}
 						<Tip text={page.text}>
 							{#snippet children(props)}
 								<li {...props} class="flex w-14 shrink-0 flex-col items-center gap-1">
@@ -254,10 +254,12 @@
 				<figcaption class="text-sm font-medium">{m.details_characters()}</figcaption>
 				<ol class="flex items-end gap-2 overflow-x-auto pb-1">
 					{#each characters as amount, index (index)}
-						{@const label = m.details_page_characters({
-							page: String(index + 1),
-							count: formatNumber(amount)
-						})}
+						{const label = $derived(
+							m.details_page_characters({
+								page: String(index + 1),
+								count: formatNumber(amount)
+							})
+						)}
 						<Tip text={label}>
 							{#snippet children(props)}
 								<li {...props} class="flex w-14 shrink-0 flex-col items-center gap-1">
@@ -293,7 +295,7 @@
 			</a>
 		{/if}
 	{:else if entry.node === 'signal_classifier'}
-		{@const groups = classifierRanks(output, lookup, context.thresholds)}
+		{const groups = $derived(classifierRanks(output, lookup, context.thresholds))}
 		<div class="grid gap-x-8 gap-y-4 @xl:grid-cols-2">
 			{#each groups as group (group.kind)}
 				<div class="flex min-w-0 flex-col gap-1.5">
@@ -324,7 +326,7 @@
 			<p class="text-xs text-muted-foreground">{m.details_threshold_hint()}</p>
 		{/if}
 	{:else if entry.node === 'signal_neighbours'}
-		{@const neighbours = neighbourList(output, lookup)}
+		{const neighbours = $derived(neighbourList(output, lookup))}
 		{#if neighbours.length === 0}
 			<p class="text-sm text-muted-foreground">{m.summary_neighbours_none()}</p>
 		{:else}
@@ -334,7 +336,7 @@
 						class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 text-sm @lg:grid-cols-[6rem_minmax(0,1fr)_7rem_3rem]"
 					>
 						{#if neighbour.id}
-							{@const shown = neighbour.id}
+							{const shown = $derived(neighbour.id)}
 							<!-- The similar document opens in the Beam, paging through them all. -->
 							<BeamTitle
 								title={neighbour.title}

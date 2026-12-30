@@ -441,7 +441,7 @@
 				/>
 			</Field.Field>
 			{#if way === 'password'}
-				{@const stored = passwordStored(dialog.form, mailbox)}
+				{const stored = $derived(passwordStored(dialog.form, mailbox))}
 				<Field.Field>
 					<HintLabel
 						for="mailbox-password"
@@ -489,7 +489,7 @@
 			{/if}
 		</div>
 		{#if oauth}
-			{@const stored = secretStored(dialog.form, mailbox)}
+			{const stored = $derived(secretStored(dialog.form, mailbox))}
 			<div class="grid gap-4 sm:grid-cols-2">
 				<Field.Field>
 					<HintLabel

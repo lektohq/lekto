@@ -492,7 +492,7 @@
 				{webhooks.length ? m.rule_ask_hint() : m.rule_send_webhook_none()}
 			</p>
 		{:else if action.type === 'condition' && model}
-			{@const rule = model}
+			{const rule = $derived(model)}
 			{#snippet stepRow(condition: ConditionNode, moves: RowMoves)}
 				<ConditionRow
 					bind:condition={() => condition, (next) => Object.assign(condition, next)}

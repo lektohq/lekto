@@ -285,7 +285,7 @@
 								<span role="columnheader" class="border-b pb-1.5">{m.preset_file()}</span>
 							</div>
 							{#each differences as setting (setting)}
-								{@const taken = changing && ticked(setting)}
+								{const taken = $derived(changing && ticked(setting))}
 								<div role="row" class="contents">
 									<span role="rowheader" class="border-b py-1.5 pr-2">
 										{#if decision?.overwrite}

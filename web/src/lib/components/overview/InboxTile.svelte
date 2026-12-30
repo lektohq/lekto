@@ -19,7 +19,7 @@
 
 {#snippet lane(tone: Lane, count: number, label: typeof m.overview_lane_red)}
 	{#if count > 0}
-		{@const Icon = TONE_ICONS[tone]}
+		{const Icon = $derived(TONE_ICONS[tone])}
 		<li>
 			<Badge variant={tone}>
 				<Icon aria-hidden="true" /><span class="sm:hidden" aria-hidden="true">

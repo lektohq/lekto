@@ -402,7 +402,7 @@
 </GuardedDialog>
 
 {#snippet row(path: string, name: string, unknown = false, computed = false)}
-	{@const shown = preview?.values && !unknown ? (preview.values[path] ?? null) : undefined}
+	{const shown = $derived(preview?.values && !unknown ? (preview.values[path] ?? null) : undefined)}
 	<li>
 		<button
 			type="button"

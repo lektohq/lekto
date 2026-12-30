@@ -60,7 +60,7 @@
 	{...restProps}
 >
 	{#if variant && variant in ICONS}
-		{@const Icon = ICONS[variant as keyof typeof ICONS]}
+		{const Icon = $derived(ICONS[variant as keyof typeof ICONS])}
 		<Icon aria-hidden="true" />
 	{/if}
 	{@render children?.()}

@@ -35,7 +35,7 @@
 		{/if}
 	</span>
 	{#if proposal.status === 'rejected'}
-		{@const decider = userName(users, proposal.decided_by)}
+		{const decider = $derived(userName(users, proposal.decided_by))}
 		{#if proposal.note}
 			<span class="text-xs text-muted-foreground">
 				{m.proposal_rejected_by({ name: decider, date: day(proposal.decided_at) })}

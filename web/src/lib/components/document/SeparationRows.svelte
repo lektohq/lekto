@@ -76,7 +76,7 @@
 
 {#snippet originTitle(title: string)}
 	{#if origin}
-		{@const shown = origin}
+		{const shown = $derived(origin)}
 		<BeamTitle
 			title={shown.title}
 			onview={() => openBeam([shown.id], shown.id, m.tab_processing())}
@@ -87,7 +87,7 @@
 {/snippet}
 
 {#if separation.kind === 'looked'}
-	{@const others = separation.codes.filter((code) => !code.separator)}
+	{const others = $derived(separation.codes.filter((code) => !code.separator))}
 	{#if separation.separators.length > 0}
 		<dt class="text-muted-foreground">{m.details_separate_sought()}</dt>
 		<dd class="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
@@ -114,7 +114,7 @@
 		</dd>
 	{/if}
 {:else if separation.kind === 'part'}
-	{@const number = partNumber(separation.pages, separation.sheets, separation.stackPages)}
+	{const number = $derived(partNumber(separation.pages, separation.sheets, separation.stackPages))}
 	<dt class="text-muted-foreground">{m.details_separate_origin()}</dt>
 	<dd class="flex min-w-0 flex-wrap items-center gap-x-1.5">
 		<span>

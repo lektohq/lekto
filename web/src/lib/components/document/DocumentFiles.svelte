@@ -226,11 +226,11 @@
 </script>
 
 {#snippet passport(title: string, file: Stored, original: Stored, largest: number)}
-	{@const metadata = file.metadata}
-	{@const made = madeWith(metadata)}
-	{@const dates = madeOn(metadata)}
-	{@const said = saidBy(metadata)}
-	{@const print = fingerprint(file.sha256)}
+	{const metadata = $derived(file.metadata)}
+	{const made = $derived(madeWith(metadata))}
+	{const dates = $derived(madeOn(metadata))}
+	{const said = $derived(saidBy(metadata))}
+	{const print = $derived(fingerprint(file.sha256))}
 	<Card.Root
 		as="article"
 		size="flush"
@@ -366,7 +366,7 @@
 		{#if !files}
 			{#if !problem}<Loading class="p-2 text-sm" />{/if}
 		{:else}
-			{@const largest = Math.max(files.original.size, files.archive?.size ?? 0, 1)}
+			{const largest = $derived(Math.max(files.original.size, files.archive?.size ?? 0, 1))}
 			<div class="flex flex-col gap-3.5">
 				<Card.Root as="section" size="row" aria-labelledby="files-life">
 					<SectionTitle size="card" id="files-life">{m.files_life()}</SectionTitle>
@@ -375,9 +375,9 @@
 						style:--steps={life.length}
 					>
 						{#each life as step, index (step.kind)}
-							{@const Icon = STEPS[step.kind].icon}
-							{@const gap = index > 0 ? gapOf(life[index - 1].at, step.at) : null}
-							{@const grey = step.outside || step.kind === 'unreviewed'}
+							{const Icon = $derived(STEPS[step.kind].icon)}
+							{const gap = $derived(index > 0 ? gapOf(life[index - 1].at, step.at) : null)}
+							{const grey = $derived(step.outside || step.kind === 'unreviewed')}
 							<li
 								class="relative flex items-start gap-3 @3xl:flex-col @3xl:items-center @3xl:gap-1.5 @3xl:px-2 @3xl:text-center"
 							>
@@ -464,7 +464,7 @@
 						{/each}
 					</ol>
 					{#if document?.first_lane}
-						{@const first = FIRST_LANES[document.first_lane]}
+						{const first = $derived(FIRST_LANES[document.first_lane])}
 						<dl class="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t pt-3 text-sm">
 							<dt class="text-muted-foreground">{m.files_first_lane()}</dt>
 							<dd><Badge variant={first.tone}>{first.label()}</Badge></dd>

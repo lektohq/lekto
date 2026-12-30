@@ -269,7 +269,7 @@
 <!-- The recommendation; with `tip` the reason on hover and focus (the trigger is a button the
      keyboard reaches; on a phone the dialog says it beside the badge). -->
 {#snippet advice(item: OpenIdentifier, tip: boolean)}
-	{@const advised = item.recommendation}
+	{const advised = $derived(item.recommendation)}
 	{#if advised && tip}
 		<Tip text={reasonText(advised.reason)}>
 			{#snippet children(props)}
@@ -383,8 +383,8 @@
 				</div>
 				<ul class="divide-y" aria-label={m.master_identifiers()}>
 					{#each list.items as item (openKey(item))}
-						{@const key = openKey(item)}
-						{@const value = shown(item)}
+						{const key = $derived(openKey(item))}
+						{const value = $derived(shown(item))}
 						<!-- The whole row opens the identifier, as the rows of the master data do; while
 						     some are chosen it chooses, as the documents in their mode. The value with
 						     the badge of its source, its kind and contact below. -->
@@ -444,8 +444,8 @@
 					</Table.Header>
 					<Table.Body>
 						{#each list.items as item (openKey(item))}
-							{@const key = openKey(item)}
-							{@const value = shown(item)}
+							{const key = $derived(openKey(item))}
+							{const value = $derived(shown(item))}
 							<Table.Row class={cn('h-14', key in chosen && 'bg-panel')} data-row>
 								<Table.Cell class="pl-4">
 									<ChoiceBox

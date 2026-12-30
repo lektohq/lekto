@@ -69,7 +69,7 @@
 </script>
 
 {#snippet count(measure: HolderCases['measure'], outcome: HolderOutcome, value: number)}
-	{@const which = { measure: measureLabel(measure), outcome: outcomeLabel(outcome) }}
+	{const which = $derived({ measure: measureLabel(measure), outcome: outcomeLabel(outcome) })}
 	{#if value > 0}
 		<button
 			type="button"
@@ -87,7 +87,7 @@
 {/snippet}
 
 {#snippet row(label: string, measure: HolderCases['measure'], tally: Tally, strong: boolean)}
-	{@const of = told(tally)}
+	{const of = $derived(told(tally))}
 	<Table.Row>
 		<Table.Cell class={cn(strong && 'font-semibold')}>{label}</Table.Cell>
 		<Table.Cell class="text-right tabular-nums">
@@ -99,7 +99,7 @@
 			{/if}
 		</Table.Cell>
 		{#each ['learned_rejected', 'refused_confirmed'] as const as outcome (outcome)}
-			{@const wrong = tally[outcome]}
+			{const wrong = $derived(tally[outcome])}
 			<Table.Cell
 				class={cn('text-right tabular-nums', wrong > 0 ? TONE_TEXT.red : 'text-muted-foreground')}
 			>

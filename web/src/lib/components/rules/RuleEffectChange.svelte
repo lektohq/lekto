@@ -40,7 +40,7 @@
 </script>
 
 {#snippet chip(id: unknown)}
-	{@const tag = tagOf(id)}
+	{const tag = $derived(tagOf(id))}
 	{#if tag}
 		<TagChip {tag} look={lookOf(tag.scope)} size="sm" />
 	{:else}

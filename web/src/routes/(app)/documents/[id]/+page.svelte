@@ -552,7 +552,7 @@
 		<PageTitle>{m.document_generic()}</PageTitle>
 	{/if}
 	{#if problem}
-		{@const failure = describeLoad(problem, m.document_not_found)}
+		{const failure = $derived(describeLoad(problem, m.document_not_found))}
 		<LoadProblem problem={failure.text} onretry={failure.final ? undefined : load} />
 	{:else if document?.id !== id}
 		<Loading />

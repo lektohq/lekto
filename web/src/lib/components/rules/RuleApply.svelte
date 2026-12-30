@@ -410,8 +410,8 @@
 				inert={application !== null}
 			>
 				{#each groups as group (group.key)}
-					{@const open = !folded.has(group.key)}
-					{@const choosable = group.items.filter((item) => !hasConflict(item))}
+					{const open = $derived(!folded.has(group.key))}
+					{const choosable = $derived(group.items.filter((item) => !hasConflict(item)))}
 					<DryRunGroup
 						count={bulkDocuments(group.items.length)}
 						conflict={group.conflict}
@@ -446,12 +446,14 @@
 							{/if}
 						{/snippet}
 						{#each group.items as item (item.document_id)}
-							{@const conflict = hasConflict(item)}
-							{@const picked = (conflict ? accepted : chosen).has(item.document_id)}
-							{@const own = ownEffects(item, group)}
-							{@const contact = lookup?.contacts.find((entry) => entry.id === item.contact_id)}
-							{@const kind = lookup?.documentTypes.find(
-								(entry) => entry.id === item.document_type_id
+							{const conflict = $derived(hasConflict(item))}
+							{const picked = $derived((conflict ? accepted : chosen).has(item.document_id))}
+							{const own = $derived(ownEffects(item, group))}
+							{const contact = $derived(
+								lookup?.contacts.find((entry) => entry.id === item.contact_id)
+							)}
+							{const kind = $derived(
+								lookup?.documentTypes.find((entry) => entry.id === item.document_type_id)
 							)}
 							<li class={cn('flex items-start gap-3 px-4 py-2.5', picked && 'bg-panel')}>
 								{#if !conflict}

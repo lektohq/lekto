@@ -459,7 +459,7 @@ box instead, which starts it: a tap chooses it. -->
 					</Table.Header>
 					<Table.Body>
 						{#each list.items as document (document.id)}
-							{@const trash = document.trash}
+							{const trash = $derived(document.trash)}
 							<Table.Row
 								class={cn(
 									'h-14',

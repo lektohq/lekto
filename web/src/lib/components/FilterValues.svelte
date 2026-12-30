@@ -83,8 +83,8 @@
 			style:width={`${Math.round((item.count / most) * 100)}%`}
 		></span>
 	{/if}
-	{@const on = selected.includes(item.id)}
-	{@const left = excluded.includes(item.id)}
+	{const on = $derived(selected.includes(item.id))}
+	{const left = $derived(excluded.includes(item.id))}
 	<!-- Drawn as `ChoiceBox` is (web/DESIGN.md, "Checkboxes"), with a third state. -->
 	<span
 		aria-hidden="true"

@@ -105,7 +105,7 @@
 	{#if listed.length > 0}
 		<Card.Root as="ul" size="flush" class="shrink-0 divide-y overflow-hidden">
 			{#each listed as tag (tag.id)}
-				{@const nested = !single && (!searching || matches.length === 0)}
+				{const nested = $derived(!single && (!searching || matches.length === 0))}
 				<li>
 					<label
 						class="flex min-h-12 cursor-pointer items-center gap-3 py-1.5 pr-3.5 pl-[calc(0.875rem+var(--depth)*1.5rem)] hover:bg-secondary/60"

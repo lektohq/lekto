@@ -195,12 +195,12 @@
 						: summary}
 				</span>
 				{#if sample}
-					{@const words = {
+					{const words = $derived({
 						title: sample.title,
 						base: dateBaseLabel(date, lookup),
 						day: formatDate(sample.day),
 						reached: formatDate(sample.reached)
-					}}
+					})}
 					<span>
 						{sample.passed ? m.rule_date_sample_passed(words) : m.rule_date_sample(words)}
 					</span>

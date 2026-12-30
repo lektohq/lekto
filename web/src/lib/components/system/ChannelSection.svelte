@@ -90,7 +90,7 @@
 	{:else}
 		<ul class="flex flex-col gap-2">
 			{#each channels as channel (channel.id)}
-				{@const texts = row(channel)}
+				{const texts = $derived(row(channel))}
 				<ListRow name={channel.name} href={texts.href} label={texts.openLabel}>
 					{#snippet badges()}<ChannelStatus status={texts.status} />{/snippet}
 					{#snippet lines()}

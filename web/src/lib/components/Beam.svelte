@@ -446,7 +446,7 @@
 			</Sheet.Close>
 		</div>
 		{#if beam && beamCount(beam) > 1}
-			{@const total = beamCount(beam)}
+			{const total = $derived(beamCount(beam))}
 			<Stepper
 				class="shrink-0 px-4 pb-3 sm:px-5"
 				side="start"

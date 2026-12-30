@@ -61,7 +61,7 @@
 	aria-labelledby={labelledby}
 >
 	{#each items as item, index (key(item))}
-		{@const label = name(item)}
+		{const label = $derived(name(item))}
 		<li
 			draggable="true"
 			ondragstart={() => (dragged = index)}

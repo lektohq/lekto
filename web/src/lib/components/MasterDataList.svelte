@@ -202,10 +202,11 @@
 
 <div class="flex flex-col gap-3">
 	{#if filterTag}
-		{@const label =
+		{const label = $derived(
 			group !== null
 				? m.master_filter_group({ name: pathLabel(filterTag) })
-				: m.master_filter_topic({ name: pathLabel(filterTag) })}
+				: m.master_filter_topic({ name: pathLabel(filterTag) })
+		)}
 		<div>
 			<Chip
 				variant="selected"

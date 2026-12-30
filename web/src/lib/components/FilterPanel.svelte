@@ -360,8 +360,8 @@
 
 <!-- "Ohne …": the documents that lack the kind too, as their chip in the row. -->
 {#snippet lack(without: Without)}
-	{@const on = filters.without.includes(without)}
-	{@const count = lacking(without)}
+	{const on = $derived(filters.without.includes(without))}
+	{const count = $derived(lacking(without))}
 	<div>
 		<Chip
 			{size}

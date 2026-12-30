@@ -249,7 +249,7 @@
 			>
 				<span class="text-meta text-muted-foreground">{m.automation_channel()}</span>
 				{#each CHANNELS as item (item.value)}
-					{@const on = channels.includes(item.value)}
+					{const on = $derived(channels.includes(item.value))}
 					<Chip pressed={on} onclick={() => toggle(item.value)}>{item.label()}</Chip>
 				{/each}
 			</div>
@@ -358,7 +358,7 @@
 				</div>
 				<div class="mt-4 flex flex-col gap-4">
 					{#each flows as flow (flow.lane)}
-						{@const caption = flow.parts.map((part) => part.text).join(' · ')}
+						{const caption = $derived(flow.parts.map((part) => part.text).join(' · '))}
 						<div class="grid grid-cols-1 items-start gap-x-5 gap-y-2 sm:grid-cols-[170px_1fr]">
 							<div class="flex h-6 items-center gap-2">
 								<LaneBadge lane={flow.lane} size="md" />
@@ -613,7 +613,7 @@
 				</div>
 				<div class="mt-4 flex flex-col gap-2.5">
 					{#each report.steps as step, index (step.node)}
-						{@const signal = isSignal(step.node)}
+						{const signal = $derived(isSignal(step.node))}
 						{#if signal && !isSignal(report.steps[index - 1]?.node)}
 							<Eyebrow as="span" class="mt-1.5">{m.automation_steps_signals()}</Eyebrow>
 						{/if}
