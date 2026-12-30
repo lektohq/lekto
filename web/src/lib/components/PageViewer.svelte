@@ -10,6 +10,7 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import { mergeProps } from 'bits-ui';
 	import { getContext, onMount, tick, type Snippet } from 'svelte';
+	import type { Attachment } from 'svelte/attachments';
 	import Segmented from '#lib/components/Segmented.svelte';
 	import type { Mark, Place } from '#lib/document-view.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -311,16 +312,16 @@
 		}, REST);
 	}
 
-	function watch(node: HTMLElement, number: number) {
-		node.dataset.page = String(number);
-		nodes.set(number, node);
-		observer?.observe(node);
-		return {
-			destroy() {
+	function watch(number: number): Attachment<HTMLElement> {
+		return (node) => {
+			node.dataset.page = String(number);
+			nodes.set(number, node);
+			observer?.observe(node);
+			return () => {
 				observer?.unobserve(node);
 				nodes.delete(number);
 				inView.delete(number);
-			}
+			};
 		};
 	}
 
@@ -433,7 +434,10 @@
 		onkeydown={keydown}
 		onscroll={follow}
 		ondblclick={enlarge}
-		use:zoomGestures={{ zoom: () => zoom, zoomTo: (next, point) => void zoomTo(next, point) }}
+		{@attach zoomGestures({
+			zoom: () => zoom,
+			zoomTo: (next, point) => void zoomTo(next, point)
+		})}
 		class="justify-[safe_center] relative flex min-h-[24rem] flex-1 touch-pan-x touch-pan-y [scrollbar-gutter:stable] flex-wrap content-start gap-3 overflow-auto p-3"
 	>
 		{#if loading}
@@ -449,7 +453,7 @@
 				})}
 				<!-- A page is an image of the document; its name says which one, or that it is missing. -->
 				<div
-					use:watch={index + 1}
+					{@attach watch(index + 1)}
 					role="img"
 					aria-label={lost ? m.pdf_page_unreadable(place) : m.pdf_page(place)}
 					class={cn('relative shrink-0 shadow-sm select-none', lost ? 'bg-secondary' : 'bg-white')}

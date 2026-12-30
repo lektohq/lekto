@@ -1207,8 +1207,11 @@ is its own. -->
 	Neither takes room. -->
 	<div class="sticky top-16 z-20 -order-2 -mb-6 hidden h-0 lg:block" aria-hidden="true">
 		<div
-			class={['absolute right-0 border-b bg-background', collapsed ? 'left-0' : 'left-80']}
-			class:invisible={!moved}
+			class={[
+				'absolute right-0 border-b bg-background',
+				collapsed ? 'left-0' : 'left-80',
+				!moved && 'invisible'
+			]}
 			style:height={`${barOnTop ? groupTop - HEADER : HEADER - 8}px`}
 		></div>
 	</div>

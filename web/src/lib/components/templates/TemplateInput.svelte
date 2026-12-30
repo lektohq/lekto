@@ -221,7 +221,7 @@
 			</IconButton>
 		{/if}
 	</div>
-	<p class="text-sm text-destructive" class:hidden={!error} aria-live="polite">
+	<p class={['text-sm text-destructive', !error && 'hidden']} aria-live="polite">
 		{error ?? ''}
 	</p>
 	{#if example && reference && shown && !error}
