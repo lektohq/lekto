@@ -11,8 +11,10 @@ EXCEPTIONS: Mapping[str, tuple[float, str]] = {
         2,
         "builds icons and pictures of up to 5000 pixels a side",
     ),
-    "adapters/mcp/test_guards.py": (2, "each builds an app of its own, with the MCP endpoint"),
-    "adapters/mcp/test_mcp.py": (2, "each builds an app of its own, with the MCP endpoint"),
+    "adapters/mcp/test_mcp.py::test_the_server_works_over_a_real_connection": (
+        2,
+        "builds an app of its own with the MCP endpoint and serves it with Uvicorn",
+    ),
     "adapters/ocrmypdf/test_image_dpi.py::test_the_pages_of_a_fax_are_prepared_one_at_a_time": (
         5,
         "writes and prepares 40 pages of A4 at 300 dpi",
