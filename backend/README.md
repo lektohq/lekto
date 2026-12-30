@@ -1704,3 +1704,26 @@ The SQL adapter runs the contract suites and `tests/sql_suite.py` (types, concur
 migrations) on SQLite in `tests/unit/adapters/sql` (a migrated database file per test) and on
 Postgres in `tests/integration/adapters/sql` (a database of its own per test session, emptied
 before every test). The CI job `integration` fails if any integration test skips.
+
+A unit test may take one second of CPU time (`tests/budget.py`): over its setup, run and
+teardown, in its process and in the ones it starts. Not counted are fixtures of a wider scope,
+what a helper builds once for the tests of a process (inside `aside()`) and the garbage
+collector. A test that passes but takes longer fails as an error of its teardown, which names it.
+A test that has to take longer stands in `tests/budget_exceptions.py` with the seconds it may
+take and what it does. `--no-budget` turns this off, for a run under a profiler or with coverage.
+
+What is expensive is built once and shared:
+
+- The REST tests take their app from `lent_app` (`tests/unit/adapters/rest/support.py`): one
+  app per process, pointed at the context of each test. `own=True` builds one for a test that
+  changes the app itself.
+- `published_document()` (`tests/api.py`) is the OpenAPI document as the command writes it,
+  built once per process; each test gets a copy.
+- `small_set` (`tests/unit/evaluation_support.py`) is the evaluation set with the cases a test
+  names; one test of each evaluation runs the whole set.
+- A SQLite test starts on a copy of a migrated file: `sqlite_template` (`tests/unit/conftest.py`)
+  at the newest revision, the migration tests at the revision they begin with (`_at` in
+  `tests/sql_suite.py`).
+
+`pytest -n auto` runs the tests in as many processes as the machine has cores; a process that
+runs out of tests takes over those of another (`--dist worksteal`).
