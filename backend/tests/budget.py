@@ -3,7 +3,7 @@ teardown, in this process and in the ones it started and waited for. Not counted
 to a test by chance: a fixture of a wider scope it is the first to need, what a helper builds
 once for many tests (`aside`), and the garbage collector.
 
-Why it is built so: `.knowledge/architecture/test-architecture.md`."""
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-speed.md`."""
 
 import gc
 import resource
