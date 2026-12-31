@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { events } from '#lib/events.svelte.ts';
 import { formatDate, formatList } from '#lib/i18n.ts';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -10,6 +11,7 @@ import { MAX_PROPOSAL_NOTE } from '#lib/proposals.ts';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, type Routes, sentTo } from '#lib/testing/api.ts';
 import { documentTypeOf, proposalOf, userOf } from '#lib/testing/master-data.ts';
+import { streamEvents } from '#lib/testing/events.ts';
 import { left } from '#lib/testing/layers.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { settled } from '#lib/testing/time.ts';
@@ -61,6 +63,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	events.stop();
 	session.clear();
 	phone.override(null);
 	masterDataDialogs.closeAll();
@@ -236,6 +239,17 @@ describe('ProposalsPanel', () => {
 		expect(reads()).toBe(1);
 		masterDataDialogs.finish(documentTypeOf({ id: 'new' }), masterDataDialogs.nested[0]);
 		await waitFor(() => expect(reads()).toBe(2));
+	});
+
+	it('reads the list anew when a proposal changes elsewhere', async () => {
+		const open = [TRANSIT];
+		serve(open);
+		const send = streamEvents();
+		render(ProposalsPanel);
+		await screen.findByText('Muster Verkehrsbetriebe');
+		open.push(UTILITY);
+		send('proposal.changed', { proposal_id: 'p2' });
+		expect(await screen.findByText('Beispiel Stadtwerke')).toBeTruthy();
 	});
 
 	it('says from when to when a name was proposed, one day once', async () => {

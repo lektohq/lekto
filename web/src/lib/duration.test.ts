@@ -8,6 +8,7 @@ describe('formatDuration', () => {
 		expect(formatDuration(0.04)).toBe('0s');
 		expect(formatDuration(4.24)).toBe('4.2s');
 		expect(formatDuration(9.99)).toBe('10s');
+		expect(formatDuration(10.2)).toBe('10s');
 		expect(formatDuration(48.4)).toBe('48s');
 	});
 
@@ -16,6 +17,7 @@ describe('formatDuration', () => {
 		expect(formatDuration(154)).toBe(`2m${NBSP}34s`);
 		expect(formatDuration(59.6)).toBe(`1m${NBSP}0s`);
 		expect(formatDuration(7500)).toBe(`2h${NBSP}5m`);
+		expect(formatDuration(7550)).toBe(`2h${NBSP}6m`);
 		expect(formatDuration(-3)).toBe('0s');
 	});
 });

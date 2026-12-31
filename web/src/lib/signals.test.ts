@@ -5,7 +5,7 @@ import { signIn } from '#lib/testing/session.ts';
 import { formatDate, formatList } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { named, neighbourList, signalSummary } from '#lib/signals.ts';
+import { named, neighbourList, SIGNAL_NODES, signalSummary } from '#lib/signals.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
 
 type LogEntry = components['schemas']['LogEntry'];
@@ -56,8 +56,8 @@ describe('signalSummary', () => {
 		]);
 	});
 
-	it('tells why a signal abstained', () => {
-		const rows = signalSummary(entry('signal_classifier', { abstained: 'no model' }), lookup);
+	it.each(SIGNAL_NODES)('tells why %s abstained', (node) => {
+		const rows = signalSummary(entry(node, { abstained: 'no model' }), lookup);
 		expect(texts(rows)).toEqual([[m.signal_abstained(), ['no model']]]);
 	});
 
@@ -109,6 +109,15 @@ describe('signalSummary', () => {
 	});
 });
 
+describe('neighbourList', () => {
+	it('keeps the similarity it draws between nought and one', () => {
+		const neighbours = [{ score: 1.0000002 }, { score: 0.912 }, { score: -0.04 }];
+		expect(neighbourList({ neighbours }, lookup).map((item) => item.similarity)).toEqual([
+			1, 0.912, 0
+		]);
+	});
+});
+
 describe('the topic in the signals', () => {
 	const TOPIC = '0199a6c4-0000-7000-8000-0000000000b1';
 	const topics = lookupOf({
@@ -120,6 +129,17 @@ describe('the topic in the signals', () => {
 		const proposal = { sender: { value: null, evidence: null }, topic: 'Arbeit' };
 		const llm = texts(signalSummary(entry('signal_llm', { proposal }), topics));
 		expect(llm).toContainEqual([m.field_topic(), ['Arbeit']]);
+	});
+
+	it('names the topic an identifier stands at, beside its contact', () => {
+		const iban = { contact_id: UTILITY, kind: 'iban', value: 'DE89' };
+		const identifiers = [{ ...iban, topic_id: TOPIC }, iban];
+		const facts = texts(signalSummary(entry('signal_facts', { identifiers }), topics));
+		const names = { identifier: `${m.identifier_kind_iban()} DE89`, contact: 'Stadtwerke' };
+		expect(facts).toContainEqual([
+			m.signal_identifiers(),
+			[m.signal_identifier_at_topic({ ...names, topic: 'Arbeit' }), m.signal_identifier_at(names)]
+		]);
 	});
 });
 
@@ -340,6 +360,23 @@ describe('the space in the signals and the rules', () => {
 					m.log_step_fails()
 				]
 			]
+		]);
+	});
+
+	it('tells of a question without an answer whether it waits, is asked or stays without one', () => {
+		const reason = { code: 'task_no_answer', params: { webhook: 'Buchhaltung' } };
+		const said = (step: object) => {
+			const steps = [{ rule_id: 'r1', steps: [{ type: 'ask_webhook', name: 'flow', ...step }] }];
+			return texts(signalSummary(entry('apply_rules', { steps }), lookup))[0][1];
+		};
+		const name = 'flow';
+		const missing = { name, reason: m.reason_task_no_answer({ webhook: 'Buchhaltung' }) };
+		expect(said({ status: 'open' })).toEqual([m.log_step_waiting({ name })]);
+		expect(said({ status: 'queued' })).toEqual([m.log_step_waiting({ name })]);
+		expect(said({ status: 'asking' })).toEqual([m.log_step_asking({ name })]);
+		expect(said({ status: 'expired', reason })).toEqual([m.log_step_no_answer(missing)]);
+		expect(said({ status: 'expired', reason, reported: true })).toEqual([
+			m.log_step_reported(missing)
 		]);
 	});
 

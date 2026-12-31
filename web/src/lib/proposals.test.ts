@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { proposerAt } from './proposals.ts';
+import { proposalMade, proposerAt } from './proposals.ts';
 import { proposalOf, userOf } from '#lib/testing/master-data.ts';
 
 const USERS = [
@@ -46,5 +46,16 @@ describe('proposerAt', () => {
 			name: 'Kim Beispiel',
 			at: '2026-12-18T09:00:00Z'
 		});
+	});
+});
+
+describe('proposalMade', () => {
+	it('finds the proposal a value was created from, none for a name still open', () => {
+		const open = proposalOf();
+		const done = proposalOf({ id: 'p2', status: 'done', made_id: 'c1' });
+		expect(proposalMade([open, done], 'contact', 'c1')).toBe(done);
+		expect(proposalMade([open, done], 'document_type', 'c1')).toBeUndefined();
+		// A new name has no value yet, as an open proposal has made nothing.
+		expect(proposalMade([open, done], 'contact', null)).toBeUndefined();
 	});
 });

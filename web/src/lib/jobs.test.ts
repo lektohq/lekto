@@ -85,7 +85,7 @@ describe('the jobs', () => {
 			started_at: '2026-10-24T09:11:50Z',
 			finished_at: '2026-10-24T09:12:00Z'
 		});
-		expect(jobDue(failed, NOW)).toMatch(/24\.10\.26/);
+		expect(jobDue(failed, NOW)).toBe('24.10.26, 11:12'); // when it ended, not when it fell due
 		expect(jobRun(failed, NOW)).toBe('10s');
 		const done = job({
 			state: 'done',
@@ -94,6 +94,16 @@ describe('the jobs', () => {
 		});
 		expect(jobWait(done, NOW)).toBe('3s');
 		expect(jobRun(done, NOW)).toBe('2s');
+	});
+
+	it('say of one kept without its times when it fell due, and no wait or run', () => {
+		setLocale('de', { reload: false });
+		const old = job({ state: 'failed', attempts: 3 });
+		expect([jobDue(old, NOW), jobWait(old, NOW), jobRun(old, NOW)]).toEqual([
+			'24.10.26, 13:54',
+			'–',
+			'–'
+		]);
 	});
 
 	it('tell when the workers stand still', () => {

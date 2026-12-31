@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
-import { formatList } from '#lib/i18n.ts';
+import { formatList, formatMoment } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Node, NodeState } from '#lib/pipeline.ts';
 import { byPerson } from './runs.ts';
@@ -14,6 +14,7 @@ const MUSTERVEREIN = '0199a6c4-0000-7000-8000-0000000000c1';
 const BAKERY = '0199a6c4-0000-7000-8000-0000000000c2';
 const PAYSLIP = '0199a6c4-0000-7000-8000-0000000000e1';
 const HOME = '0199a6c4-0000-7000-8000-0000000000a1';
+const HOUSE = '0199a6c4-0000-7000-8000-0000000000a2';
 const ERIKA = '0199a6c4-0000-7000-8000-0000000000b1';
 const lookup = lookupOf({
 	contacts: [
@@ -23,7 +24,10 @@ const lookup = lookupOf({
 	documentTypes: [{ id: PAYSLIP, name: 'Lohnabrechnung' }],
 	tags: [],
 	fields: [],
-	spaces: [{ id: HOME, name: 'John', personal_of: null, members: [] }],
+	spaces: [
+		{ id: HOME, name: 'John', personal_of: null, members: [] },
+		{ id: HOUSE, name: 'Haushalt', personal_of: null, members: [] }
+	],
 	users: [{ id: ERIKA, username: 'erika', display_name: 'Jane Doe', personal_space_id: null }]
 });
 
@@ -39,6 +43,11 @@ const summary = (node: Node, output: Record<string, unknown>, extra: Partial<Log
 	stepSummary(node, nodeState(node), entry(node, output, extra), 'completed', lookup);
 
 describe('stepSummary', () => {
+	it('tells when the document was received', () => {
+		const started_at = '2026-10-14T08:49:01Z';
+		expect(summary('receive', {}, { started_at })).toBe(formatMoment(started_at));
+	});
+
 	it('tells what the reading found', () => {
 		expect(summary('ocr', { pages: 7, pdfa: true, rgb: true })).toBe(
 			[m.summary_pages_read({ count: '7' }), m.summary_pdfa(), m.summary_rgb()].join(' · ')
@@ -107,6 +116,11 @@ describe('stepSummary', () => {
 				share: '4',
 				contact: 'Jugendverein Muster e.V.'
 			})
+		);
+		// A contact one document alone has says nothing of the others.
+		const apart = [MUSTERVEREIN, BAKERY, null].map((contact_id) => ({ contact_id }));
+		expect(summary('signal_neighbours', { neighbours: apart })).toBe(
+			m.summary_neighbours({ count: '3' })
 		);
 		expect(summary('signal_neighbours', { neighbours: [] })).toBe(m.summary_neighbours_none());
 		expect(
@@ -234,6 +248,14 @@ describe('stepSummary', () => {
 		).toBe(
 			[m.summary_rules_arrived({ space: 'John' }), m.summary_rules_none({ count: '2' })].join(' · ')
 		);
+		// Through several spaces it says them all, not only the one it arrived in.
+		expect(
+			summary(
+				'apply_rules',
+				{ rules: [{ name: 'Lohn' }, { name: 'Due' }], spaces: [HOME, HOUSE] },
+				{ input: { trigger: 'ingest', space_id: HOUSE, rules: [{}, {}, {}] } }
+			)
+		).toBe(['John → Haushalt', m.summary_rules_matched({ matched: '2', count: '3' })].join(' · '));
 		expect(summary('apply_rules', { problem: 'rules move it back and forth' })).toBe(
 			'rules move it back and forth'
 		);

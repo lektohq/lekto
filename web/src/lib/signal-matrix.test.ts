@@ -171,6 +171,55 @@ describe('matrixOf', () => {
 		expect(kinds(other)).toEqual(['names', 'other', 'names', 'silent']);
 	});
 
+	it('counts against a contact another the model names, not one the text only mentions', () => {
+		const source = (signal: string, said: object) => ({ signal, names: false, ...said });
+		const [row] = matrixOf(
+			verdict([
+				{
+					...contact,
+					candidates: [
+						{
+							value: BAKERY,
+							label: 'Muster Bäckerei',
+							contradicted: true,
+							sources: [source('signal_classifier', { names: true, score: 0.9, threshold: 0.8 })]
+						},
+						{
+							value: MUSTERVEREIN,
+							label: 'Jugendverein Muster e.V.',
+							contradicted: false,
+							sources: [source('signal_llm', { names: true })]
+						},
+						{
+							value: null,
+							label: 'Musterbank',
+							contradicted: false,
+							sources: [source('signal_facts', { named_in_text: true })]
+						}
+					]
+				}
+			]),
+			true,
+			JOHNS,
+			lookup,
+			john
+		);
+		expect(kinds(row)).toEqual(['contradicts', 'names', 'silent', 'other']);
+	});
+
+	it('says in the chip that the text names the contact, where no identifier proves it', () => {
+		const chip = (facts: object) => {
+			const sources = [
+				{ signal: 'signal_llm', names: true },
+				{ signal: 'signal_facts', names: false, ...facts }
+			];
+			const candidates = [{ ...contact.candidates[0], sources }];
+			return matrixOf(verdict([{ ...contact, candidates }]), true, JOHNS, lookup, john)[0].chip;
+		};
+		expect(chip({ named_in_text: true })).toBe(m.matrix_chip_named());
+		expect(chip({ named_in_text: false })).toBe(m.matrix_chip_signal_one());
+	});
+
 	it('shows what a person decided after the verdict as decided by hand', () => {
 		const decided = decidedBy(
 			confirmedEntry('judge', 3, 'uncertain', JOHN, { accepted: ['space'], entered: [], kept: [] }),

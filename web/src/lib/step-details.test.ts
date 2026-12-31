@@ -21,6 +21,7 @@ const BAKERY = '0199a6c4-0000-7000-8000-0000000000c1';
 const MUSTERVEREIN = '0199a6c4-0000-7000-8000-0000000000c2';
 const PAYSLIP = '0199a6c4-0000-7000-8000-0000000000e1';
 const ERIKA = '0199a6c4-0000-7000-8000-0000000000a1';
+const TOPIC = '0199a6c4-0000-7000-8000-0000000000b1';
 const lookup = lookupOf({
 	contacts: [
 		{ id: BAKERY, name: 'Muster Bäckerei' },
@@ -128,6 +129,20 @@ describe('step details', () => {
 		]);
 	});
 
+	it('names each kind of class, and draws no share past the whole bar', () => {
+		const groups = classifierRanks(
+			{ contacts: [[BAKERY, 1.0000002]], document_types: [], topics: [], spaces: [] },
+			lookup
+		);
+		expect(groups.map((group) => group.label)).toEqual([
+			m.signal_contacts(),
+			m.signal_document_types(),
+			m.signal_topics(),
+			m.signal_spaces()
+		]);
+		expect(groups[0].ranks).toEqual([{ name: 'Muster Bäckerei', share: 1, label: '100%' }]);
+	});
+
 	it('lists the similar documents with what they carry and how similar they are', () => {
 		const neighbours = neighbourList(
 			{
@@ -165,5 +180,20 @@ describe('step details', () => {
 		expect(facts.identifiers[0]).toMatch(/12345 → Muster Bäckerei$/);
 		expect(facts.unknown[0]).toMatch(/DE89 3704 0044 0532 0130 00$/);
 		expect(facts.persons).toEqual([m.signal_person_weak({ name: 'Jane Doe' })]);
+	});
+
+	it('names the topic an identifier stands at beside its contact', () => {
+		const topics = lookupOf({
+			...lookup,
+			tags: [{ id: TOPIC, name: 'Arbeit', path: ['Arbeit'], scope: 'topic' }]
+		});
+		const found = { kind: 'personnel_number', value: '12345', contact_id: BAKERY, topic_id: TOPIC };
+		expect(factsOf({ identifiers: [found] }, topics).identifiers).toEqual([
+			m.details_identifier_topic({
+				identifier: `${m.identifier_kind_personnel_number()} 12345`,
+				contact: 'Muster Bäckerei',
+				topic: 'Arbeit'
+			})
+		]);
 	});
 });
