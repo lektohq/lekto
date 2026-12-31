@@ -55,6 +55,24 @@ describe('SecretDialog', () => {
 		expect(onclose).not.toHaveBeenCalled();
 	});
 
+	it('gives the focus where it is told as it closes', async () => {
+		const row = document.createElement('button');
+		document.body.append(row);
+		const { rerender } = render(SecretDialog, {
+			secret: 'once',
+			title: 'Token',
+			description: '',
+			onclose: vi.fn(),
+			returnTo: row
+		});
+		const dialog = await screen.findByRole('dialog', { name: 'Token' });
+		await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+		await rerender({ secret: null });
+		await left('dialog');
+		await waitFor(() => expect(document.activeElement).toBe(row));
+		row.remove();
+	});
+
 	const question = () => screen.findByRole('alertdialog', { name: m.secret_unsaved_title() });
 
 	it('asks on Escape whether it is stored, and closes unasked once it was copied', async () => {

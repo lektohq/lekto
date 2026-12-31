@@ -217,6 +217,43 @@ describe('the page of a webhook', () => {
 		);
 	});
 
+	it('sends a test request, and shows it in the log', async () => {
+		const log = [deliveryOf()];
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/webhooks/hook': () => webhook,
+				'GET /api/v1/webhooks/hook/deliveries/summary': () => summary,
+				'GET /api/v1/webhooks/hook/deliveries': () => page(log, log.length),
+				'POST /api/v1/webhooks/hook/test': () => {
+					const test = { event_type: 'webhook.test', document_id: null, document: null };
+					log.unshift(deliveryOf({ id: 'd2', ...test }));
+					return log[0];
+				}
+			})
+		);
+		render(Page);
+		const tests = () => within(screen.getByRole('table')).queryAllByText(m.event_test());
+		await screen.findByRole('table');
+		expect(tests()).toHaveLength(0);
+		await userEvent.click(screen.getByRole('button', { name: m.webhook_test() }));
+		await waitFor(() => expect(tests()).toHaveLength(1));
+	});
+
+	it('offers a new secret only to a webhook that signs', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/webhooks/hook': () => webhookOf({ signed: false }),
+				'GET /api/v1/webhooks/hook/deliveries/summary': () => summary,
+				'GET /api/v1/webhooks/hook/deliveries': () => page([], 0)
+			})
+		);
+		render(Page);
+		expect(await screen.findByText(m.webhook_unsigned())).toBeTruthy();
+		expect(screen.queryByRole('button', { name: m.webhook_renew({ name: 'Test' }) })).toBeNull();
+	});
+
 	it('shows a new secret with the webhook it was made for, though the page shows another', async () => {
 		const other = webhookOf({ id: 'other', name: 'Archiv' });
 		const secret = held();

@@ -27,6 +27,7 @@ describe('how often webhook events come for one document', () => {
 		expect(volumeText('document.moved')).toBe(m.webhook_volume_rare());
 		expect(WEBHOOK_EVENT_TYPES.map(volumeLevel)).toContain(3);
 		expect([volumeLevel('document.filed'), volumeLevel('document.updated')]).toEqual([1, 2]);
+		expect(volumeLevel('document.lane_changed')).toBe(2);
 		expect(volumeLevel('document.node_completed')).toBe(3);
 	});
 
