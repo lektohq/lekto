@@ -41,13 +41,20 @@ class WakeupContract:
         A signal raised meanwhile (e.g. once the adapter connected) is consumed."""
         await signal.wait(NOT)
 
+    @pytest.mark.parametrize(
+        ("dedup_key", "coalesce_key"), [(None, None), ("a", None), (None, "a")]
+    )
     async def test_an_enqueued_job_signals_after_commit(
-        self, uow_factory: UnitOfWorkFactory, wakeup: Wakeup
+        self,
+        uow_factory: UnitOfWorkFactory,
+        wakeup: Wakeup,
+        dedup_key: str | None,
+        coalesce_key: str | None,
     ) -> None:
         signal = wakeup.subscribe(Channel.JOBS)
         await self.ready(wakeup, signal)
         assert not await signal.wait(NOT)
-        await enqueue(uow_factory)
+        await enqueue(uow_factory, dedup_key=dedup_key, coalesce_key=coalesce_key)
         assert await signal.wait(SOON)
         assert not await signal.wait(NOT)
 
