@@ -1,6 +1,7 @@
 // The jobs on the overview: what failed, whether a worker takes them, and asked again meanwhile.
 import { render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, inTurn, problem, type Route } from '#lib/testing/api.ts';
@@ -30,6 +31,20 @@ describe('SystemTile', () => {
 		render(SystemTile);
 		expect(await tile().findByText(m.jobs_worker_stale())).toBeTruthy();
 		expect(tile().queryByText(m.overview_jobs_ok())).toBeNull();
+	});
+
+	it('names each kind of which some failed with how many, and no other', async () => {
+		serve(() =>
+			jobsSummaryOf({ 'contacts.logo': { failed: 2, done: 10 }, 'search.index': { done: 40 } })
+		);
+		render(SystemTile);
+		await tile().findByText(m.overview_jobs_failed());
+		const kind = m.job_kind_contacts_logo();
+		expect(
+			tile()
+				.getAllByRole('listitem')
+				.map((item) => item.textContent?.trim())
+		).toEqual([m.overview_failed_kind({ kind, count: formatNumber(2) })]);
 	});
 
 	it('asks again every half minute, and no more once it is left', async () => {
