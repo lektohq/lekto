@@ -721,6 +721,20 @@ describe.each(INTAKE)('the page of $name, which runs', (page) => {
 		expect(await heading('Zuhause')).toBeTruthy();
 	});
 
+	it('reads the log anew once its dialog saved the channel', async () => {
+		const api = serve(page, {
+			...page.dialog,
+			[`PATCH ${page.api}/c1`]: () => page.channel('c1', FIRST.name)
+		});
+		render(Page);
+		await screen.findByRole('table');
+		expect(logReads(api, page)).toHaveLength(1);
+		const user = userEvent.setup();
+		await user.click(screen.getByRole('button', { name: m.edit_do() }));
+		await user.click(await screen.findByRole('button', { name: m.save() }));
+		await waitFor(() => expect(logReads(api, page)).toHaveLength(2));
+	});
+
 	it('drops what its dialog saved once another channel is shown', async () => {
 		const saved = Promise.withResolvers<object>();
 		const api = serve(page, {

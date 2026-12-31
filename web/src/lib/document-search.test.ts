@@ -61,7 +61,10 @@ describe('the documents a picker finds for what was typed', () => {
 		await elapseUntil(() => expect(shown).toEqual([null]));
 	});
 
-	it('shows nothing of a search that fails after the text was changed', async () => {
+	it.each([
+		['answers', () => searchPageOf([listedOf({ id: 'b', title: 'Mietvertrag' })])],
+		['fails', () => problem(503)]
+	])('shows nothing of a search that %s after the text was changed', async (_, answer) => {
 		const late = held();
 		const fetchMock = fakeApi({ 'POST /api/v1/documents/search': late.route });
 		vi.stubGlobal('fetch', fetchMock);
@@ -70,7 +73,7 @@ describe('the documents a picker finds for what was typed', () => {
 		await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS);
 		await elapseUntil(() => expect(late.asked).toBe(1));
 		stop?.();
-		late.answer(problem(503));
+		late.answer(answer());
 		await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS);
 		expect(shown).toEqual([]);
 	});

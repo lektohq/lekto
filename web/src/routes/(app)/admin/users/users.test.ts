@@ -300,6 +300,29 @@ describe('the deleted users', () => {
 		expect(failed).toHaveBeenCalledWith(m.reason_user_not_deleted({ username: 'mustermann' }));
 	});
 
+	it('keep the question open, and stay as read, where the API fails', async () => {
+		const failed = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		const api = fakeApi({
+			...masterData(),
+			'GET /api/v1/roles': () => ROLES,
+			'GET /api/v1/users': () => [...USERS, MUSTERMANN],
+			'POST /api/v1/users/u3/restore': () => problem(500, { detail: 'boom' })
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		await userEvent.click(
+			await screen.findByRole('button', { name: new RegExp(m.users_deleted_count({ count: '1' })) })
+		);
+		await userEvent.click(
+			screen.getByRole('button', { name: m.user_restore_named({ name: 'Mustermann' }) })
+		);
+		const dialog = await screen.findByRole('alertdialog');
+		await userEvent.click(within(dialog).getByRole('button', { name: m.user_restore() }));
+		await waitFor(() => expect(failed).toHaveBeenCalledExactlyOnceWith('boom'));
+		expect(dialog.dataset.state).toBe('open');
+		expect(calls(api).filter((call) => call === 'GET /api/v1/users')).toHaveLength(1);
+	});
+
 	it('hand the focus to the name of the one restored, their row being gone', async () => {
 		let restored = false;
 		vi.stubGlobal(

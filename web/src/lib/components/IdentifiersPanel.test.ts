@@ -501,6 +501,22 @@ describe('IdentifiersPanel', () => {
 		await waitFor(() => expect(testPage.state.identifier).toBeUndefined());
 	});
 
+	it('shows where the one it is open for stands, not an earlier one whose answer comes late', async () => {
+		const late = held();
+		serve({ [`GET /api/v1/identifiers/open/${DOMAIN.kind}/${DOMAIN.ref}`]: late.route });
+		const opened = ({ kind, ref }: OpenIdentifier) =>
+			goTo('/ui/admin/master-data?tab=identifiers', {}, { identifier: { kind, ref }, by: 'admin' });
+		opened(DOMAIN);
+		render(IdentifiersPanel);
+		await waitFor(() => expect(late.asked).toBe(1));
+		opened(CUSTOMER);
+		const dialog = await screen.findByRole('dialog');
+		expect(await within(dialog).findByText('Rechnung Oktober')).toBeTruthy();
+		late.answer({ identifier: DOMAIN, places: [] });
+		await settled();
+		expect(within(dialog).getByText('Rechnung Oktober')).toBeTruthy();
+	});
+
 	it('says of one the list does not show that it did not load, and loads it on another try', async () => {
 		let down = true;
 		serve({

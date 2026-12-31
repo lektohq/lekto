@@ -157,12 +157,23 @@ describe('PeriodInput', () => {
 		expect(onchange).not.toHaveBeenCalled();
 		expect(field.value).toBe('nächsten Monat');
 		expect(field.getAttribute('aria-invalid')).toBe('true');
-		expect(screen.getByText(m.field_period_unreadable())).toBeTruthy();
+		const why = screen.getByText(m.field_period_unreadable());
+		expect(field.getAttribute('aria-describedby')).toBe(why.id);
 		// Changing an end ends it.
 		const start = screen.getByLabelText(m.field_period_from_of({ name: NAME }));
 		await fireEvent.input(start, { target: { value: '2026-09-14' } });
 		expect(field.value).toBe('2026-09-14/2026-09-30');
 		expect(screen.queryByText(m.field_period_unreadable())).toBeNull();
+		expect(field.hasAttribute('aria-describedby')).toBe(false);
+	});
+
+	it('takes nothing in any of its fields while it is disabled', () => {
+		const september = { start: '2026-09-01', end: '2026-09-30' };
+		render(PeriodInput, { value: september, label: NAME, disabled: true });
+		for (const name of [m.field_period_from_of, m.field_period_to_of, m.field_period_notation_of]) {
+			const field = screen.getByLabelText(name({ name: NAME }));
+			expect((field as HTMLInputElement).disabled).toBe(true);
+		}
 	});
 
 	it('drops what was typed when the value comes again from outside, also the same period', async () => {

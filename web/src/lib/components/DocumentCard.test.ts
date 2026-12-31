@@ -9,7 +9,7 @@ import { listedOf } from '#lib/testing/documents.ts';
 import DocumentCard from './DocumentCard.svelte';
 import DocumentRow from './DocumentRow.svelte';
 import InboxMark from './InboxMark.svelte';
-import { lookupOf } from '#lib/testing/master-data.ts';
+import { lookupOf, memberOf } from '#lib/testing/master-data.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { sized, tooltipOf } from '#lib/testing/tooltip.ts';
 
@@ -172,6 +172,21 @@ describe('the archive', () => {
 		const document = listed({ document_date, created_at: '2026-03-04T10:00:00Z' });
 		const { container } = render(DocumentRow, { document, lookup: null });
 		expect(container.textContent).toContain(formatDate(shown));
+	});
+
+	it('names in a row the space of a document an admin is no member of, no other', () => {
+		signIn('admin', { id: 'admin' });
+		const lookup = lookupOf({
+			spaces: [
+				{ id: 's9', name: 'Buchhaltung' },
+				{ id: 's1', name: 'Haushalt', members: [memberOf('admin')] }
+			]
+		});
+		const foreign = render(DocumentRow, { document: listed({ space_id: 's9' }), lookup });
+		expect(screen.getByText('Buchhaltung')).toBeTruthy();
+		foreign.unmount();
+		render(DocumentRow, { document: listed({ space_id: 's1' }), lookup });
+		expect(screen.queryByText('Haushalt')).toBeNull();
 	});
 
 	it('shows no lane in a row, and what stands beside its link', () => {

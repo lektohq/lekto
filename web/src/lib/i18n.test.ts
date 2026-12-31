@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { getLocale, overwriteSetLocale, setLocale } from '#lib/paraglide/runtime.js';
 import {
 	browserZone,
+	changeLanguage,
 	formatDate,
 	formatDecimal,
 	formatList,
@@ -28,6 +29,19 @@ describe('regionalLocale', () => {
 
 	it('does not take a language that merely starts alike', () => {
 		expect(regionalLocale('de', ['dev-XX'])).toBe('de-DE');
+	});
+});
+
+describe('changeLanguage', () => {
+	it('chooses another language, and keeps no choice of the one shown already', () => {
+		const own = setLocale;
+		onTestFinished(() => overwriteSetLocale(own));
+		const chosen = vi.fn();
+		overwriteSetLocale(chosen);
+		changeLanguage(getLocale());
+		expect(chosen).not.toHaveBeenCalled();
+		changeLanguage('de');
+		expect(chosen).toHaveBeenCalledExactlyOnceWith('de');
 	});
 });
 

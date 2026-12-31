@@ -88,7 +88,8 @@ describe('the shortcuts of every page', () => {
 
 	it('let go of G with Esc, and wait for the key after Shift', () => {
 		press('g');
-		press('Escape');
+		// The page behind does not hear this Esc.
+		expect(press('Escape').defaultPrevented).toBe(true);
 		press('i');
 		expect(actions.go).not.toHaveBeenCalled();
 		press('g');

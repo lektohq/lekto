@@ -34,6 +34,8 @@ describe('field values', () => {
 			currency: 'EUR'
 		});
 		expect(toApi('number', '1.234')).toBe('1234');
+		// More than three digits before a dot are no group.
+		expect(toApi('number', '1234.567')).toBe('1234.567');
 		expect(toApi('number', '1.234.567,89')).toBe('1234567.89');
 		expect(toApi('number', '1 234,5')).toBe('1234.5');
 		expect(toApi('number', '-12,5')).toBe('-12.5');
@@ -44,6 +46,7 @@ describe('field values', () => {
 		// What fits no notation goes to the API as typed, which refuses it.
 		expect(toApi('number', '1.2.3')).toBe('1.2.3');
 		expect(toApi('number', '1.234,5.6')).toBe('1.234,5.6');
+		expect(toApi('number', "1.234'567,89")).toBe("1.234'567,89");
 		setLocale('en', { reload: false });
 		expect(toApi('number', '1,234.5')).toBe('1234.5');
 		expect(toApi('number', '1,234')).toBe('1234');

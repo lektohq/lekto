@@ -66,6 +66,15 @@ describe('search note', () => {
 		expect(note.slow).toBe(false);
 	});
 
+	it('calls no answer slow that is there in time', () => {
+		const note = new SearchNote();
+		note.waiting(true);
+		vi.advanceTimersByTime(SLOW_AFTER - 1);
+		note.waiting(false);
+		vi.advanceTimersByTime(SLOW_AFTER);
+		expect(note.slow).toBe(false);
+	});
+
 	it('changes nothing once disposed', () => {
 		const note = new SearchNote();
 		note.answered('Weihnachten', { mode: 'words', reason: timeout, meaning_pending: true });

@@ -117,6 +117,22 @@ describe('the editor of a field', () => {
 		});
 	});
 
+	it('requires a field of some types for these alone, whatever was chosen for every type', async () => {
+		open(NUMBER);
+		await userEvent.click(
+			await screen.findByRole('button', { name: new RegExp(`^${m.master_types()}`) })
+		);
+		await userEvent.click(screen.getByLabelText(m.field_def_scope_global()));
+		await userEvent.click(screen.getByRole('switch', { name: m.field_def_required_everywhere() }));
+		await userEvent.click(screen.getByLabelText(m.field_def_scope_some()));
+		await userEvent.click(screen.getByRole('button', { name: m.save() }));
+		expect(await sentTo(fetchMock, 'PATCH /api/v1/fields/f1')).toMatchObject({
+			document_type_ids: [INVOICE, REMINDER],
+			required: false,
+			required_document_type_ids: [INVOICE]
+		});
+	});
+
 	it('offers who may only create fields no template', async () => {
 		signIn('user', { roles: ['manage:fields_create'] });
 		open();
@@ -212,22 +228,22 @@ describe('the editor of a field', () => {
 
 	it('shows in a tab of its editor what people did with the values read for a field', async () => {
 		const amount = { amount: '227.90', currency: 'EUR' };
+		const latest = {
+			document_id: 'd1',
+			title: 'Hotelrechnung August',
+			document_date: '2026-08-14',
+			verdict: 'corrected',
+			decided_at: '2026-12-01T10:00:00Z',
+			read: amount,
+			kept: { ...amount, amount: '237.90' },
+			quote: 'Zwischensumme 227,90'
+		};
+		const taken = { ...latest, verdict: 'taken', kept: amount, quote: null };
 		serve({
 			'GET /api/v1/fields/f1/values': () => ({
 				since: new Date(Date.now() - 90 * DAY_MS).toISOString(),
 				counts: { taken: 7, corrected: 2 },
-				latest: [
-					{
-						document_id: 'd1',
-						title: 'Hotelrechnung August',
-						document_date: '2026-08-14',
-						verdict: 'corrected',
-						decided_at: '2026-12-01T10:00:00Z',
-						read: amount,
-						kept: { ...amount, amount: '237.90' },
-						quote: 'Zwischensumme 227,90'
-					}
-				]
+				latest: [latest, { ...taken, document_id: 'd2', title: 'Hotelrechnung Juli' }]
 			})
 		});
 		open(NUMBER);
@@ -244,11 +260,15 @@ describe('the editor of a field', () => {
 		const read = written.indexOf(formatMoney('227.90', 'EUR'));
 		expect(read).toBeGreaterThanOrEqual(0);
 		expect(written.indexOf(formatMoney('237.90', 'EUR'))).toBeGreaterThan(read);
-		expect(
+		// Each opens its document in the Beam, among those of the others.
+		await userEvent.click(
 			within(dialog).getByRole('button', {
-				name: m.beam_open_named({ title: 'Hotelrechnung August' })
+				name: m.beam_open_named({ title: 'Hotelrechnung Juli' })
 			})
-		).toBeTruthy();
+		);
+		expect(vi.mocked(goto).mock.lastCall?.[1]).toMatchObject({
+			state: { beam: { ids: ['d1', 'd2'], index: 1, from: 'Rechnungsnummer' } }
+		});
 	});
 
 	it('shows the values of the field the editor is open for, not of an earlier one', async () => {

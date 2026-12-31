@@ -22,6 +22,11 @@ describe('the words of a notification', () => {
 			title: '5 documents wait for you',
 			body: '4 new since the last notification'
 		});
+		// A single one is what the title says.
+		expect(pushText(payload('waiting', { count: 1, new: 1, titles: [] }))).toEqual({
+			title: 'Ein Dokument wartet auf Dich',
+			body: ''
+		});
 	});
 
 	it('words what a rule notifies of: one document as the rule wrote it, several counted', () => {
@@ -149,10 +154,11 @@ describe('the data of a push', () => {
 		expect(pushPayload(json(sent), '/ui')).toEqual(sent);
 	});
 
-	it('is the test notification without data or with data that is no JSON', () => {
+	it('is the test notification without data or with data that is no JSON or no object', () => {
 		const test = { kind: 'test', params: {}, url: '/ui/', badge: null, tag: null, locale: 'en' };
 		expect(pushPayload(null, '/ui')).toEqual(test);
-		expect(pushPayload(json(undefined), '/ui')).toEqual(test);
+		for (const other of [undefined, 'waiting', 7])
+			expect(pushPayload(json(other), '/ui')).toEqual(test);
 		const broken = {
 			json: () => {
 				throw new SyntaxError('no JSON');

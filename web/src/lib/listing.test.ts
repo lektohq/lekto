@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import openapi from '../../openapi.json';
+import { m } from '#lib/paraglide/messages.js';
 import { NO_FILTERS } from './filters.ts';
 import {
 	byMonth,
@@ -15,6 +16,7 @@ import {
 	rememberedLayout,
 	SORTABLE_TYPES,
 	sortFieldOf,
+	sortLabel,
 	sortOf
 } from './listing.ts';
 import { withoutStorage } from '#lib/testing/browser.ts';
@@ -178,6 +180,19 @@ describe('the months of the document view', () => {
 			['', 3, 1]
 		]);
 		expect(byMonth(items, 'title', (item) => item)).toEqual([{ month: null, start: 0, items }]);
+	});
+});
+
+describe('the name of a sort by a field', () => {
+	it.each([
+		['number', m.sort_field_asc_number, m.sort_field_desc_number],
+		['amount', m.sort_field_asc_number, m.sort_field_desc_number],
+		['date', m.sort_field_asc_date, m.sort_field_desc_date],
+		['period', m.sort_field_asc_date, m.sort_field_desc_date]
+	] as const)('says which way it goes: %s', (data_type, up, down) => {
+		const field = { name: 'Muster', data_type };
+		expect(sortLabel('field', field)).toBe(up({ field: 'Muster' }));
+		expect(sortLabel('-field', field)).toBe(down({ field: 'Muster' }));
 	});
 });
 

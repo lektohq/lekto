@@ -1,8 +1,12 @@
 import { render, screen } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { m } from '#lib/paraglide/messages.js';
 import MultiPicker from './MultiPicker.svelte';
 
-const options = Array.from({ length: 5 }, (_, n) => ({ value: `f${n}`, label: `Ordner ${n}` }));
+const folders = (length: number) =>
+	Array.from({ length }, (_, n) => ({ value: `f${n}`, label: `Ordner ${n}` }));
+const options = folders(5);
 const box = (label: string) => screen.getByRole('checkbox', { name: label }) as HTMLInputElement;
 
 describe('MultiPicker', () => {
@@ -37,5 +41,24 @@ describe('MultiPicker', () => {
 		expect(
 			screen.getAllByRole('checkbox').every((each) => !(each as HTMLInputElement).disabled)
 		).toBe(true);
+	});
+
+	it('finds one of a longer list by its words, and has no search for a short one', async () => {
+		const props = { selected: [], onchange: vi.fn(), label: 'Ordner' };
+		const { rerender } = render(MultiPicker, { ...props, options });
+		expect(screen.queryByRole('searchbox')).toBeNull();
+		await rerender({ options: folders(7) });
+		await userEvent.type(screen.getByRole('searchbox', { name: m.rule_filter() }), '6 ordner');
+		expect(screen.getAllByRole('checkbox')).toEqual([box('Ordner 6')]);
+	});
+
+	it('keeps a chosen one the list does not hold, named as unknown, until it is removed', async () => {
+		const onchange = vi.fn();
+		render(MultiPicker, { options, selected: ['gone', 'f1'], onchange, label: 'Ordner' });
+		expect(screen.getByText(m.rule_unknown())).toBeTruthy();
+		await userEvent.click(
+			screen.getByRole('button', { name: m.rule_remove_value({ name: m.rule_unknown() }) })
+		);
+		expect(onchange).toHaveBeenCalledExactlyOnceWith(['f1']);
 	});
 });

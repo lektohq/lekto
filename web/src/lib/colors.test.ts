@@ -7,6 +7,7 @@ import {
 	chipStyle,
 	contrast,
 	GROUND_SHARE,
+	hexOf,
 	isHex,
 	isPalette,
 	mix,
@@ -150,6 +151,11 @@ describe('colors', () => {
 		expect(writingShare('#ffffff', 'light')).toBeLessThan(0.7);
 		// A middle colour keeps the preview's share.
 		expect(writingShare('#b45309', 'light')).toBe(0.7);
+	});
+
+	it('reads a typed colour in either case, with or without its #', () => {
+		for (const text of ['#12ab3f', '12AB3F', ' #12AB3f ']) expect(hexOf(text)).toBe('#12ab3f');
+		expect(hexOf('#12ab3')).toBeNull();
 	});
 
 	it('names the chip colours as a style', () => {

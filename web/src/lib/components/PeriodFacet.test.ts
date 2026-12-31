@@ -189,6 +189,23 @@ describe('the axis of the years', () => {
 		expect(bars()[0].dataset.year).toBe(String(YEAR - 19));
 		expect(bars()[0].querySelector('span')?.getAttribute('style')).toContain('height: 2px');
 	});
+
+	it('names its first and its last year, from nine years on the middle one too', () => {
+		const named = (count: number) => {
+			const { unmount } = render(PeriodFacet, {
+				years: years(count),
+				undated: 0,
+				period: NO_PERIOD,
+				showCounts: true,
+				onchange: vi.fn()
+			});
+			const found = years(count).filter(({ year }) => screen.queryByText(String(year)));
+			unmount();
+			return found.map(({ year }) => year);
+		};
+		expect(named(8)).toEqual([YEAR, YEAR - 7]);
+		expect(named(9)).toEqual([YEAR, YEAR - 4, YEAR - 8]);
+	});
 });
 
 describe('the bars "Früher" and "Später" beyond a long gap', () => {
@@ -486,6 +503,7 @@ describe('the bars "Früher" and "Später" beyond a long gap', () => {
 			// Both on one year: a move to "Später" moves the end.
 			await drag(year.to, [4]);
 			expect(year.onchange).toHaveBeenLastCalledWith(span(YEAR - 1, YEAR + 10));
+			year.onchange.mockClear();
 			year.to.focus();
 			await userEvent.setup().keyboard('{End}');
 			expect(year.onchange).toHaveBeenLastCalledWith(span(YEAR - 1, YEAR + 10));
@@ -531,6 +549,7 @@ describe('the bars "Früher" and "Später" beyond a long gap', () => {
 			// Both on one year: a move to "Früher" moves the start.
 			await drag(year.from, [0]);
 			expect(year.onchange).toHaveBeenLastCalledWith(span(YEAR - 10, YEAR - 2));
+			year.onchange.mockClear();
 			year.from.focus();
 			await userEvent.setup().keyboard('{Home}');
 			expect(year.onchange).toHaveBeenLastCalledWith(span(YEAR - 10, YEAR - 2));
@@ -663,10 +682,15 @@ describe('PeriodFacet in the filter bar', () => {
 
 	it('chooses the years from one to another with a tap on a second year', async () => {
 		const user = userEvent.setup();
-		const { onchange } = panel({ ...NO_FILTERS, ...yearPeriod(2025) });
+		const { onchange, rerender } = panel({ ...NO_FILTERS, ...yearPeriod(2025) });
 		const period = section(m.facet_period());
 		await user.click(within(period).getByRole('button', { name: /^2026/ }));
 		const span = { dateFrom: yearPeriod(2025).dateFrom, dateTo: yearPeriod(2026).dateTo };
+		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, ...span, period: null });
+		// The same from the later to the earlier one.
+		onchange.mockClear();
+		await rerender({ filters: { ...NO_FILTERS, ...yearPeriod(2026) } });
+		await user.click(within(period).getByRole('button', { name: /^2025/ }));
 		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, ...span, period: null });
 	});
 

@@ -1,9 +1,11 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { userEvent } from '@testing-library/user-event';
+import { userPrefersMode } from 'mode-watcher';
 import { createRawSnippet, tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LANGUAGE_NAMES, locales } from '#lib/i18n.ts';
+import { getLocale, LANGUAGE_NAMES, locales } from '#lib/i18n.ts';
 import { summaryOf } from '#lib/testing/documents.ts';
-import { openMenu, takeFromMenu } from '#lib/testing/layers.ts';
+import { left, openMenu, takeFromMenu } from '#lib/testing/layers.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { badgeLabel, inbox } from '#lib/inbox.svelte.ts';
 import { offerPageSearch } from '#lib/page-search.ts';
@@ -247,6 +249,44 @@ describe('AppShell', () => {
 		expect(within(sheet).getByRole('button', { name: m.sign_out() })).toBeTruthy();
 		// Not in the phone's layout: no way to the keyboard shortcuts.
 		expect(within(sheet).queryByText(m.shortcuts_title())).toBeNull();
+	});
+
+	it('closes the sheet on the way to an area or to the settings', async () => {
+		phone.override(true);
+		signIn('user');
+		render(AppShell, { children });
+		const sheet = async () => {
+			await userEvent.click(screen.getByRole('button', { name: m.nav_open() }));
+			return within(await screen.findByRole('dialog', { name: m.nav_main() }));
+		};
+		const documents = (await sheet()).getByRole('link', { name: m.nav_documents() });
+		documents.addEventListener('click', (event) => event.preventDefault());
+		await userEvent.click(documents);
+		await left('dialog');
+		await userEvent.click((await sheet()).getByRole('button', { name: SETTINGS.label() }));
+		await left('dialog');
+		expect(goto).toHaveBeenLastCalledWith(href(SETTINGS));
+	});
+
+	it('takes the theme and the language chosen in the sheet on a phone', async () => {
+		phone.override(true);
+		signIn('user');
+		const reload = vi.fn();
+		vi.stubGlobal('location', { ...window.location, reload });
+		render(AppShell, { children });
+		await userEvent.click(screen.getByRole('button', { name: m.nav_open() }));
+		const sheet = await screen.findByRole('dialog');
+		const press = (name: string) => userEvent.click(within(sheet).getByRole('button', { name }));
+		await press(m.theme_dark());
+		expect(userPrefersMode.current).toBe('dark');
+		await press(m.theme_system());
+		expect(userPrefersMode.current).toBe('system');
+		expect(reload).not.toHaveBeenCalled();
+		// The page loads anew in the language.
+		const other = locales.find((locale) => locale !== getLocale())!;
+		await press(LANGUAGE_NAMES[other]);
+		expect(getLocale()).toBe(other);
+		expect(reload).toHaveBeenCalledOnce();
 	});
 
 	it('leads to the keyboard shortcuts from the account menu on a tablet', async () => {

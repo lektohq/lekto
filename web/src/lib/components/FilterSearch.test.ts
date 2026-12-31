@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { NO_FILTERS, yearPeriod } from '#lib/filters.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { fakeApi, held, problem } from '#lib/testing/api.ts';
@@ -56,6 +56,24 @@ describe('FilterSearch', () => {
 		await user.keyboard('{Enter}');
 		expect(onchange.mock.calls).toEqual([[{ ...NO_FILTERS, contacts: ['nord'] }]]);
 		expect((field() as HTMLInputElement).value).toBe('');
+	});
+
+	it('moves the mark on from the last to the first and back, new words to the first', async () => {
+		const user = userEvent.setup();
+		panel();
+		await user.type(field(), 'o');
+		const options = screen.getAllByRole('option');
+		const marked = () => screen.getByRole('option', { selected: true });
+		await user.keyboard('{ArrowUp}');
+		expect(marked()).toBe(options.at(-1));
+		await user.keyboard('{ArrowDown}');
+		expect(marked()).toBe(options[0]);
+		await user.keyboard('{ArrowDown}');
+		expect(marked().textContent).toContain('Nord');
+		await user.keyboard('r');
+		const fewer = screen.getAllByRole('option');
+		expect(fewer).toHaveLength(2);
+		expect(marked()).toBe(fewer[0]);
 	});
 
 	it('chooses a group, a year or lets a chosen value go', async () => {
@@ -306,6 +324,21 @@ describe('FilterSearch', () => {
 		await user.keyboard('{Escape}');
 		expect((field() as HTMLInputElement).value).toBe('');
 		expect(screen.getByRole('group', { name: m.facet_contact() })).toBeTruthy();
+	});
+
+	it('takes Escape for its words alone, not for the sheet around it as well', async () => {
+		const user = userEvent.setup();
+		panel();
+		await user.type(field(), 'nord');
+		// Where a sheet listens for it.
+		const around = vi.fn();
+		document.addEventListener('keydown', around);
+		onTestFinished(() => document.removeEventListener('keydown', around));
+		await user.keyboard('{Escape}');
+		expect((field() as HTMLInputElement).value).toBe('');
+		expect(around).not.toHaveBeenCalled();
+		await user.keyboard('{Escape}');
+		expect(around).toHaveBeenCalledOnce();
 	});
 
 	it('takes the focus with the key F, not while one types', async () => {

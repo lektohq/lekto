@@ -87,6 +87,8 @@ describe('icons', () => {
 		expect(searchIcons('Auto').names.slice(0, 2)).toEqual(['car', 'car-front']);
 		expect(searchIcons('car').names.slice(0, 2)).toEqual(['car', 'car-front']);
 		expect(searchIcons('heart pulse').names[0]).toBe('heart-pulse');
+		// The icon of that very name comes before one offered earlier that has the word too.
+		expect(searchIcons('calendar').names.slice(0, 2)).toEqual(['calendar', 'calendar-clock']);
 		expect(searchIcons('Steuer').names).toContain('calculator');
 		// Beyond the ones offered first, every Lucide icon by its name.
 		expect(searchIcons('rocket').names).toContain('rocket');

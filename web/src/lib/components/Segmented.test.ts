@@ -49,6 +49,24 @@ describe('Segmented', () => {
 		expect(onchange).not.toHaveBeenCalled();
 	});
 
+	it('says how much an option holds, also that it holds nothing', () => {
+		render(Segmented, {
+			label: 'Source',
+			value: 'all',
+			options: [
+				{ value: 'all', label: 'All', count: 3 },
+				{ value: 'learned', label: 'Learned', count: 0 },
+				{ value: 'own', label: 'Own' }
+			]
+		});
+		const said = screen.getAllByRole('button').map((button) => button.textContent);
+		expect(said.map((text) => text?.replace(/\s+/g, ' ').trim())).toEqual([
+			'All 3',
+			'Learned 0',
+			'Own'
+		]);
+	});
+
 	it('says on hover what more there is to say of an option', async () => {
 		render(Segmented, {
 			label: 'Grouping',

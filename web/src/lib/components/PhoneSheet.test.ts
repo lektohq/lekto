@@ -12,23 +12,36 @@ const children = createRawSnippet(() => ({ render: () => '<p>Was es anbietet</p>
 
 function sheet(fit = false) {
 	const onOpenChange = vi.fn();
-	render(PhoneSheet, { open: true, title: 'Kontakt wählen', fit, onOpenChange, close, children });
+	const { rerender } = render(PhoneSheet, {
+		open: true,
+		title: 'Kontakt wählen',
+		fit,
+		onOpenChange,
+		close,
+		children
+	});
 	const dialog = screen.getByRole('dialog', { name: 'Kontakt wählen' });
 	// The handle and the title row: what a finger pulls.
 	const head = dialog.querySelector('[role="presentation"]') as HTMLElement;
-	return { onOpenChange, dialog, head };
+	return { onOpenChange, dialog, head, rerender };
 }
 
-/** A pull of the head by `distance` px, `ms` long: the clock moves between the events. */
-function pull(target: Element, distance: number, ms = 400) {
+/** A pull of the head by `distance` px, `ms` long: the clock moves between the events. The first
+ * finger lets go at its end, unless told otherwise. */
+function pull(
+	target: Element,
+	distance: number,
+	ms = 400,
+	{ isPrimary = true, end = 'pointerup' } = {}
+) {
 	const fire = (type: string, y: number) =>
-		target.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, clientY: y }));
+		target.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary, clientY: y }));
 	fire('pointerdown', 100);
 	vi.advanceTimersByTime(ms / 2);
 	fire('pointermove', 100 + distance / 2);
 	vi.advanceTimersByTime(ms / 2);
 	fire('pointermove', 100 + distance);
-	fire('pointerup', 100 + distance);
+	fire(end, 100 + distance);
 }
 
 // Time as events see it is faked; timers run, so that the sheet can leave.
@@ -87,14 +100,38 @@ describe('PhoneSheet', () => {
 		await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
 	});
 
-	it('springs back from a short, slow pull', async () => {
+	it('stands in its place again when it opens after a pull', async () => {
+		// As high as it slides out.
+		vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600);
+		const { dialog, head, rerender } = sheet();
+		pull(head, 160);
+		await waitFor(() => expect(dialog.style.transform).toBe('translateY(600px)'));
+		await left('dialog');
+		await rerender({ open: false });
+		await rerender({ open: true });
+		expect(screen.getByRole('dialog').getAttribute('style') ?? '').not.toContain('transform');
+	});
+
+	it.each([
+		['let go', 'pointerup'],
+		['taken over by the browser', 'pointercancel']
+	])('springs back from a short, slow pull, %s', async (_, end) => {
 		fakeTime();
 		const { onOpenChange, dialog, head } = sheet();
-		pull(head, 40, 800);
+		pull(head, 40, 800, { end });
 		await elapse(1000);
 		expect(onOpenChange).not.toHaveBeenCalled();
 		expect(dialog.style.transform).toBe('');
 		expect(screen.getByRole('dialog')).toBe(dialog);
+	});
+
+	it('follows one finger, not a second one', async () => {
+		fakeTime();
+		const { onOpenChange, dialog, head } = sheet();
+		pull(head, 160, 400, { isPrimary: false });
+		await elapse(1000);
+		expect(onOpenChange).not.toHaveBeenCalled();
+		expect(dialog.style.transform).toBe('');
 	});
 
 	it('leaves a tap on its close button to the button', async () => {

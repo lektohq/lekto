@@ -39,6 +39,8 @@ describe('FilterDialog', () => {
 		expect(
 			within(head).queryByText(m.filter_dialog_count({ count: formatNumber(12345) }))
 		).toBeNull();
+		await shown.rerender({ count: 0 });
+		expect(within(head).getByText(m.filter_dialog_count({ count: '0' }))).toBeTruthy();
 	});
 
 	it('clears the choice of its kind only while one stands, and closes with "Done"', async () => {

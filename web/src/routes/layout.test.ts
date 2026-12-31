@@ -2,7 +2,7 @@
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { render, screen, waitFor } from '@testing-library/svelte';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { createRawSnippet, tick } from 'svelte';
 import { goto } from '$app/navigation';
 import { startAppUpdates } from '#lib/app-update.ts';
@@ -10,6 +10,7 @@ import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
 import { refValue } from '#lib/fact-refs.svelte.ts';
 import { home, loginHref } from '#lib/navigation.ts';
+import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
 import { recheckSession, session } from '#lib/session.svelte.ts';
 import { fakeApi, problem, noAnswer } from '#lib/testing/api.ts';
 import { entryNumber, openPage, pressBack } from '#lib/testing/back.ts';
@@ -86,6 +87,15 @@ it('watches for new versions and goes where a tapped notification leads', async 
 	container.dispatchEvent(tap);
 	await waitFor(() => expect(goto).toHaveBeenCalledWith('/ui/documents/d1'));
 	expect(port.postMessage).toHaveBeenCalledWith({ taken: true });
+});
+
+it('names the language of its texts on the page, for a screen reader', async () => {
+	const before = getLocale();
+	onTestFinished(() => void setLocale(before, { reload: false }));
+	void setLocale('de', { reload: false });
+	render(Root, { children: createRawSnippet(() => ({ render: () => '<p>Seite</p>' })) });
+	await tick();
+	expect(document.documentElement.lang).toBe('de');
 });
 
 it('has the back button close what is open over the entry shown, of a page or of a state of it', async () => {

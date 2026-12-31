@@ -72,6 +72,47 @@ describe('SearchSelect', () => {
 		expect(within(sheet).queryByRole('option', { name: 'Nord Muster Versicherung' })).toBeNull();
 	});
 
+	it('finds an option by its second line too', async () => {
+		phone.override(true);
+		const user = userEvent.setup();
+		const options = [
+			{ value: 't1', label: 'Zahnarzt', hint: 'Gesundheit › Zahnarzt' },
+			{ value: 't2', label: 'Miete', hint: 'Wohnung › Miete' }
+		];
+		const { trigger } = field({ options, value: '' });
+		await user.click(trigger);
+		const sheet = await screen.findByRole('dialog', { name: 'Choose a contact' });
+		await user.type(within(sheet).getByLabelText(m.assignment_search()), 'wohnung');
+		const found = within(sheet).getAllByRole('option');
+		expect(found.map((option) => option.dataset.value)).toEqual(['t2']);
+	});
+
+	it('opens with an empty search again after it closed without a choice, the chosen one checked', async () => {
+		const user = userEvent.setup();
+		const { trigger } = field();
+		await user.click(trigger);
+		await user.type(await screen.findByLabelText(m.assignment_search()), 'stadt');
+		await user.keyboard('{Escape}');
+		await left('listbox');
+		await user.click(trigger);
+		const search = await screen.findByLabelText<HTMLInputElement>(m.assignment_search());
+		expect(search.value).toBe('');
+		const options = screen.getAllByRole('option', { hidden: true });
+		expect(
+			options.map((option) => [option.textContent?.trim(), option.querySelector('svg') !== null])
+		).toEqual([
+			['No contact', false],
+			['Stadtwerke', false],
+			['Nord Muster Versicherung', true]
+		]);
+	});
+
+	it('is described by the error that makes it invalid', () => {
+		const { trigger } = field({ 'aria-invalid': true, 'aria-describedby': 'contact-error' });
+		expect(trigger.getAttribute('aria-invalid')).toBe('true');
+		expect(trigger.getAttribute('aria-describedby')).toBe('contact-error');
+	});
+
 	it('shows the chosen one, finds one by what it is also called, and clears', async () => {
 		const user = userEvent.setup();
 		const { onchange, trigger } = field();

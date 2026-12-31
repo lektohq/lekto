@@ -23,6 +23,13 @@ describe('CardFields', () => {
 		expect(container.textContent).toContain('Fällig am:');
 	});
 
+	it('marks a deadline that is due soon with an icon too, a later one with none', () => {
+		const icon = (day: string) =>
+			render(CardFields, { lines: [pay(day)] }).container.querySelector('svg');
+		expect(icon('2026-10-22')).not.toBeNull();
+		expect(icon('2026-12-15')).toBeNull();
+	});
+
 	it('reads the day out with the words, in no tooltip, the line kept', () => {
 		const { container } = render(CardFields, { lines: [pay('2026-10-16')] });
 		const day = screen.getByText(short('2026-10-16'), { exact: false });

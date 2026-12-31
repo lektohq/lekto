@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { setLocale } from '#lib/paraglide/runtime.js';
 import {
 	closeWaiting,
@@ -6,6 +6,7 @@ import {
 	currentSubscription,
 	leaveDevice,
 	notificationsBlocked,
+	pushSupport,
 	settleSubscription,
 	subscribe,
 	switchDeviceOff,
@@ -48,6 +49,18 @@ describe('this device', () => {
 			'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0 Safari/537.36 Edg/140.0'
 		);
 		expect(deviceName()).toBe('Windows · Edge');
+		agent('Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0');
+		expect(deviceName()).toBe('Linux · Firefox');
+	});
+
+	it('asks for the app on the Home Screen first on an iPhone, where only it gets them', () => {
+		pushBrowser(null);
+		agent('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15', 5);
+		expect(pushSupport()).toBe('install-first');
+		// What Safari says in the app from the Home Screen.
+		Object.defineProperty(navigator, 'standalone', { value: true, configurable: true });
+		onTestFinished(() => void Reflect.deleteProperty(navigator, 'standalone'));
+		expect(pushSupport()).toBe('ready');
 	});
 
 	it('says where to allow notifications again in this browser', () => {
@@ -94,6 +107,11 @@ describe('this device', () => {
 		expect(changed).toHaveBeenCalledTimes(2);
 		vi.stubGlobal('Notification', { permission: 'granted' });
 		expect(notificationsBlocked()).toBe(false);
+		// Going away changes nothing yet.
+		const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+		document.dispatchEvent(new Event('visibilitychange'));
+		expect(changed).toHaveBeenCalledTimes(2);
+		visibility.mockReturnValue('visible');
 		stop();
 		window.dispatchEvent(new Event('focus'));
 		expect(changed).toHaveBeenCalledTimes(2);
@@ -128,9 +146,11 @@ describe('a subscription of an earlier server key', () => {
 		vi.stubGlobal('navigator', {
 			userAgent: 'test',
 			serviceWorker: {
-				getRegistration: async () => ({
-					pushManager: { getSubscription: async () => current, subscribe: subscribing }
-				})
+				// The worker of the app's scope, `/ui/`.
+				getRegistration: async (address: string) =>
+					address.startsWith('/ui/')
+						? { pushManager: { getSubscription: async () => current, subscribe: subscribing } }
+						: undefined
 			}
 		});
 		return { held, made, subscribing };
@@ -165,8 +185,30 @@ describe('a subscription of an earlier server key', () => {
 		browserSubscribed(OLD);
 		expect(await currentSubscription(NEW)).toBeNull();
 		expect((await currentSubscription(OLD))?.endpoint).toBe(ENDPOINT);
+		// A key that only begins like the own is another.
+		expect(await currentSubscription('AQIDBA')).toBeNull();
 		// Without a key to compare with, the subscription as it is.
 		expect((await currentSubscription())?.endpoint).toBe(ENDPOINT);
+	});
+});
+
+describe('switching notifications on', () => {
+	it('subscribes only once the person said yes, not where the question is left open', async () => {
+		const { current } = pushBrowser(null);
+		for (const answer of ['default', 'denied']) {
+			vi.stubGlobal('Notification', { requestPermission: async () => answer });
+			expect(await subscribe('AQID'), answer).toBe('denied');
+		}
+		expect(current()).toBeNull();
+	});
+
+	it('is not possible without a service worker, though the person said yes', async () => {
+		vi.stubGlobal('Notification', { requestPermission: async () => 'granted' });
+		vi.stubGlobal('navigator', {
+			userAgent: 'test',
+			serviceWorker: { getRegistration: async () => undefined }
+		});
+		expect(await subscribe('AQID')).toBe('unavailable');
 	});
 });
 

@@ -181,6 +181,30 @@ describe('Beam', () => {
 		expect(await stepStands()).toBe(true);
 	});
 
+	it('gives the focus back to what opened it, closed by a tap beside it too', async () => {
+		const opener = document.createElement('button');
+		document.body.append(opener);
+		onTestFinished(() => opener.remove());
+		goTo(LIST);
+		render(Beam);
+		opener.focus();
+		goTo(LIST, {}, { beam: beam(0) });
+		const sheet = await screen.findByRole('dialog', { name: 'Stromrechnung März' });
+		await waitFor(() => expect(document.activeElement).toBe(sheet));
+		vi.mocked(goto).mockClear();
+		await userEvent.pointer({
+			keys: '[MouseLeft]',
+			target: document.querySelector('[data-slot="sheet-overlay"]')!,
+			coords: { clientX: 5, clientY: 5 }
+		});
+		// The tap took the focus out of the sheet, which closes with its entry.
+		expect(document.activeElement).toBe(document.body);
+		await waitFor(() => expect(goto).toHaveBeenCalledOnce());
+		goTo(LIST);
+		await left('dialog');
+		await waitFor(() => expect(document.activeElement).toBe(opener));
+	});
+
 	it('pages no further than the last document', async () => {
 		goTo(LIST, {}, { beam: beam(1) });
 		render(Beam);

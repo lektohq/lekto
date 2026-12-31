@@ -1,3 +1,4 @@
+import Bookmark from '@lucide/svelte/icons/bookmark';
 import Folder from '@lucide/svelte/icons/folder';
 import Mail from '@lucide/svelte/icons/mail';
 import { describe, expect, it } from 'vitest';
@@ -125,8 +126,9 @@ describe('the conditions of the filters', () => {
 
 	it.each([
 		['mail_sender', Mail],
-		['folder_filename', Folder]
-	] as const)('mark a condition on %s with the icon of its source', (field, icon) => {
+		['folder_filename', Folder],
+		['lens', Bookmark]
+	] as const)('mark a condition on %s with the icon of what it looks at', (field, icon) => {
 		const node = { ...newFilterCondition(), field } as FilterNode;
 		expect(conditionIcon(node, lookup)).toBe(icon);
 	});

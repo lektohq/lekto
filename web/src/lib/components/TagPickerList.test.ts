@@ -38,6 +38,25 @@ describe('TagPickerList', () => {
 		expect(onpicked).toHaveBeenCalledTimes(1);
 	});
 
+	it('moves the choice of a topic by the keys without telling that it is made', async () => {
+		const user = userEvent.setup();
+		const onpicked = vi.fn();
+		const onchange = vi.fn();
+		render(TagPickerList, {
+			title: 'Themen',
+			scope: 'topic',
+			tags,
+			selected: ['t1'],
+			onchange,
+			onpicked,
+			single: true
+		});
+		screen.getByRole('radio', { name: 'Wohnung' }).focus();
+		await user.keyboard('{ArrowDown}');
+		expect(onchange).toHaveBeenCalledExactlyOnceWith(['t2']);
+		expect(onpicked).not.toHaveBeenCalled();
+	});
+
 	it('tells nothing for the change of the topic chosen already', async () => {
 		// The click told the topic and the caller chose it before the change arrives.
 		const onchange = vi.fn();

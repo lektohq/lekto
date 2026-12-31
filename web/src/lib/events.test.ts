@@ -82,6 +82,13 @@ describe('event stream', () => {
 		expect(source.closed).toBe(false);
 	});
 
+	it('opens one stream, however often it is started', () => {
+		events.start(() => {});
+		const source = FakeEventSource.last;
+		events.start(() => {});
+		expect(FakeEventSource.last).toBe(source);
+	});
+
 	it('reports a stream the browser gave up on', () => {
 		const closed = vi.fn();
 		events.start(closed);

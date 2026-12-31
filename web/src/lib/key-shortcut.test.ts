@@ -41,9 +41,11 @@ describe('a shortcut of one key', () => {
 	});
 
 	it('leaves a key to whoever types or took it, and a keydown without a key', () => {
-		const body = html('<input /><textarea></textarea><select></select><button>Mehr</button>');
-		for (const tag of ['input', 'textarea', 'select']) {
-			expect(isShortcut(press(body.querySelector(tag)!), SHORTCUTS.filters)).toBe(false);
+		const body = html(
+			'<input /><textarea></textarea><select></select><p contenteditable="plaintext-only"></p><button>Mehr</button>'
+		);
+		for (const tag of ['input', 'textarea', 'select', 'p']) {
+			expect(isShortcut(press(body.querySelector(tag)!), SHORTCUTS.filters), tag).toBe(false);
 		}
 		const button = body.querySelector('button')!;
 		const taken = (event: Event) => event.preventDefault();
@@ -93,6 +95,10 @@ describe('a shortcut of one key', () => {
 		expect(reaches('<button role="combobox" aria-expanded="true" id="at">Feld</button>')).toBe(
 			false
 		);
+		// Nor at the button of an open menu.
+		expect(reaches('<button aria-haspopup="menu" aria-expanded="true" id="at">Mehr</button>')).toBe(
+			false
+		);
 		// The page's body while a modal dialog is open.
 		expect(reaches(dialog(''))).toBe(false);
 		expect(reaches('')).toBe(true);
@@ -115,9 +121,14 @@ describe('a shortcut of one key', () => {
 		expect(
 			isShortcut(press(button, { ...hash, ctrlKey: true, altKey: true }), SHORTCUTS.documentDelete)
 		).toBe(true);
-		expect(
-			isShortcut(press(button, { ...hash, modifierAltGraph: true }), SHORTCUTS.documentDelete)
-		).toBe(true);
+		// Other systems tell AltGr by its name, beside Alt or alone.
+		for (const altKey of [false, true])
+			expect(
+				isShortcut(
+					press(button, { ...hash, altKey, modifierAltGraph: true }),
+					SHORTCUTS.documentDelete
+				)
+			).toBe(true);
 		expect(isShortcut(press(button, { ...hash, ctrlKey: true }), SHORTCUTS.documentDelete)).toBe(
 			false
 		);
@@ -160,10 +171,10 @@ describe('a shortcut of one key', () => {
 		const button = html('<button>Mehr</button>').querySelector('button')!;
 		expect(isShortcut(press(button, { key: 'x', repeat: true }), SHORTCUTS.listChoose)).toBe(false);
 		expect(isShortcut(press(button, { key: '?', repeat: true }), SHORTCUTS.help)).toBe(false);
-		expect(isShortcut(press(button, { key: 'j', repeat: true }), SHORTCUTS.listNext)).toBe(true);
-		expect(isShortcut(press(button, { key: 'k', repeat: true }), SHORTCUTS.listPrevious)).toBe(
-			true
-		);
+		for (const next of [SHORTCUTS.listNext, SHORTCUTS.documentNext])
+			expect(isShortcut(press(button, { key: 'j', repeat: true }), next)).toBe(true);
+		for (const previous of [SHORTCUTS.listPrevious, SHORTCUTS.documentPrevious])
+			expect(isShortcut(press(button, { key: 'k', repeat: true }), previous)).toBe(true);
 	});
 
 	it('acts at a button that opened nothing, though it says it is expanded', () => {
@@ -186,13 +197,15 @@ describe('the switch of the shortcuts of one key', () => {
 	});
 
 	it('lets a key act on a box one does not type into', () => {
-		const body = html('<input type="checkbox" /><input type="text" />');
-		expect(
-			isShortcut(
-				press(body.querySelector('[type="checkbox"]')!, { key: 'x' }),
-				SHORTCUTS.listChoose
-			)
-		).toBe(true);
+		const body = html('<input type="checkbox" /><input type="radio" /><input type="text" />');
+		for (const box of ['checkbox', 'radio'])
+			expect(
+				isShortcut(
+					press(body.querySelector(`[type="${box}"]`)!, { key: 'x' }),
+					SHORTCUTS.listChoose
+				),
+				box
+			).toBe(true);
 		expect(
 			isShortcut(press(body.querySelector('[type="text"]')!, { key: 'x' }), SHORTCUTS.listChoose)
 		).toBe(false);
@@ -231,6 +244,21 @@ describe('⌘↵ (Ctrl+Enter)', () => {
 		const keydown = pressOnKey(SHORTCUTS.documentConfirm, () => confirm);
 		keydown(press(body.querySelector('#name')!, { key: 'Enter', ctrlKey: true }));
 		expect(clicked).not.toHaveBeenCalled();
+	});
+
+	it('leaves a dialog alone while a question lies over it', () => {
+		deviceOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+		const body = html(`
+			<div role="dialog" aria-modal="true"><button id="save">Speichern</button></div>
+			<div role="alertdialog" aria-modal="true"><button id="discard">Verwerfen</button></div>`);
+		const [save, discard] = body.querySelectorAll('button');
+		const clicked: string[] = [];
+		for (const button of [save, discard])
+			button.addEventListener('click', () => clicked.push(button.id));
+		const ctrlEnter = press(discard, { key: 'Enter', ctrlKey: true });
+		pressOnKey(SHORTCUTS.dialogSubmit, () => save)(ctrlEnter);
+		pressOnKey(SHORTCUTS.dialogSubmit, () => discard)(ctrlEnter);
+		expect(clicked).toEqual(['discard']);
 	});
 
 	it('presses once while the keys are held', () => {

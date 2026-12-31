@@ -32,8 +32,8 @@ function api(now: Lens[]) {
 
 function dialog(lenses: Lens[]) {
 	const onchanged = vi.fn();
-	render(LensOrder, { open: true, lenses, onchanged });
-	return { onchanged, frame: screen.getByRole('dialog') };
+	const { rerender } = render(LensOrder, { open: true, lenses, onchanged });
+	return { onchanged, rerender, frame: screen.getByRole('dialog') };
 }
 
 const rows = (frame: HTMLElement) =>
@@ -92,6 +92,15 @@ describe('ordering the lenses', () => {
 		await user.click(button('down', 'Auto'));
 		expect(names(frame)).toEqual(['Haushalt', 'Steuer', 'Auto']);
 		await waitFor(() => expect(document.activeElement).toBe(button('up', 'Auto')));
+	});
+
+	it('keeps the order begun when the page reads the lenses again meanwhile', async () => {
+		const { frame, rerender } = dialog([HOME, TAX, CAR]);
+		await userEvent.click(
+			within(frame).getByRole('button', { name: m.order_up({ name: 'Auto' }) })
+		);
+		await rerender({ lenses: [HOME, TAX, CAR, GARDEN] });
+		expect(names(frame)).toEqual(['Haushalt', 'Auto', 'Steuer']);
 	});
 
 	it('drops a lens deleted meanwhile and puts one added meanwhile at the end', async () => {

@@ -25,13 +25,15 @@ describe('retryAfterSeconds', () => {
 		expect(retryAfterSeconds(response)).toBe(30);
 	});
 
-	it('reads an HTTP date', () => {
+	it('reads an HTTP date, a begun second as a whole one, a past date as no wait', () => {
 		const now = Date.parse('2026-10-08T12:00:00Z');
 		const response = new Response(null, {
 			status: 429,
 			headers: { 'retry-after': 'Thu, 08 Oct 2026 12:01:30 GMT' }
 		});
 		expect(retryAfterSeconds(response, now)).toBe(90);
+		expect(retryAfterSeconds(response, now + 500)).toBe(90);
+		expect(retryAfterSeconds(response, now + 120_000)).toBe(0);
 	});
 
 	it('is null without a usable header', () => {
@@ -45,7 +47,10 @@ describe('apiError', () => {
 	it('takes the body the client already read', async () => {
 		const response = new Response(null, { status: 503 });
 		const body = problemOf(503, { detail: 'db' });
-		expect((await apiError(response, body)).problem?.detail).toBe('db');
+		const error = await apiError(response, body);
+		expect(error.problem?.detail).toBe('db');
+		// Its detail says more than its title.
+		expect(error.message).toBe('db');
 		expect((await apiError(response, 'not a problem')).problem).toBeNull();
 	});
 

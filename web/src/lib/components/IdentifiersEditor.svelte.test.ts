@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -82,6 +82,14 @@ describe('IdentifiersEditor', () => {
 		expect(line(/^DE89/).getAttribute('aria-expanded')).toBe('false');
 		await user.click(screen.getByRole('button', { name: m.identifier_unblock() }));
 		expect(props.rows.map((item) => item.value)).toEqual(['0815', 'DE89370400440532013000']);
+	});
+
+	it('keeps Enter in a value from the form it stands in, and leaves other keys', async () => {
+		const open = row('customer_number', 'KD-1');
+		editor([open], { opened: open.key });
+		const value = screen.getByLabelText(m.identifier_value());
+		expect(await fireEvent.keyDown(value, { key: 'a' })).toBe(true);
+		expect(await fireEvent.keyDown(value, { key: 'Enter' })).toBe(false);
 	});
 
 	it('offers for whose number it is nobody, and also the inactive user it already names', async () => {
