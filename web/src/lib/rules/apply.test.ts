@@ -198,7 +198,7 @@ const lookup = lookupOf({
 const report = (
 	name: string,
 	applied: { field: string; old: unknown; new: unknown }[],
-	notes: { field: string; kind: 'refused' | 'skipped'; reason: string }[] = []
+	notes: { field: string; kind: 'refused' | 'conflict' | 'skipped'; reason: string }[] = []
 ) => ({
 	rule_id: name,
 	version: 1,
@@ -287,9 +287,57 @@ describe('the chain of a rule applied to a document', () => {
 		const hidden = chainLines({ space_id: 'elsewhere', chain: [] }, 'Versorger', lookup, 'u1');
 		expect(hidden).toEqual([m.rule_chain_into({ space: m.space_unseen(), rule: 'Versorger' })]);
 	});
+
+	it('says what was in the way of a rule and why the chain stops, not what did not apply', () => {
+		const lines = chainLines(
+			{
+				space_id: 'house',
+				chain: [
+					{
+						space_id: 'house',
+						rules: [
+							report(
+								'Rechnungen',
+								[],
+								[
+									{ field: 'contact', kind: 'conflict', reason: 'has another contact' },
+									{ field: 'tags', kind: 'skipped', reason: 'the tag is gone' }
+								]
+							)
+						],
+						moved_to: null,
+						looped_to: null,
+						problem: { code: 'text', params: { text: 'the field takes no such value' } }
+					}
+				]
+			},
+			'Versorger',
+			lookup,
+			'u1'
+		);
+		expect(lines).toEqual([
+			m.rule_chain_into({ space: 'Haushalt', rule: 'Versorger' }),
+			m.rule_chain_note({
+				field: m.field_contact(),
+				reason: 'has another contact',
+				rule: 'Rechnungen',
+				space: 'Haushalt'
+			}),
+			m.rule_chain_problem({ problem: 'the field takes no such value' }),
+			m.rule_chain_end({ space: 'Haushalt' })
+		]);
+	});
 });
 
 describe('the groups of a dry run', () => {
+	it('says a conflict in the head only where it reads the same on every document', () => {
+		const [a, b] = [item('a', true), item('b', true)];
+		const other = { ...b, conflicts: [{ ...b.conflicts[0], reason: 'a person chose it' }] };
+		const heads = (items: PreviewItem[]) => groupPreview(items).map((group) => group.conflicts);
+		expect(heads([a, b])).toEqual([a.conflicts]);
+		expect(heads([a, other])).toEqual([[]]);
+	});
+
 	const changing = (id: string, changes: PreviewItem['changes'], conflict = false) => ({
 		...item(id, conflict),
 		changes

@@ -58,6 +58,24 @@ describe('a version of a rule', () => {
 		expect(screen.queryByText(m.rule_conditions_dropped())).toBeNull();
 	});
 
+	it('shows the conditions of a group, and of a condition step its own', () => {
+		const from = (value: string) => ({
+			field: 'channel' as const,
+			op: 'is' as const,
+			value,
+			case_sensitive: false
+		});
+		const text = (value: string) =>
+			screen.getByText(describeCondition({ ...newCondition('channel'), value }, lookup));
+		const group = { any: [from('api'), from('web')], not: false };
+		const conditions = { all: [group], not: false };
+		const step = { type: 'condition' as const, conditions: { all: [from('mail')], not: false } };
+		render(RuleView, { definition: { ...version(conditions), actions: [step] }, lookup });
+		expect(text('api').parentElement).toBe(text('web').parentElement);
+		const own = text('mail').parentElement!.closest('li')!;
+		expect(own.textContent).toContain(m.rule_action_condition());
+	});
+
 	it('says when a rule by date runs, by its date and not only by its trigger', () => {
 		const date = { base: 'added' as const, shift: { count: 3, unit: 'days' as const } };
 		render(RuleView, {

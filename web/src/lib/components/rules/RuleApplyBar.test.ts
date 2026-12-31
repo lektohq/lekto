@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { bulkDocuments } from '#lib/bulk.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { isOff } from '#lib/testing/greyed.ts';
 import RuleApplyBar from './RuleApplyBar.svelte';
 
 const props = (changes: Record<string, unknown> = {}) => ({
@@ -61,6 +62,17 @@ describe('what the bar of a dry run tells a screen reader', () => {
 });
 
 describe('the actions of the bar of a dry run', () => {
+	it.each([
+		['applies as many documents as it takes at once', 500, false],
+		['applies no more than that, and says so', 501, true]
+	])('%s: %i', (_what, chosen, over) => {
+		render(RuleApplyBar, props({ chosen }));
+		expect(isOff(screen.getByRole('button', { name: m.rule_apply_action() }))).toBe(over);
+		expect(screen.queryByRole('alert')?.textContent.trim()).toBe(
+			over ? m.rule_apply_over({ max: '500' }) : undefined
+		);
+	});
+
 	it.each([
 		['applies the rule as it is', () => m.rule_apply_action(), false],
 		['switches the rule on and applies it', () => m.rule_switch_on_apply(), true]

@@ -12,6 +12,7 @@ import { m } from '#lib/paraglide/messages.js';
 import {
 	dateToApi,
 	LIMITS,
+	MAX_SHIFT,
 	newAction,
 	newModel,
 	type ActionNode,
@@ -124,6 +125,13 @@ describe('steps that ask and check', () => {
 		]);
 		await choose(userEvent, without, 'continue');
 		expect(action).toMatchObject({ missing: 'continue' });
+	});
+
+	it("keeps asking someone else's webhook, named as such", () => {
+		row(newAction('ask_webhook', { webhook_id: 'w9' }));
+		expect(screen.getByLabelText(m.rule_ask_webhook()).textContent).toContain(
+			m.rule_webhook_unknown()
+		);
 	});
 
 	it('checks what a step before brought', () => {
@@ -683,17 +691,18 @@ describe('a template of a rule by date', () => {
 				newAction('set_field', { field_id: 'f1', value: DAY, templated: true })
 			],
 			['the reason of a review', newAction('force_review', { reason: DAY })],
+			['the note of a resubmission', newAction('set_resubmission', { note: DAY })],
 			['the title of a notification', newAction('notify', { title: DAY })],
 			['the text of a notification', newAction('notify', { text: DAY })]
 		];
 
-		/** The row of `action` in a rule with the trigger `date` or without; the editors of its
-		 * templates. */
-		async function templated(action: ActionNode, dated: boolean) {
+		/** The row of `action` in a rule with the trigger `date` or without, after the `steps`
+		 * that ask; the editors of its templates. */
+		async function templated(action: ActionNode, dated: boolean, steps: string[] = []) {
 			const model = $state(newModel());
 			if (dated) model.triggers = ['date'];
 			model.actions = [action];
-			row(model.actions[0], { lookup: withText, model });
+			row(model.actions[0], { lookup: withText, model, steps });
 			// The editors load one by one: a notification has two (its title and its text).
 			const count = action.type === 'notify' ? 2 : 1;
 			const areas = await waitFor(() => {
@@ -736,6 +745,12 @@ describe('a template of a rule by date', () => {
 				for (const area of areas) expect(namesOffered(area)).not.toContain('trigger.day');
 			}
 		);
+
+		it.each(cases)('offers what the steps before brought to complete in %s', async (_, action) => {
+			serve();
+			const { areas } = await templated(action, false, ['flow']);
+			for (const area of areas) expect(namesOffered(area)).toContain('steps.flow');
+		});
 	});
 });
 
@@ -750,6 +765,21 @@ describe('the resubmission, hiding and the trash', () => {
 			screen.getByRole('combobox', { name: m.rule_date_base() }).getAttribute('aria-invalid')
 		).not.toBe('true');
 	});
+
+	it.each([
+		['number', { base: 'run_day', shift: { count: MAX_SHIFT + 1, unit: 'days' } }],
+		['date', { base: 'field', shift: { count: 14, unit: 'days' } }]
+	] as [string, ActionOf<'set_resubmission'>['date']][])(
+		'marks the %s of a resubmission where that is wrong, and not the other',
+		(wrong, date) => {
+			previews();
+			row(newAction('set_resubmission', { date }), { error: 'not a day' });
+			const count = screen.getByRole('spinbutton', { name: m.rule_date_count() });
+			const base = screen.getByRole('combobox', { name: m.rule_date_base() });
+			expect(count.getAttribute('aria-invalid') === 'true').toBe(wrong === 'number');
+			expect(base.getAttribute('aria-invalid') === 'true').toBe(wrong === 'date');
+		}
+	);
 
 	it('sets the resubmission fourteen days after the run, with a note, the day changed in place', async () => {
 		previews();

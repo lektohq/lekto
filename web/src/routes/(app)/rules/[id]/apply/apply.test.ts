@@ -462,6 +462,7 @@ describe("a rule's dry run", () => {
 		render(Page);
 		await elapseUntil(() => expect(said).toHaveBeenCalled());
 		expect(said).toHaveBeenCalledExactlyOnceWith(m.rule_apply_failed(), { description: 'boom' });
+		await elapseUntil(() => expect(screen.getByRole('alert').textContent).toContain('boom'));
 		said.mockRestore();
 	});
 

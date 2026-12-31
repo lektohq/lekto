@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { describeError } from '#lib/errors.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { ReasonCode } from '#lib/reasons.ts';
 import { missing, refusal } from '#lib/testing/api.ts';
@@ -83,6 +84,9 @@ describe('errors of saving', () => {
 		const gone = missing('field', ID(105));
 		expect(saveErrors(gone, dated).byKey).toEqual({ date: m.rule_error_missing() });
 		expect(saveErrors(gone, dated).dateFault).toBe('field');
+		// The date kept while the rule runs on arrival only is not sent, and not at fault.
+		dated.triggers = ['ingest'];
+		expect(saveErrors(gone, dated).byKey).toEqual({});
 	});
 
 	it('says whether the error of the trigger date is about the shift or the date chosen', () => {
@@ -124,6 +128,14 @@ describe('errors of saving', () => {
 		});
 	});
 
+	it('keeps the first of two errors at a block, and says all that stand at none', () => {
+		const detail = 'name: too long; scope: no space; name: no text; conditions.all[7]: gone';
+		expect(saveErrors(refusal(422, { detail }), model)).toEqual({
+			byKey: { name: 'too long' },
+			general: 'scope: no space; conditions.all[7]: gone'
+		});
+	});
+
 	it('marks every block that names what is gone, by its reason and not by its words', () => {
 		const gone = refusal(404, {
 			detail: 'worded otherwise',
@@ -138,6 +150,8 @@ describe('errors of saving', () => {
 
 	const inOnDay = { ...newDate(), base: 'field' as const, fieldId: ID(105) };
 	it.each([
+		['a contact', newAction('set_contact', { contact_id: ID(1) }), 'contact', 1],
+		['a field', newAction('set_field', { field_id: ID(101), value: 'x' }), 'field', 101],
 		[
 			'a document type',
 			newAction('set_document_type', { document_type_id: ID(9) }),
@@ -159,11 +173,12 @@ describe('errors of saving', () => {
 		});
 	});
 
-	it('puts no person who is gone at a notification to the editors, who hides them', () => {
+	it('puts no person who is gone at a notification to the editors, who hides them, and says so', () => {
 		const action = newAction('notify', { recipients: 'editors', user_ids: [ID(20)] });
 		const told = newModel();
 		told.actions = [action];
-		expect(saveErrors(missing('user', ID(20)), told).byKey).toEqual({});
+		const gone = missing('user', ID(20));
+		expect(saveErrors(gone, told)).toEqual({ byKey: {}, general: describeError(gone) });
 	});
 
 	it('puts a space one may not write to at its action, another refusal in general', () => {
@@ -173,10 +188,10 @@ describe('errors of saving', () => {
 			params: { space: 'Office' },
 			space_id: ID(8)
 		});
-		expect(saveErrors(forbidden, model).byKey).toEqual({
-			[model.actions[1].key]:
-				`${m.error_forbidden()} ${m.reason_no_write_access_to_space({ space: 'Office' })}`
-		});
+		const said = `${m.error_forbidden()} ${m.reason_no_write_access_to_space({ space: 'Office' })}`;
+		expect(saveErrors(forbidden, model).byKey).toEqual({ [model.actions[1].key]: said });
+		// A rule that files nowhere has no block for it.
+		expect(saveErrors(forbidden, newModel())).toEqual({ byKey: {}, general: said });
 		const elsewhere = refusal(403, {
 			detail: 'only admins change global rules',
 			code: 'admins_only',
@@ -243,6 +258,15 @@ describe('errors of saving', () => {
 		const message = m.reason_pattern_invalid({ pattern: '(a', detail: 'missing ) at position 2' });
 		expect(saveErrors(invalid, patterned)).toEqual({
 			byKey: { [patterned.conditions.items[0].key]: message, [inner.items[0].key]: message },
+			general: null
+		});
+		const large = refused(
+			'pattern_too_large',
+			{ pattern: 'b+', max: 100 },
+			"the pattern 'b+' is too large"
+		);
+		expect(saveErrors(large, patterned)).toEqual({
+			byKey: { [inner.items[1].key]: m.reason_pattern_too_large({ pattern: 'b+', max: '100' }) },
 			general: null
 		});
 		// A pattern no condition holds (changed meanwhile), and any other reason without a

@@ -1,7 +1,9 @@
 import { render, screen } from '@testing-library/svelte';
 import { expect, it } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
+import { reasonText } from '#lib/reasons.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
 import RuleEffects from './RuleEffects.svelte';
 
 const lookup = lookupOf({
@@ -38,4 +40,13 @@ it('tells each review a rule asks for', () => {
 		`${m.field_review()}: Betrag prüfen`,
 		`${m.field_review()}: Frist prüfen`
 	]);
+});
+
+it('tells each request of the rule that would not go', () => {
+	const refused = [
+		reasonOf('rule_webhook_gone', { rule: 'Strom' }),
+		reasonOf('rule_webhook_unreadable', { rule: 'Strom' })
+	];
+	render(RuleEffects, { effects: [], refused, lookup });
+	expect(lines()).toEqual(refused.map((reason) => reasonText(reason)));
 });

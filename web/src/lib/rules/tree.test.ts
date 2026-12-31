@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import { m } from '#lib/paraglide/messages.js';
 import {
 	conditionsOf,
 	depthOf,
 	emptyGroups,
+	groupHeading,
 	isGroup,
 	levelOf,
 	move,
 	newGroup,
 	treeFromApi,
+	treeText,
 	treeToApi,
 	type TreeCondition,
 	type TreeGroup
@@ -57,6 +60,21 @@ describe('the tree of conditions every rule has', () => {
 		expect(tree.items).toHaveLength(2);
 		expect((tree.items[1] as TreeGroup<Leaf>).negate).toBe(true);
 		expect(treeToApi(tree, (item): ApiLeaf => ({ field: item.field }))).toEqual(api);
+	});
+
+	it('is headed by what each group wants: all or any of it, turned around or not', () => {
+		const heading = (mode: 'all' | 'any', negate: boolean) => groupHeading({ mode, negate });
+		expect(heading('all', false)).toBe(m.rule_group_all());
+		expect(heading('all', true)).toBe(m.rule_group_not_all());
+		expect(heading('any', false)).toBe(m.rule_group_any());
+		expect(heading('any', true)).toBe(m.rule_group_not_any());
+	});
+
+	it('reads as one line, a group inside in brackets where it holds more than one item', () => {
+		const line = (inner: Leaf[]) =>
+			treeText(newGroup('all', [leaf('a'), newGroup('any', inner)]), (item) => item.field);
+		expect(line([leaf('b'), leaf('c')])).toBe(`a${m.rule_and()}(b${m.rule_or()}c)`);
+		expect(line([leaf('b')])).toBe(`a${m.rule_and()}b`);
 	});
 
 	it('moves an item one place, and stays at the ends', () => {

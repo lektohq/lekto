@@ -43,4 +43,23 @@ describe('for whom a rule of an intake channel takes', () => {
 		const offered = await optionsOf(screen.getByLabelText(m.rule_action_set_space()));
 		expect(offered.map((option) => option.value)).toEqual(['', 's2']);
 	});
+
+	it('keeps a space the person does not edit, named so, with what is wrong about it', async () => {
+		render(RuleTakerRows, {
+			userId: 'u1',
+			spaceId: 's3',
+			users: USERS,
+			spaces: [intakeSpaceOf({ id: 's2', editors: ['u1'] }), intakeSpaceOf({ id: 's3' })],
+			space: true,
+			errors: { space: 'not your space' },
+			prefix: 'mail-rule',
+			onremovespace: () => {}
+		});
+		const place = screen.getByLabelText(m.rule_action_set_space());
+		expect((await optionsOf(place)).at(-1)).toEqual({
+			value: 's3',
+			label: m.rule_space_unreachable()
+		});
+		expect(place.closest('[data-rule-row]')!.textContent).toContain('not your space');
+	});
 });
