@@ -12,6 +12,7 @@ from typing import Any
 
 import aioboto3
 import httpx2
+from sqlalchemy import text
 
 from lekto.adapters.outbound.filesystem import FilesystemObjectStore
 from lekto.adapters.outbound.meilisearch import MeilisearchIndex
@@ -80,6 +81,55 @@ async def _on_the_server(settings: Settings, statement: str) -> None:
             await autocommit.exec_driver_sql(statement)
     finally:
         await admin.dispose()
+
+
+class Templates:
+    """Postgres databases this process brought to a revision, by revision: a database of a
+    migration test starts as a copy of one (`CREATE DATABASE ... TEMPLATE`)."""
+
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+        self._names: dict[str, str] = {}
+
+    async def copy(self, database: Database, revision: str) -> None:
+        """Bring `database`, which holds nothing yet, to `revision`: replace it by a copy of the
+        one at that revision."""
+        async with database.reading() as connection:
+            used = await connection.scalar(
+                text("SELECT count(*) FROM pg_class WHERE relnamespace = 'public'::regnamespace")
+            )
+        assert not used, "the copy would replace what the database holds"
+        template = await self._at(revision)
+        name = database.engine.url.database
+        assert name is not None
+        await database.dispose()
+        await drop_database(self._settings, name)
+        await _on_the_server(self._settings, f'CREATE DATABASE "{name}" TEMPLATE "{template}"')
+
+    async def _at(self, revision: str) -> str:
+        """The name of the database at `revision`: a copy of the nearest one below it that
+        there is, migrated on from there."""
+        if revision not in self._names:
+            name = new_database_name(self._settings)
+            below = max((known for known in self._names if known < revision), default=None)
+            source = f' TEMPLATE "{self._names[below]}"' if below is not None else ""
+            await _on_the_server(self._settings, f'CREATE DATABASE "{name}"{source}')
+            database = postgres(self._settings, name)
+            try:
+                await migrate(database, revision)
+            except BaseException:
+                await database.dispose()
+                await drop_database(self._settings, name)
+                raise
+            await database.dispose()  # a template with a connection cannot be copied
+            self._names[revision] = name
+        return self._names[revision]
+
+    async def drop(self) -> None:
+        """Drop them all."""
+        while self._names:
+            _, name = self._names.popitem()
+            await drop_database(self._settings, name)
 
 
 @asynccontextmanager

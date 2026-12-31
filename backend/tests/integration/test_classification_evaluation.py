@@ -1,6 +1,6 @@
 """The evaluation set on the real persistence: the same documents and fixed answers as
-`evaluate --fake` (in memory), cold and trained, through the SQL unit of work (SQLite with the
-filesystem; Postgres with S3). The lanes and the checks must come out as in memory."""
+`evaluate --fake` (in memory), cold and trained, through the SQL unit of work on Postgres, with
+the objects on S3. The lanes and the checks must come out as in memory."""
 
 from dataclasses import replace
 
@@ -18,9 +18,9 @@ from tests.repository import EVALUATION
 
 @pytest.mark.parametrize("run", list(Run))
 async def test_the_fixed_answers_give_the_expected_lanes(
-    stores: tuple[Database, ObjectStore], run: Run
+    postgres_and_s3: tuple[Database, ObjectStore], run: Run
 ) -> None:
-    database, store = stores
+    database, store = postgres_and_s3
     evaluation = load_set(EVALUATION)
 
     def model_for(case: Case) -> LanguageModel | None:
