@@ -1,13 +1,18 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { events } from '#lib/events.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, masterData } from '#lib/testing/api.ts';
-import { proposalOf } from '#lib/testing/master-data.ts';
+import { calls, fakeApi, masterData, type Routes } from '#lib/testing/api.ts';
+import { streamEvents } from '#lib/testing/events.ts';
+import { left, takeFromMenu } from '#lib/testing/layers.ts';
+import { contactOf, documentTypeOf, fieldOf, proposalOf } from '#lib/testing/master-data.ts';
+import { presetPreviewOf, presetThingOf } from '#lib/testing/presets.ts';
 import { settled } from '#lib/testing/time.ts';
-import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import { followsReach } from '#lib/testing/reach.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { MANAGED_KINDS, type Right } from '#lib/token-rights.ts';
@@ -18,15 +23,18 @@ vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
 let fetchMock: ReturnType<typeof fakeApi>;
 
-function serve() {
+function serve(more: Routes = {}) {
 	fetchMock = fakeApi({
 		...masterData(),
-		'GET /api/v1/proposals': () => [proposalOf(), proposalOf({ id: 'p2', name: 'Beispiel' })]
+		'GET /api/v1/proposals': () => [proposalOf(), proposalOf({ id: 'p2', name: 'Beispiel' })],
+		...more
 	});
 	vi.stubGlobal('fetch', fetchMock);
 }
 
 afterEach(() => {
+	events.stop();
+	masterDataDialogs.closeAll();
 	session.clear();
 	phone.override(null);
 });
@@ -47,6 +55,101 @@ describe('the master data page', () => {
 		// Proposals are created from their row: no button to add one in the head.
 		expect(screen.queryByRole('button', { name: m.master_add_contact() })).toBeNull();
 		expect(await screen.findByText('Beispiel')).toBeTruthy();
+	});
+
+	it('counts the open proposals anew once one changed', async () => {
+		goTo('/ui/admin/master-data?tab=contacts');
+		signIn('admin');
+		const send = streamEvents();
+		let open = [proposalOf(), proposalOf({ id: 'p2', name: 'Beispiel' })];
+		serve({ 'GET /api/v1/proposals': () => open });
+		render(Page);
+		const tab = screen.getByRole('link', { name: new RegExp(m.master_proposals()) });
+		expect(await within(tab).findByText('2')).toBeTruthy();
+		open = open.slice(1);
+		send('proposal.changed');
+		expect(await within(tab).findByText('1')).toBeTruthy();
+	});
+
+	it('sorts a list by the most documents, from its first page, and the next time too', async () => {
+		signIn('admin');
+		// More than one page of them; the last by name has the most documents.
+		const contacts = Array.from({ length: 27 }, (_, i) =>
+			contactOf({ id: `c${i}`, name: `Muster ${i + 10}`, document_count: i })
+		);
+		serve(masterData({ contacts }));
+		const first = () => screen.getAllByText(/^Muster /)[0].textContent?.trim();
+		goTo('/ui/admin/master-data?tab=contacts&page=2');
+		const { unmount } = render(Page);
+		await waitFor(() => expect(first()).toBe('Muster 35'));
+		await takeFromMenu(
+			screen.getByRole('button', { name: m.sort_current({ label: m.master_sort_name() }) }),
+			m.master_sort_documents(),
+			'menuitemradio'
+		);
+		await waitFor(() => expect(first()).toBe('Muster 36'));
+		expect(testPage.url.search).toBe('?tab=contacts&sort=documents');
+		unmount();
+		goTo('/ui/admin/master-data?tab=contacts');
+		render(Page);
+		await waitFor(() => expect(first()).toBe('Muster 36'));
+	});
+
+	it('searches the fields for what is typed on their tab', async () => {
+		goTo('/ui/admin/master-data?tab=fields');
+		signIn('admin');
+		serve(
+			masterData({
+				fields: [fieldOf({ id: 'f1', name: 'Betrag' }), fieldOf({ id: 'f2', name: 'Zähler' })]
+			})
+		);
+		render(Page);
+		expect(await screen.findByText('Zähler')).toBeTruthy();
+		await userEvent.type(screen.getByRole('searchbox'), 'betr');
+		await waitFor(() => expect(screen.queryByText('Zähler')).toBeNull());
+		expect(screen.getByText('Betrag')).toBeTruthy();
+	});
+
+	it.each([
+		['the kind the tab shows', '&kind=topics', 'topics'],
+		['a kind to choose first', '', 'any-tag']
+	])('adds a tag of %s', async (_, shown, kind) => {
+		goTo(`/ui/admin/master-data?tab=tags${shown}`);
+		signIn('admin');
+		serve();
+		render(Page);
+		await userEvent.click(screen.getByRole('button', { name: m.master_add_tag() }));
+		expect(masterDataDialogs.request).toMatchObject({ kind, item: null });
+	});
+
+	it('lists what a preset brought once it is imported', async () => {
+		goTo('/ui/admin/master-data?tab=document-types');
+		signIn('admin');
+		let imported = false;
+		serve({
+			'GET /api/v1/document-types': () =>
+				imported ? [documentTypeOf({ id: 'k1', name: 'Rechnung' })] : [],
+			'GET /api/v1/lenses': () => [],
+			'GET /api/v1/presets': () => [],
+			'POST /api/v1/presets/preview': () => presetPreviewOf([presetThingOf()]),
+			'POST /api/v1/presets/import': () => {
+				imported = true;
+				return {
+					things: [{ kind: 'document_type', name: 'Rechnung', id: 'k1', action: 'created' }],
+					refused: [],
+					secrets: []
+				};
+			}
+		});
+		render(Page);
+		const user = userEvent.setup();
+		await user.click(screen.getByRole('button', { name: m.preset_import() }));
+		await user.click(await screen.findByRole('button', { name: m.preset_way_paste() }));
+		await user.type(screen.getByRole('textbox', { name: m.preset_yaml() }), 'document_types:');
+		await user.click(screen.getByRole('button', { name: m.preset_to_preview() }));
+		await user.click(await screen.findByRole('button', { name: m.preset_apply() }));
+		await left('dialog');
+		expect(await screen.findByText('Rechnung')).toBeTruthy();
 	});
 
 	it.each(['contacts', 'document-types', 'tags', 'fields'])(

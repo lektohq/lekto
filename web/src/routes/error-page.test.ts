@@ -2,6 +2,7 @@
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { render, screen } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetRetries, RETRY_FIRST_MS } from '#lib/backoff.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -30,6 +31,22 @@ beforeEach(() => {
 });
 
 describe('the error page', () => {
+	it('says that the device is offline, and loads again at once when it is back online', async () => {
+		const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+		state.status = 500;
+		state.error = { status: 500, message: m.error_network(), offline: true, unreachable: true };
+		render(Page);
+		expect(screen.getByRole('heading', { name: m.offline_title() })).toBeTruthy();
+		expect(screen.getByText(m.offline_hint())).toBeTruthy();
+		expect(screen.queryByText(m.error_retrying())).toBeNull();
+		vi.advanceTimersByTime(10 * 60_000);
+		expect(reload).not.toHaveBeenCalled();
+		online.mockReturnValue(true);
+		window.dispatchEvent(new Event('online'));
+		await tick();
+		expect(reload).toHaveBeenCalledOnce();
+	});
+
 	it('loads again by itself while the server cannot be reached, and says so', () => {
 		state.status = 500;
 		state.error = { status: 500, message: m.error_network(), unreachable: true };

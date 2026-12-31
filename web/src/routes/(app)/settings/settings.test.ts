@@ -9,6 +9,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, held, holdReads, masterData, problem } from '#lib/testing/api.ts';
+import { deviceOf } from '#lib/testing/browser.ts';
 import { left } from '#lib/testing/layers.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { shortcutsDialog } from '#lib/shortcuts-dialog.svelte.ts';
@@ -116,6 +117,75 @@ describe('the settings', () => {
 				.slice(before)
 				.filter((call) => call === 'GET /api/v1/auth/me')
 		).toHaveLength(1);
+	});
+
+	it('holds the profile as saved when one comes back from the numbers at contacts', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData(),
+				'GET /api/v1/auth/me': () => ME,
+				'GET /api/v1/auth/me/profile': () => PROFILE,
+				'PATCH /api/v1/auth/me/profile': () => ({ ...PROFILE, display_name: 'Jane M. Doe' }),
+				'GET /api/v1/auth/oidc': () => ({ enabled: false, display_name: null })
+			})
+		);
+		const user = userEvent.setup();
+		render(Page);
+		await user.type(await screen.findByLabelText(m.profile_display_name()), ' M.');
+		await user.click(screen.getByRole('button', { name: m.save() }));
+		await screen.findByDisplayValue('Jane M. Doe');
+		goTo('/ui/settings?tab=identifiers');
+		expect(await screen.findByRole('group', { name: m.numbers_source() })).toBeTruthy();
+		expect(screen.queryByLabelText(m.profile_display_name())).toBeNull();
+		goTo('/ui/settings?tab=profile');
+		expect(await screen.findByDisplayValue('Jane M. Doe')).toBeTruthy();
+	});
+
+	it('says why linking an account failed, back from the provider', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData(),
+				'GET /api/v1/auth/me': () => ME,
+				'GET /api/v1/auth/me/profile': () => PROFILE,
+				'GET /api/v1/auth/oidc': () => ({ enabled: true, display_name: 'Muster ID' })
+			})
+		);
+		goTo('/ui/settings?error=denied');
+		render(Page);
+		expect(await screen.findByText(m.oidc_error_denied())).toBeTruthy();
+		// Beside the button to try it again.
+		expect(await screen.findByRole('button', { name: m.oidc_link() })).toBeTruthy();
+	});
+
+	it.each([
+		[
+			'an iPhone, where the server names one',
+			'iPhone',
+			'https://www.icloud.com/shortcuts/muster',
+			true
+		],
+		['an iPhone, where the server names none', 'iPhone', null, false],
+		['another device', 'Android', 'https://www.icloud.com/shortcuts/muster', false]
+	])('offers the shortcut above the tokens on %s: %s, %s', async (_, agent, link, offered) => {
+		deviceOf(agent);
+		const me = { ...ME, shortcut_url: link };
+		session.shortcutUrl = link;
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData(),
+				'GET /api/v1/auth/me': () => me,
+				'GET /api/v1/auth/me/profile': () => PROFILE,
+				'GET /api/v1/auth/oidc': () => ({ enabled: false, display_name: null }),
+				'GET /api/v1/auth/tokens': () => []
+			})
+		);
+		goTo('/ui/settings?tab=tokens');
+		render(Page);
+		expect(await screen.findByRole('button', { name: m.token_new() })).toBeTruthy();
+		expect(screen.queryByText(m.apple_shortcut_title()) !== null).toBe(offered);
 	});
 
 	it('names the profile’s heading by its words alone, the hint beside it', async () => {

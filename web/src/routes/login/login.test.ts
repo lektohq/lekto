@@ -8,7 +8,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import Page from './+page.svelte';
 import { load } from './+page.ts';
-import { problem, fakeApi, type Route, inTurn, sentTo } from '#lib/testing/api.ts';
+import { problem, fakeApi, offline, type Route, inTurn, sentTo } from '#lib/testing/api.ts';
 import { meOf, sessionOf } from '#lib/testing/session.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
@@ -228,6 +228,15 @@ describe('sign-in page', () => {
 		expect((await screen.findByRole('alert')).textContent).toContain(
 			m.error_too_many({ count: 30 })
 		);
+	});
+
+	it('says that the server cannot be reached', async () => {
+		serve(offline);
+		render(Page, { data: { next: '/ui/', oidc: null, error: null } });
+
+		await enterPassword();
+
+		expect((await screen.findByRole('alert')).textContent).toContain(m.error_network());
 	});
 
 	it('shows the detail of other refusals', async () => {
