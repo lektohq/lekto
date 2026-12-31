@@ -6,7 +6,7 @@ import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { events } from '#lib/events.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
-import { formatPercent } from '#lib/i18n.ts';
+import { formatMoment, formatPercent } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import Page from './ClassifierTab.svelte';
@@ -440,5 +440,71 @@ describe('the choice of decisions', () => {
 		await waitFor(() => expect(pressed(m.decided_by_all())).toBe('true'));
 		expect(pressed(m.decided_by_token())).toBe('false');
 		expect(screen.getByText(counted(400))).toBeTruthy();
+	});
+});
+
+describe('what the classifier tab says of the model', () => {
+	const untrained = { ...trained, model: null, confirmed: 12, since: 3 };
+
+	it('counts the way to the first model by the confirmed documents', async () => {
+		serve(() => untrained, { 'GET /api/v1/classifier/models': () => [] });
+		render(Page);
+		const bar = await screen.findByRole('progressbar', { name: m.classifier_next_label() });
+		expect([bar.getAttribute('aria-valuenow'), bar.getAttribute('aria-valuemax')]).toEqual([
+			'12',
+			'20'
+		]);
+		expect(screen.getByText('12')).toBeTruthy();
+		expect(screen.getByText(m.classifier_next_of({ needed: '20' }))).toBeTruthy();
+		expect(screen.getByText(m.classifier_first_text())).toBeTruthy();
+	});
+
+	it.each([
+		[0, m.classifier_confirmed_total({ count: '0' })],
+		[1, m.classifier_confirmed_total_one()],
+		[2, m.classifier_confirmed_total({ count: '2' })]
+	])('says how many documents are confirmed in all: %i', async (confirmed, said) => {
+		serve(() => ({ ...untrained, confirmed }));
+		render(Page);
+		expect(await screen.findByText(said)).toBeTruthy();
+	});
+
+	it('says up to when its examples go, where that is known', async () => {
+		const { unmount } = render(Page);
+		const from = { date: formatMoment(trained.model.trained_at), examples: '1,515' };
+		// 11:00 UTC, as a clock in Berlin shows it.
+		const until = m.classifier_model_trained_until({ ...from, until: '10/13, 01:00 PM' });
+		expect(await screen.findByText(until.replace(/\s/g, ' '))).toBeTruthy();
+		unmount();
+		serve(() => ({ ...trained, model: { ...trained.model, examples_until: null } }));
+		render(Page);
+		const plain = m.classifier_model_trained(from);
+		expect(await screen.findByText(plain.replace(/\s/g, ' '))).toBeTruthy();
+	});
+
+	it('tells how many of each it knows', async () => {
+		render(Page);
+		await screen.findByRole('heading', { name: m.classifier_model_title({ number: 2 }) });
+		const known = [
+			m.classifier_class_contacts(),
+			m.classifier_class_types(),
+			m.classifier_class_topics(),
+			m.classifier_class_tags(),
+			m.classifier_class_spaces(),
+			m.classifier_class_identifiers()
+		].map((label) => screen.getByText(label).closest('[data-tone]')?.firstElementChild);
+		expect(known.map((figure) => figure?.textContent)).toEqual(['80', '16', '4', '9', '3', '42']);
+	});
+
+	it('says so where no signal named a value in what was decided', async () => {
+		serve(undefined, {
+			'GET /api/v1/automation/signals': () => ({
+				...signals,
+				signals: [{ field: 'contact', signal: 'signal_llm', hits: 0, misses: 0, decided: 4 }]
+			})
+		});
+		render(Page);
+		expect(await screen.findByText(m.classifier_signals_none())).toBeTruthy();
+		expect(screen.queryByRole('table')).toBeNull();
 	});
 });

@@ -118,14 +118,15 @@ describe('the search index tab', () => {
 		expect(dialog.textContent).toContain(m.search_reindex_confirm_text());
 		expect(calls(api)).not.toContain('POST /api/v1/search/reindex');
 		await userEvent.click(within(dialog).getByRole('button', { name: m.search_reindex_button() }));
-		// What is open is read anew once the rebuild is queued, not only at the next turn.
-		await waitFor(() =>
-			expect(calls(api)).toEqual([
-				'GET /api/v1/search/status',
+		// What is open is read anew once the rebuild is queued.
+		await waitFor(() => {
+			const asked = calls(api);
+			const queued = asked.indexOf('POST /api/v1/search/reindex');
+			expect(asked.slice(queued, queued + 2)).toEqual([
 				'POST /api/v1/search/reindex',
 				'GET /api/v1/search/status'
-			])
-		);
+			]);
+		});
 		unmount();
 
 		signIn('user');

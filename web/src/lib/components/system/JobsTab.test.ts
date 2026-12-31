@@ -3,19 +3,24 @@ import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Job } from '#lib/jobs.ts';
+import { kindLabel, type Job } from '#lib/jobs.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { formatDuration } from '#lib/duration.ts';
 import { calls, fakeApi, held, inTurn, problem } from '#lib/testing/api.ts';
 import { documentOf } from '#lib/testing/documents.ts';
+import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import { isOff } from '#lib/testing/greyed.ts';
 import { takeFromMenu } from '#lib/testing/layers.ts';
 import { choose } from '#lib/testing/select.ts';
 import JobsTab from './JobsTab.svelte';
 import { jobsSummaryOf } from '#lib/testing/system.ts';
 import { elapse, elapseUntil, fakeTime } from '#lib/testing/time.ts';
+import { NODE_LABELS } from '#lib/node-labels.ts';
+
+vi.mock('$app/navigation', () => import('#lib/testing/app-navigation.ts'));
+vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
 const summary = jobsSummaryOf({
 	'contacts.logo': { failed: 1, done: 41 },
@@ -342,9 +347,15 @@ describe('the jobs tab', () => {
 		slow.answer({ ...index, state: 'due', retry: null });
 		await waitFor(() => expect(done).toHaveBeenCalledExactlyOnceWith(m.jobs_retry_queued()));
 		await waitFor(() => expect(buttons().map(isOff)).toEqual([false, false]));
-		expect(calls(api).filter((call) => call.startsWith('POST'))).toEqual([
-			'POST /api/v1/jobs/f3/retry'
+		// The list and the counts are asked again right after it.
+		const asked = calls(api);
+		const retried = asked.indexOf('POST /api/v1/jobs/f3/retry');
+		expect(asked.slice(retried, retried + 3)).toEqual([
+			'POST /api/v1/jobs/f3/retry',
+			'GET /api/v1/jobs?state=running&state=due&state=planned&offset=0&limit=25',
+			'GET /api/v1/jobs/summary'
 		]);
+		expect(asked.filter((call) => call.startsWith('POST'))).toHaveLength(1);
 	});
 
 	it('says why a job cannot be tried again', async () => {
@@ -547,5 +558,117 @@ describe('the jobs tab', () => {
 		api.mockClear();
 		await elapse(120_000);
 		expect(calls(api)).toEqual([]);
+	});
+});
+
+describe('the jobs tab, what its tiles and rows say', () => {
+	const show = async (items: Job[], more: Parameters<typeof fakeApi>[0] = {}) => {
+		const api = fakeApi({
+			'GET /api/v1/jobs/summary': () => summary,
+			'GET /api/v1/jobs/durations': noDurations,
+			'GET /api/v1/jobs': () => ({ items, total: items.length, next_offset: null }),
+			...more
+		});
+		vi.stubGlobal('fetch', api);
+		const view = render(JobsTab);
+		await screen.findByText(m.jobs_worker_active());
+		return { api, ...view };
+	};
+
+	it('shows the failed in red, but not where there are none', async () => {
+		const tone = () =>
+			screen
+				.getAllByText(m.jobs_state_failed())
+				.map((label) => label.closest('[data-tone]')?.getAttribute('data-tone'))
+				.find(Boolean);
+		const { unmount } = await show([]);
+		expect(tone()).toBe('red');
+		unmount();
+		await show([], {
+			'GET /api/v1/jobs/summary': () => jobsSummaryOf({ 'pipeline.node': { running: 1 } })
+		});
+		expect(tone()).toBe('plain');
+	});
+
+	it('counts as open what runs, is due and is planned', async () => {
+		await show([], {
+			'GET /api/v1/jobs/summary': () =>
+				jobsSummaryOf({ 'pipeline.node': { running: 1, due: 3, planned: 5, failed: 2, done: 9 } })
+		});
+		const views = within(screen.getByRole('group', { name: m.jobs_view() }))
+			.getAllByRole('button')
+			.map((button) => button.textContent?.replace(/\s+/g, ' ').trim());
+		expect(views).toEqual([
+			`${m.jobs_view_open()} 9`,
+			`${m.jobs_view_failed()} 2`,
+			`${m.jobs_view_done()} 9`
+		]);
+	});
+
+	it('names a step of the pipeline by itself, any other job by its kind', async () => {
+		await show([job({}), failedLogo]);
+		const rows = within(await screen.findByRole('table')).getAllByRole('row');
+		expect(rows.slice(1).map((row) => row.querySelector('td')?.textContent?.trim())).toEqual([
+			NODE_LABELS.ocr(),
+			kindLabel('contacts.logo'),
+			`${m.jobs_last_error()} timeout`
+		]);
+	});
+
+	it('goes through the documents of the list in the Beam', async () => {
+		goTo('/ui/system?tab=jobs');
+		await show([
+			job({}),
+			job({ id: 'j2', document: null, document_hidden: true }),
+			job({ id: 'j3', document: { id: 'd3', title: 'Musterbank – Kontoauszug' } })
+		]);
+		await userEvent.click(
+			await screen.findByRole('button', {
+				name: m.beam_open_named({ title: 'Musterbank – Kontoauszug' })
+			})
+		);
+		expect(testPage.state.beam).toMatchObject({ ids: ['d1', 'd3'], index: 1 });
+	});
+
+	it('offers another try only at a job that has one, and tells the error of each', async () => {
+		const over = job({
+			id: 'f4',
+			state: 'failed',
+			finished_at: '2026-10-24T09:12:00Z',
+			document: { id: 'd4', title: 'Muster – Rechnung' },
+			error: 'document is gone',
+			retry: null
+		});
+		await show([failedStep, over]);
+		const row = (title: string) => within(screen.getByText(title).closest('tr') as HTMLElement);
+		await screen.findByRole('table');
+		expect(row('Stadtwerke – Abschlag').getByRole('button', { name: m.jobs_retry() })).toBeTruthy();
+		expect(row('Muster – Rechnung').queryByRole('button', { name: m.jobs_retry() })).toBeNull();
+		expect(screen.getByText('page 3 unreadable')).toBeTruthy();
+		expect(screen.getByText('document is gone')).toBeTruthy();
+	});
+
+	it('asks for the counts again once the maintenance queued something', async () => {
+		const { api } = await show([], {
+			'GET /api/v1/pipeline': () => ({
+				nodes: [],
+				vision: null,
+				logo_fetch: true,
+				meaning_search: false
+			}),
+			'POST /api/v1/pipeline/relate': () => ({ queued: 12 })
+		});
+		vi.spyOn(toast, 'success').mockReturnValue('');
+		await userEvent.click(screen.getByRole('button', { name: m.maintenance_title() }));
+		const relate = (await screen.findByText(m.maintenance_relate_name())).closest('li')!;
+		await userEvent.click(within(relate).getByRole('button', { name: m.maintenance_run() }));
+		const question = within(await screen.findByRole('alertdialog'));
+		await userEvent.click(question.getByRole('button', { name: m.maintenance_run() }));
+		await waitFor(() => {
+			const asked = calls(api);
+			const queued = asked.indexOf('POST /api/v1/pipeline/relate');
+			expect(queued).toBeGreaterThan(-1);
+			expect(asked.slice(queued)).toContain('GET /api/v1/jobs/summary');
+		});
 	});
 });
