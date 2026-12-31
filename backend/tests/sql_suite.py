@@ -11,7 +11,8 @@ import logging
 import re
 import shutil
 import tempfile
-from collections.abc import Callable, Iterable, Mapping
+import weakref
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -6577,11 +6578,27 @@ _SQLITE_STARTS: dict[str, Path] = {}
 _SQLITE_DIRECTORY: list[tempfile.TemporaryDirectory[str]] = []
 
 
+type Copy = Callable[[str], Awaitable[None]]
+"""Makes a database a copy of one this process brought to the revision given."""
+
+_COPIES: weakref.WeakKeyDictionary[Database, Copy] = weakref.WeakKeyDictionary()
+"""How a database that is no SQLite file starts at a revision, by database (`start_by_copy`)."""
+
+
+def start_by_copy(database: Database, copy: Copy) -> None:
+    """Have `_at` bring `database` to a revision by `copy`, not by migrating it."""
+    _COPIES[database] = copy
+
+
 async def _at(database: Database, revision: str) -> _Start:
-    """Bring `database`, which has no schema yet, to `revision`: a SQLite file by the copy of one
-    this process brought there (`_sqlite_at`), any other database by migrating it."""
+    """Bring `database`, which has no schema yet, to `revision`: by the copy of one this process
+    brought there, for a SQLite file (`_sqlite_at`) and a database named to `start_by_copy`;
+    any other database by migrating it."""
     path = database.sqlite_path
-    if path is None or path.exists():
+    copy = _COPIES.get(database)
+    if copy is not None:
+        await copy(revision)
+    elif path is None or path.exists():
         await migrate(database, revision)
     else:
         shutil.copyfile(await _sqlite_at(revision), path)

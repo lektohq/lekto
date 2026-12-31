@@ -1724,7 +1724,8 @@ What is expensive is built once and shared:
   names; one test of each evaluation runs the whole set.
 - A SQLite test starts on a copy of a migrated file: `sqlite_template` (`tests/unit/conftest.py`)
   at the newest revision, the migration tests at the revision they begin with (`_at` in
-  `tests/sql_suite.py`).
+  `tests/sql_suite.py`). On Postgres a migration test starts as a copy of a database at that
+  revision (`Templates`, `tests/integration/services.py`).
 
 `pytest -n auto` runs the tests in as many processes as the machine has cores; a process that
 runs out of tests takes over those of another (`--dist worksteal`).
