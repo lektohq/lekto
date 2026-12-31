@@ -1,5 +1,6 @@
 import os
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -84,6 +85,24 @@ async def stores(
         return
     settings: Settings = request.getfixturevalue("postgres_settings")
     s3: Settings = request.getfixturevalue("s3_settings")
+    async with _postgres_and_s3(settings, s3) as made:
+        yield made
+
+
+@pytest.fixture
+async def postgres_and_s3(
+    postgres_settings: Settings, s3_settings: Settings
+) -> AsyncIterator[tuple[Database, ObjectStore]]:
+    """The second of the two set-ups alone."""
+    async with _postgres_and_s3(postgres_settings, s3_settings) as made:
+        yield made
+
+
+@asynccontextmanager
+async def _postgres_and_s3(
+    settings: Settings, s3: Settings
+) -> AsyncIterator[tuple[Database, ObjectStore]]:
+    """A migrated Postgres database of its own and a store of its own on S3."""
     async with new_database(settings, migrated=True) as database, s3_test_store(s3) as store:
         yield database, store
 
