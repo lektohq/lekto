@@ -4,7 +4,7 @@
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { modeStorageKey } from 'mode-watcher';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import de from '../messages/de.json';
 import en from '../messages/en.json';
 import css from '../src/app.css?raw';
@@ -16,7 +16,7 @@ import { PAGES } from '#lib/addresses.ts';
 import { sharePath } from '#lib/app-cache.ts';
 import { BASE } from '#lib/base.ts';
 import { ACCEPT, skipReason } from '#lib/intake.ts';
-import { THEME_COLORS } from '#lib/theme-color.ts';
+import { setThemeColor, THEME_COLORS } from '#lib/theme-color.ts';
 import { classesOf, classRule, components, elementsOf, sets, tagOf } from './sources.ts';
 
 const icons = import.meta.glob<string>('/static/*.{png,svg}', {
@@ -118,6 +118,18 @@ function start(storage: PropertyDescriptor, dark = false): { window: Window; pag
 describe('the colour of the bars', () => {
 	it("is the header's ground, light and dark", () => {
 		expect([THEME_COLORS.light, THEME_COLORS.dark]).toEqual(token('card'));
+	});
+
+	it('follows the app from light to dark and back', () => {
+		const bars = document.createElement('meta');
+		bars.name = 'theme-color';
+		document.head.append(bars);
+		onTestFinished(() => bars.remove());
+		const [light, dark] = token('card');
+		setThemeColor(true);
+		expect(bars.content).toBe(dark);
+		setThemeColor(false);
+		expect(bars.content).toBe(light);
 	});
 });
 

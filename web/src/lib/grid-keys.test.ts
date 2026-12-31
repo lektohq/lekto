@@ -38,6 +38,14 @@ describe('nextTile', () => {
 		expect(nextTile('ArrowUp', 3, boxes)).toBeNull();
 	});
 
+	it('keeps a tile that stands a little lower in its row', () => {
+		// Two rows of two tiles, the second of each lower by less than half its height.
+		const uneven = layout(2, 4).map((box, index) => ({ ...box, top: box.top + (index % 2) * 12 }));
+		expect(nextTile('ArrowDown', 0, uneven)).toBe(2);
+		expect(nextTile('ArrowDown', 1, uneven)).toBe(3);
+		expect(nextTile('End', 0, uneven)).toBe(1);
+	});
+
 	it('goes to the ends of the row with Home and End, of all with Ctrl', () => {
 		expect(nextTile('Home', 11, boxes)).toBe(9);
 		expect(nextTile('End', 11, boxes)).toBe(14);

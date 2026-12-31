@@ -36,9 +36,12 @@ afterEach(() => {
 
 describe('the keys of a list', () => {
 	it('move the focus from item to item with J and K, from the first on', () => {
+		const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
 		document.querySelector<HTMLElement>('#before')!.focus();
-		press('j');
+		expect(press('j').defaultPrevented).toBe(true);
 		expect(focused()?.listItem).toBe('a');
+		// Into view with it.
+		expect(scrolled.mock.contexts).toEqual([document.querySelector('[data-list-item="a"]')]);
 		press('j');
 		// While one chooses, the box takes the focus.
 		expect(document.activeElement?.matches('input[type="checkbox"]')).toBe(true);
@@ -99,7 +102,7 @@ describe('the keys of a list', () => {
 		// Gone from the list: the nearest after it, else the nearest before it.
 		focusLeft(list, { id: 'x', order: ['a', 'x', 'y', 'c'] });
 		expect(focused()?.listItem).toBe('c');
-		focusLeft(list, { id: 'x', order: ['b', 'y', 'x'] });
+		focusLeft(list, { id: 'x', order: ['a', 'b', 'y', 'x'] });
 		expect(focused()?.listItem).toBe('b');
 		// Neither it nor its neighbours: the focus stays where it was.
 		document.querySelector<HTMLElement>('#before')!.focus();
@@ -113,7 +116,23 @@ describe('the keys of a list', () => {
 		document.querySelector<HTMLElement>('#before')!.focus();
 		press('x');
 		press('Enter', { shiftKey: true });
+		// Nor from an item of another list.
+		document.body.insertAdjacentHTML(
+			'beforeend',
+			'<ul id="other"><li data-list-item="d"><a href="/ui/documents/d">D</a></li></ul>'
+		);
+		document.querySelector<HTMLElement>('#other a')!.focus();
+		press('x');
+		press('Enter', { shiftKey: true });
 		expect(actions.choose).not.toHaveBeenCalled();
 		expect(actions.open).not.toHaveBeenCalled();
+	});
+
+	it('leave M alone in a list that marks nothing as seen', () => {
+		window.removeEventListener('keydown', handle);
+		handle = listKeys({ list: () => document.querySelector('#list'), open: actions.open });
+		window.addEventListener('keydown', handle);
+		document.querySelector<HTMLElement>('[data-list-item="a"] a')!.focus();
+		expect(press('m').defaultPrevented).toBe(false);
 	});
 });

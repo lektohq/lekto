@@ -1,5 +1,6 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
-import { afterEach, describe, expect, it } from 'vitest';
+import { waitFor } from '@testing-library/svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { centre, DOWNWARD_FADE, downwards, reveal, sideways, SIDEWAYS_FADE } from './sideways.ts';
 
 /** A row of `scrollWidth` in a room of `clientWidth`. */
@@ -36,6 +37,33 @@ describe('a row that scrolls sideways', () => {
 		room.scrollLeft = 0;
 		room.dispatchEvent(new Event('scroll'));
 		expect(marks(room)).toEqual([true, false]);
+	});
+
+	it('marks the edges anew as what stands in it changes its size or its number', async () => {
+		const observed = new Set<Element>();
+		let heard = () => {};
+		vi.stubGlobal(
+			'ResizeObserver',
+			class {
+				constructor(measure: () => void) {
+					heard = measure;
+				}
+				observe = (element: Element) => observed.add(element);
+				disconnect = () => observed.clear();
+			}
+		);
+		const room = row(100, 100);
+		const long = (scrollWidth: number) =>
+			Object.defineProperty(room, 'scrollWidth', { value: scrollWidth, configurable: true });
+		sideways(room);
+		expect(marks(room)).toEqual([false, false]);
+		// An entry grows, which the room's own size does not show.
+		long(300);
+		if (observed.has(room.firstElementChild!)) heard();
+		expect(marks(room)).toEqual([false, true]);
+		long(100);
+		room.lastElementChild!.remove();
+		await waitFor(() => expect(marks(room)).toEqual([false, false]));
 	});
 
 	it('marks nothing where all of it fits', () => {
@@ -103,6 +131,11 @@ describe('a column that scrolls downwards', () => {
 		const faded = column(600, 200, 150);
 		reveal(faded, '[aria-current="page"]');
 		expect(faded.scrollTop).toBe(68);
+		// Within the uppermost, once something is above it.
+		const passed = column(600, 200, 10);
+		passed.scrollTop = 200;
+		reveal(passed, '[aria-current="page"]');
+		expect(passed.scrollTop).toBe(128);
 	});
 
 	it('leaves the column where the chosen one shows clear of the fades', () => {

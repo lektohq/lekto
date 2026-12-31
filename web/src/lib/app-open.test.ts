@@ -25,6 +25,7 @@ describe('the address a window may be asked to open', () => {
 			'/ui/documents/12345?tab=processing#top'
 		);
 		expect(pathToOpen('/ui/inbox', origin, '/ui')).toBe('/ui/inbox');
+		expect(pathToOpen(`${origin}/ui`, origin, '/ui')).toBe('/ui');
 		expect(pathToOpen('https://elsewhere.example/ui/inbox', origin, '/ui')).toBeNull();
 		expect(pathToOpen(`${origin}/api/v1/documents`, origin, '/ui')).toBeNull();
 		expect(pathToOpen(`${origin}/uix`, origin, '/ui')).toBeNull();

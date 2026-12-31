@@ -9,6 +9,8 @@ import {
 	ariaKeys,
 	EVERY_SHORTCUT,
 	G,
+	hintCaps,
+	isCharacterShortcut,
 	isNamedKey,
 	keyCaps,
 	SHORTCUTS,
@@ -87,6 +89,9 @@ describe('the keyboard shortcuts (web/DESIGN.md, "Keyboard shortcuts")', () => {
 		expect(acts(SHORTCUTS.documentConfirm)).toBe(true);
 		expect(acts(SHORTCUTS.documentBack)).toBe(true);
 		expect(acts(SHORTCUTS.zoomIn)).toBe(true);
+		// Of the character keys, those of the page view alone are left.
+		const left = ALL.filter((shortcut) => isCharacterShortcut(shortcut) && acts(shortcut));
+		expect(new Set(left.map(({ area }) => area))).toEqual(new Set(['viewer']));
 		expect(switchable(SHORTCUTS.zoomIn)).toBe(false);
 		expect(switchable(SHORTCUTS.listOpenPage)).toBe(false);
 	});
@@ -96,6 +101,22 @@ describe('the keyboard shortcuts (web/DESIGN.md, "Keyboard shortcuts")', () => {
 			new KeyboardEvent('keydown', { key: 'Enter', isComposing });
 		expect(isNamedKey(enter(false), 'enter')).toBe(true);
 		expect(isNamedKey(enter(true), 'enter')).toBe(false);
+	});
+
+	it('take Enter and Esc only without a modifier they do not name', () => {
+		const is = (key: string, name: string, held: KeyboardEventInit) =>
+			isNamedKey(new KeyboardEvent('keydown', { key, ...held }), name);
+		for (const [agent, other] of [
+			['Mozilla/5.0 (Windows NT 10.0; Win64; x64)', { metaKey: true }],
+			['Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)', { ctrlKey: true }]
+		] as const) {
+			deviceOf(agent);
+			expect([is('Enter', 'enter', {}), is('Escape', 'escape', {})]).toEqual([true, true]);
+			for (const held of [other, { altKey: true }, { shiftKey: true }]) {
+				expect(is('Enter', 'enter', held), JSON.stringify(held)).toBe(false);
+				expect(is('Escape', 'escape', held), JSON.stringify(held)).toBe(false);
+			}
+		}
 	});
 
 	it('show their keys as the keyboard has them', () => {
@@ -108,6 +129,9 @@ describe('the keyboard shortcuts (web/DESIGN.md, "Keyboard shortcuts")', () => {
 		expect(keyCaps('shift+enter')).toEqual(['⇧', '↵']);
 		expect(keyCaps('-')).toEqual(['−']);
 		expect(keyCaps('j')).toEqual(['J']);
+		// A hint shows the first way alone.
+		expect(hintCaps(SHORTCUTS.documentTabs)).toEqual(['1']);
+		expect(hintCaps(to('/inbox'))).toEqual(['G', 'I']);
 		expect(ariaKeys(SHORTCUTS.inboxTabs)).toBe('1 2 3 4 5 6');
 		expect(ariaKeys(SHORTCUTS.listNext)).toBe('J');
 		// A sequence has no form of its own.
