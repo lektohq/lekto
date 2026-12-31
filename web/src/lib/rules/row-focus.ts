@@ -7,8 +7,11 @@
 import { tick } from 'svelte';
 
 const frame = (element: Element | null) => element?.closest<HTMLElement>('[data-rule-row]') ?? null;
+/** The row's own button: an action may hold rows of its own, whose buttons come first. */
 const button = (row: Element | null, name: string) =>
-	row?.querySelector<HTMLButtonElement>(`[data-row="${name}"]`) ?? null;
+	[...(row?.querySelectorAll<HTMLButtonElement>(`[data-row="${name}"]`) ?? [])].find(
+		(candidate) => frame(candidate) === row
+	) ?? null;
 
 /** Move the row of `from` (its "up" or "down") and keep the focus on that button at the row's
  * new place, or on the other one where this way ends there (the first or the last place). */

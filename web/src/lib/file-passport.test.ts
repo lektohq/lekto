@@ -79,6 +79,17 @@ describe('the passport of a file', () => {
 		).toBe('Apple iPhone 15');
 	});
 
+	it('names the make of a camera once where its model has it too', () => {
+		const camera = (...entries: ReturnType<typeof entry>[]) =>
+			madeWith(pdf(entries).metadata).camera;
+		const make = entry('exif', 'Make', 'Canon');
+		const model = entry('exif', 'Model', 'Canon EOS R5');
+		expect(camera(make, model)).toBe('Canon EOS R5');
+		expect(camera(make)).toBe('Canon');
+		expect(camera(model)).toBe('Canon EOS R5');
+		expect(camera()).toBeNull();
+	});
+
 	it('passes over a blank entry to the next that says it', () => {
 		const { metadata } = pdf([
 			entry('info', 'Creator', ' '),

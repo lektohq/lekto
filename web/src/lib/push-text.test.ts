@@ -22,7 +22,11 @@ describe('the words of a notification', () => {
 			title: '5 documents wait for you',
 			body: '4 new since the last notification'
 		});
-		// A single one is what the title says.
+		expect(pushText(payload('waiting', { count: 5, new: 1, titles: [] }, 'en')).body).toBe(
+			'1 new since the last notification'
+		);
+		expect(pushText(payload('waiting', { count: 5, new: 0, titles: [] }, 'en')).body).toBe('');
+		// The only one that waits is what the title says.
 		expect(pushText(payload('waiting', { count: 1, new: 1, titles: [] }))).toEqual({
 			title: 'Ein Dokument wartet auf Dich',
 			body: ''

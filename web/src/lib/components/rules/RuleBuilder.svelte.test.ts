@@ -156,6 +156,36 @@ describe('the rows of a rule by keyboard', () => {
 		await user.keyboard('{Enter}');
 		expect(document.activeElement?.textContent).toContain(m.rule_add_action());
 	});
+
+	it('stays with an action that holds conditions, not on one of these', async () => {
+		const tested = () =>
+			newAction('condition', {
+				conditions: newGroup('all', [newCondition('contact'), newCondition('text')])
+			});
+		const model = $state(newModel());
+		model.actions = [newAction('remove_tags'), tested(), newAction('add_tags'), tested()];
+		build(model);
+		const user = userEvent.setup();
+		const [, moved, , last] = model.actions;
+		const name = (number: number) => m.rule_row_action({ number, kind: m.rule_action_condition() });
+		button(m.rule_move_up_of({ name: name(2) })).focus();
+		await user.keyboard('{Enter}');
+		// At the first place "up" ends: "down" of the action itself.
+		expect(model.actions[0]).toBe(moved);
+		expect(focused()).toBe(m.rule_move_down_of({ name: name(1) }));
+		await user.keyboard('{Enter}');
+		expect(model.actions[1]).toBe(moved);
+		expect(focused()).toBe(m.rule_move_down_of({ name: name(2) }));
+
+		// The action that follows the one removed.
+		const kind = m.rule_action_add_tags();
+		button(m.rule_remove_of({ name: m.rule_row_action({ number: 3, kind }) })).focus();
+		await user.keyboard('{Enter}');
+		expect(focused()).toBe(m.rule_remove_of({ name: name(3) }));
+		await user.keyboard('{Enter}');
+		expect(model.actions).not.toContain(last);
+		expect(moved).toMatchObject({ conditions: { items: { length: 2 } } });
+	});
 });
 
 describe('a period in an action', () => {

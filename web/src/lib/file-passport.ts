@@ -104,13 +104,14 @@ export function madeWith(metadata: Metadata | null): {
 	const entries = metadata?.entries ?? [];
 	const make = entryValue(entries, 'Make');
 	const model = entryValue(entries, 'Model');
-	const camera = [make, model && !make?.includes(model) ? model : null].filter(Boolean).join(' ');
+	// The model may name its make too.
+	const camera = make && model && !model.includes(make) ? `${make} ${model}` : (model ?? make);
 	const creator = entryValue(entries, 'Creator', 'xmp:CreatorTool');
 	const producer = entryValue(entries, 'Producer', 'pdf:Producer', 'Software');
 	return {
 		creator,
 		producer: producer && producer !== creator ? producer : null,
-		camera: camera || null
+		camera
 	};
 }
 

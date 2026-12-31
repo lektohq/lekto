@@ -54,7 +54,7 @@ export function pushText(payload: PushPayload): PushText {
 					: m.push_waiting_many({ count: formatNumber(waiting) }, options);
 			const body = titles.length
 				? titles.join(' · ')
-				: fresh > 1
+				: waiting > 1 && fresh > 0
 					? m.push_waiting_new({ count: formatNumber(fresh) }, options)
 					: '';
 			return { title, body };
