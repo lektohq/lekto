@@ -9,9 +9,11 @@ import {
 	createBody,
 	dryRunBody,
 	formOf,
+	MAX_STEPS,
 	mailRulePlaces,
 	mailsCount,
 	newCondition,
+	newStep,
 	patchBody,
 	stepText,
 	summaryOf,
@@ -103,6 +105,24 @@ describe('the form of a mail rule', () => {
 		expect(complete(form)).toBe(false); // an empty subgroup
 	});
 
+	it('sends a rule that takes nothing for no one, into no space and of no type', () => {
+		const form = formOf({ ...RULE, text_type_id: 't1' });
+		expect(form.shown).toEqual(['space', 'type']);
+		expect(patchBody(form)).toMatchObject({ user_id: 'u1', space_id: 's1', text_type_id: 't1' });
+		form.parts = 'nothing';
+		expect(patchBody(form)).toMatchObject({ user_id: null, space_id: null, text_type_id: null });
+	});
+
+	it('sends no value with a comparison that takes none, whatever was typed before', () => {
+		const form = formOf(null, 'm1');
+		const condition = form.conditions.items[0] as MailConditionNode;
+		Object.assign(condition, { field: 'cc', op: 'contains', value: ' john@example.test ' });
+		const sent = () => (createBody(form).conditions as { all: unknown[] }).all[0];
+		expect(sent()).toEqual({ field: 'cc', op: 'contains', value: 'john@example.test' });
+		condition.op = 'missing';
+		expect(sent()).toEqual({ field: 'cc', op: 'missing', value: null });
+	});
+
 	it('says the marks and importance of a mail, and takes only a keyword IMAP can carry', () => {
 		expect(conditionText({ field: 'importance', op: 'is', value: 'high' })).toBe(
 			`${m.mail_rule_field_importance()} ${m.rule_op_is()} ${m.mail_importance_high()}`
@@ -150,6 +170,21 @@ describe('the form of a mail rule', () => {
 		expect(stepText({ action: 'flag', value: 'blue' })).toBe(
 			m.mail_rule_after_flag({ color: m.mail_flag_blue() })
 		);
+	});
+
+	it('offers a step with a value again, and sends its value', () => {
+		const steps = withStep([], 'remove_keyword');
+		steps[0].value = ' Lekto ';
+		expect(addableSteps(steps)).toContain('remove_keyword');
+		expect(createBody({ ...formOf(RULE), steps }).after).toEqual([
+			{ action: 'remove_keyword', value: 'Lekto' }
+		]);
+	});
+
+	it('offers no step more once the rule has as many as it may', () => {
+		const steps = Array.from({ length: MAX_STEPS }, () => newStep('add_keyword'));
+		expect(addableSteps(steps.slice(1))).toContain('add_keyword');
+		expect(addableSteps(steps)).toEqual([]);
 	});
 
 	it('keeps groups and their "not" as the tree of every rule', () => {

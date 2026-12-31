@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import {
 	noteOf,
+	takenText,
 	viewCount,
 	waitingText,
 	wentText,
@@ -42,6 +44,15 @@ describe('the log of an intake folder', () => {
 		for (const outcome of ['taken', 'no_rule', 'known', 'failed'] as const) {
 			expect(noteOf(file({ outcome, reason })), outcome).toBe(said);
 		}
+	});
+
+	it('names the document a known file is, where the reader sees it', () => {
+		const known = { outcome: 'known', rule: null, rule_id: null } as const;
+		const document = { id: 'd1', title: 'Abschlag Dezember' };
+		expect(takenText(file({ ...known, document }))).toBe(
+			m.folder_known_as({ title: quoted('Abschlag Dezember') })
+		);
+		expect(takenText(file({ ...known, document_hidden: true }))).toBe('');
 	});
 
 	it('says where the file went', () => {

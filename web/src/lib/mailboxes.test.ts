@@ -34,6 +34,8 @@ const MAILBOX = mailboxOf({
 describe('a mailbox in words', () => {
 	it('names the inbox in the language of the UI, the rest as the server does', () => {
 		expect(folderLabel('INBOX')).toBe(m.mail_folder_inbox());
+		// IMAP reads its name in any case.
+		expect(folderLabel('inbox')).toBe(m.mail_folder_inbox());
 		expect(folderLabel('Rechnungen')).toBe('Rechnungen');
 	});
 
@@ -69,6 +71,7 @@ describe('the form of a mailbox', () => {
 		const filled = { ...form, name: 'Mine', host: 'imap.test', username: 'me', password: 'pw' };
 		expect(complete(filled, null)).toBe(true);
 		expect(complete({ ...filled, start: 'since_date' }, null)).toBe(false);
+		expect(complete({ ...filled, folders: [] }, null)).toBe(false);
 		expect(createBody(filled)).toMatchObject({
 			name: 'Mine',
 			port: 993,
