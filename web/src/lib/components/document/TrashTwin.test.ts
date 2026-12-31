@@ -59,6 +59,17 @@ describe('a file that lies in the trash and came in again', () => {
 		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/documents/new/accept'));
 	});
 
+	it('says since when the old one lies there where no person put it there', async () => {
+		const trash = { ...OLD.trash!, trashed_by: null };
+		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/documents/old': () => ({ ...OLD, trash }) }));
+		render(TrashTwin, props());
+		const said = m.trash_held_anonymous({
+			title: quoted('Mietvertrag'),
+			date: formatDate('2026-12-02T10:00:00Z')
+		});
+		expect(await screen.findByText(said, { exact: false })).toBeTruthy();
+	});
+
 	it('restores the old one in its place, goes there and says that the new one is deleted', async () => {
 		const said = vi.spyOn(toast, 'success').mockImplementation(() => '');
 		const onreplaced = vi.fn();

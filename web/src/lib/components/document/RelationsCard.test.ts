@@ -470,6 +470,28 @@ describe('RelationsCard', () => {
 			})
 		);
 	});
+
+	it('opens a newer document before this one, unmarked where the number has no reference', async () => {
+		goTo('/ui/documents/reminder');
+		const newer = { ...accepted.refers_to[0], document: other('answer', 'Antwort') };
+		serve(() => ({ ...accepted, refers_to: [], referred_by: [newer] }), {
+			'POST /api/v1/identifiers/refs': () => problem(500)
+		});
+		render(RelationsCard, {
+			props: { documentId: 'reminder', documentTitle: 'Mahnung', lookup: null }
+		});
+		await userEvent.click(
+			await screen.findByRole('button', { name: m.beam_open_named({ title: 'Antwort' }) })
+		);
+		await waitFor(() =>
+			expect(testPage.state.beam).toEqual({
+				ids: ['answer', 'reminder'],
+				index: 0,
+				from: 'Mahnung'
+			})
+		);
+	});
+
 	it('words the relation target in force since its date', async () => {
 		goTo('/ui/documents/reminder');
 		const slip = {

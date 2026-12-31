@@ -155,6 +155,19 @@ describe('the search index tab, read again and again', () => {
 		return api;
 	}
 
+	it('asks again every ten seconds, and no more once it is left', async () => {
+		fakeTime();
+		const api = serve(() => status);
+		const { unmount } = render(SearchTab);
+		await elapseUntil(() => expect(screen.getByText(m.search_in_index())).toBeTruthy());
+		expect(calls(api)).toHaveLength(1);
+		await elapse(10_000);
+		expect(calls(api)).toHaveLength(2);
+		unmount();
+		await elapse(60_000);
+		expect(calls(api)).toHaveLength(2);
+	});
+
 	it('asks nothing while the tab is hidden', async () => {
 		fakeTime();
 		const api = serve(() => status);

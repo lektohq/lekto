@@ -2,11 +2,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/sv
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isoDayUtc, utcDay, DAY_MS } from '#lib/dates.ts';
-import { quoted } from '#lib/i18n.ts';
+import { formatNumber, quoted } from '#lib/i18n.ts';
 import { fakeApi, recording, type Sent, ruleDates } from '#lib/testing/api.ts';
 import { left } from '#lib/testing/layers.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { presetDay, weekdayDate } from '#lib/resubmission.ts';
+import { MAX_NOTE, presetDay, weekdayDate } from '#lib/resubmission.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
 import { settled, fixedDate, FAR_EAST } from '#lib/testing/time.ts';
 import ResubmitDialog from './ResubmitDialog.svelte';
@@ -76,6 +76,16 @@ describe('ResubmitDialog', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.document_resubmit() }));
 		const day = presetDay('week', serverDay.today());
 		await waitFor(() => expect(action).toHaveBeenCalledExactlyOnceWith(day, 'Kündigen'));
+	});
+
+	it('takes no note longer than the API does, and counts its characters', async () => {
+		open();
+		const note = screen.getByLabelText<HTMLTextAreaElement>(m.resubmit_note());
+		await userEvent.click(note);
+		await userEvent.paste('x'.repeat(MAX_NOTE + 1));
+		expect(note.value).toHaveLength(MAX_NOTE);
+		const most = formatNumber(MAX_NOTE);
+		expect(screen.getByText(`${most} / ${most}`)).toBeTruthy();
 	});
 
 	it('takes a day of one’s own, never one before today', async () => {

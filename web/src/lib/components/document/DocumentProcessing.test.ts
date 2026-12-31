@@ -7,6 +7,7 @@ import type { components } from '#lib/api/schema.ts';
 import { desktop, wideDesktop } from '#lib/desktop.svelte.ts';
 import { formatDuration } from '#lib/duration.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import DocumentProcessing from './DocumentProcessing.svelte';
 import { events } from '#lib/events.svelte.ts';
@@ -162,8 +163,8 @@ const exchange = {
 };
 
 /** The log of doc-1 and the exchanges with a model of every node (none where not given), each
- * also as a route of its own, and its files; how it was read comes with the page, never asked for
- * here. */
+ * also as a route of its own, its files and its text; how it was read comes with the page, never
+ * asked for here. */
 function serve(log: unknown[] | Route, exchanges: Record<string, unknown[] | Route> = {}) {
 	const nodes = Object.keys(NODE_LABELS);
 	const route = (given: unknown[] | Route = []) =>
@@ -171,6 +172,12 @@ function serve(log: unknown[] | Route, exchanges: Record<string, unknown[] | Rou
 	fetchMock = fakeApi({
 		'GET /api/v1/documents/doc-1/log': route(log),
 		'GET /api/v1/documents/doc-1/files': () => filesOf(),
+		'GET /api/v1/documents/doc-1/text': () => ({
+			text: 'Seite eins',
+			offset: 0,
+			total_length: 10,
+			next_offset: null
+		}),
 		...Object.fromEntries(
 			nodes.map((node) => [`GET /api/v1/documents/doc-1/exchanges/${node}`, route(exchanges[node])])
 		)
@@ -245,6 +252,32 @@ describe('DocumentProcessing', () => {
 		expect(counts.textContent).toContain(`5 ${m.run_count_done()}`);
 		expect(counts.textContent).toContain(`1 ${m.run_count_uncertain()}`);
 		expect(counts.textContent).toContain(`1 ${m.run_count_waiting_one()}`);
+	});
+
+	it.each([
+		['one step', ['ocr'], m.run_count_running_one],
+		['several steps', ['ocr', 'pages'], m.run_count_running]
+	] as const)('counts %s at work', (_name, nodes, words) => {
+		// The two forms are one word in English.
+		const before = getLocale();
+		onTestFinished(() => void setLocale(before, { reload: false }));
+		setLocale('de', { reload: false });
+		const working = nodes.map((node) => state(node, null, 'running'));
+		show({ document: documentAt(1, 'processing', [state('receive', 'ok'), ...working]) });
+		const counts = screen.getByRole('list', { name: m.run_counts() });
+		expect(counts.textContent).toContain(`${nodes.length} ${words()}`);
+	});
+
+	it('names the steps in the band where they have the room, but none an earlier run did', async () => {
+		vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(4000);
+		const kept = ['receive', 'ocr', 'pages'] as const;
+		serve([...kept.map((node) => logEntry(node)), logEntry('judge', 2)]);
+		const { container } = show({ document: finishedRun() });
+		await screen.findAllByText(new RegExp(m.log_from_run({ run: 1 })));
+		const named = (node: string) =>
+			container.querySelector(`[data-band-node="${node}"]`)?.textContent?.trim();
+		expect(named('judge')).toContain(m.node_judge());
+		expect(named('receive')).toBe('');
 	});
 
 	it('shows the steps in their phases and opens what keeps the run, as the log did', async () => {
@@ -440,13 +473,17 @@ describe('DocumentProcessing', () => {
 		['offers no', 'ok']
 	])('%s way to the filing question where the space is judged %s', async (_, outcome) => {
 		const space = { field: 'space', outcome, confidence: 0.5, candidates: [] };
-		serve([{ ...judged, output: { fields: [...judged.output.fields, space] } }]);
+		serve([proposed, { ...judged, output: { fields: [...judged.output.fields, space] } }]);
 		const { container } = show();
 		// The verdict is in doubt, so its step stands open.
 		const panel = await details(container);
 		await settled();
-		const link = within(panel).queryByRole('link', { name: m.processing_filing_link() });
-		expect(link !== null).toBe(outcome === 'uncertain');
+		const link = () => within(panel).queryByRole('link', { name: m.processing_filing_link() });
+		expect(link() !== null).toBe(outcome === 'uncertain');
+		// It stands at the verdict, at no other step.
+		await userEvent.click(card(container, 'signal_llm'));
+		expect(within(panel).getByText('qwen3:8b', { exact: false })).toBeTruthy();
+		expect(link()).toBeNull();
 	});
 
 	it('shows nothing of the document before while the next one is read', async () => {
@@ -534,6 +571,12 @@ describe('DocumentProcessing', () => {
 		expect(
 			within(card(container, 'signal_llm')).getByText(new RegExp(m.log_from_run({ run: 1 })))
 		).toBeTruthy();
+		const band = screen.getByRole('group', { name: new RegExp(m.run_band({ run: 2 })) });
+		const segment = within(band).getByRole('button', { name: new RegExp(m.node_signal_llm()) });
+		expect(segment.getAttribute('aria-label')).toContain(m.log_from_run({ run: 1 }));
+		expect(screen.getByRole('list', { name: m.run_counts() }).textContent).toContain(
+			`1 ${m.run_count_carried({ run: 1 })}`
+		);
 		const earlier = screen.getByRole('button', { name: new RegExp(m.log_run({ run: 1 })) });
 		await userEvent.click(earlier);
 		expect(earlier.getAttribute('aria-pressed')).toBe('true');
@@ -542,6 +585,27 @@ describe('DocumentProcessing', () => {
 		).toBeTruthy();
 		expect(screen.queryByText(new RegExp(m.run_since({ run: 1 })))).toBeNull();
 	});
+
+	it.each([
+		['a new run', { processing: { ...finishedRun().processing, run: 3 } }],
+		['another document', { id: 'doc-2' }]
+	])(
+		'shows the current run again once %s comes after a look at an earlier one',
+		async (_, next) => {
+			serve([proposed, judged, { ...judged, run: 2, outcome: 'ok', reason: null }]);
+			const view = show({ document: finishedRun() });
+			const shown = (run: number) =>
+				screen.queryByRole('heading', { name: `${m.processing_steps()} · ${m.log_run({ run })}` });
+			await userEvent.click(
+				await screen.findByRole('button', { name: new RegExp(m.log_run({ run: 1 })) })
+			);
+			expect(shown(1)).toBeTruthy();
+			vi.stubGlobal('fetch', fakeApi({}, noAnswer));
+			const document = { ...finishedRun(), ...next };
+			await view.rerender({ document });
+			expect(shown(document.processing.run)).toBeTruthy();
+		}
+	);
 
 	it('ends the first run in the runs list as the document keeps it', async () => {
 		desktop.override(true);
@@ -626,7 +690,12 @@ describe('DocumentProcessing', () => {
 		const { container } = show({ document: current });
 		const judge = card(container, 'judge');
 		const name = m.space_named_someone();
-		expect(await within(judge).findByText(m.summary_overruled_confirmed({ name }))).toBeTruthy();
+		const said = m.summary_overruled_confirmed({ name });
+		expect(await within(judge).findByText(said)).toBeTruthy();
+		// In the band too, where a step that ended well by itself is "Done".
+		const segment = container.querySelector('[data-band-node="judge"]')?.getAttribute('aria-label');
+		expect(segment).toContain(said);
+		expect(segment).not.toContain(m.outcome_ok());
 		await userEvent.click(judge);
 		const panel = await details(container);
 		expect(within(panel).getByText(m.processing_overruled_confirmed({ name }))).toBeTruthy();
@@ -636,6 +705,49 @@ describe('DocumentProcessing', () => {
 		const matrix = await screen.findByRole('table');
 		expect(within(matrix).getByText('Jugendverein Muster e.V.')).toBeTruthy();
 		expect(within(matrix).queryByRole('img', { name: m.matrix_open() })).toBeNull();
+	});
+
+	it('shows the verdict of a past run as it ended, not what the document holds now', async () => {
+		const confirmed = confirmedEntry('judge', 2, 'uncertain', 'u-john', { entered: ['contact'] });
+		serve([proposed, judged, confirmed, { ...judged, run: 3, outcome: 'ok', reason: null }]);
+		const now = finishedRun();
+		now.processing.run = 3;
+		now.contact_id = 'c-musterverein';
+		show({ document: now });
+		await userEvent.click(
+			await screen.findByRole('button', { name: new RegExp(m.log_run({ run: 2 })) })
+		);
+		const matrix = await screen.findByRole('table');
+		expect(within(matrix).getByRole('img', { name: m.matrix_open() })).toBeTruthy();
+		expect(within(matrix).getByText('Muster Bäckerei')).toBeTruthy();
+	});
+
+	it('marks the poorly read pages of the text recognition, and leads from the text to it', async () => {
+		const page = { words: 10, unsure: 0, content: null, content_unsure: null };
+		const readings = [
+			{ ...page, page: 1 },
+			{ ...page, page: 2 }
+		];
+		serve([logEntry('ocr', 1, { output: { readings } }), logEntry('parse')]);
+		const { container } = show({
+			document: documentAt(1, 'completed', [state('ocr', 'ok'), state('parse', 'ok')]),
+			graph: graphOf({ ocr: [], parse: ['ocr'] }),
+			reading: {
+				vision: false,
+				asked: false,
+				pages: readings.map((read) => ({ ...read, poor: read.page === 2 })),
+				advice: null
+			}
+		});
+		await userEvent.click(card(container, 'ocr'));
+		const figure = (await screen.findByText(m.details_reading())).closest('figure')!;
+		const poor = within(figure)
+			.getAllByRole('listitem')
+			.map((item) => item.textContent?.includes(m.details_poor()));
+		expect(poor).toEqual([false, true]);
+		await userEvent.click(card(container, 'parse'));
+		const text = await screen.findByRole('link', { name: m.details_text_open() });
+		expect(text.getAttribute('href')).toBe('/ui/documents/doc-1?left=text&right=form');
 	});
 
 	it('tells no times of a later run it cannot tell apart from an earlier one', async () => {

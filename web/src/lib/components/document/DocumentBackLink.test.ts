@@ -18,12 +18,14 @@ afterEach(() => {
 });
 
 describe('DocumentBackLink', () => {
-	it('goes back in the history to the place a jump came from, naming it', async () => {
+	it('goes back in the history to the place a jump came from, naming it, by Esc too', async () => {
 		const back = vi.spyOn(history, 'go').mockImplementation(() => {});
 		goTo('/ui/documents/a', {}, { from: { label: 'Eingang' } });
 		render(DocumentBackLink, { inbox: true });
 		await userEvent.click(screen.getByRole('link', { name: m.back_to({ place: 'Eingang' }) }));
 		expect(back).toHaveBeenCalledExactlyOnceWith(-1);
+		await userEvent.keyboard('{Escape}');
+		expect(back).toHaveBeenCalledTimes(2);
 		expect(goto).not.toHaveBeenCalled();
 	});
 
@@ -46,5 +48,19 @@ describe('DocumentBackLink', () => {
 		);
 		render(DocumentBackLink, { inbox: false });
 		expect(way(m.nav_documents())).toBe('/ui/documents?status=review');
+	});
+
+	it.each([
+		['the link', () => userEvent.click(screen.getByRole('link', { name: m.nav_inbox() }))],
+		['Esc', () => userEvent.keyboard('{Escape}')]
+	])('comes to the place in the inbox one left, by %s', async (_name, go) => {
+		returnTo.rememberPlace('inbox', { y: 400 });
+		goTo('/ui/documents/a');
+		render(DocumentBackLink, { inbox: true });
+		await go();
+		expect(goto).toHaveBeenCalledExactlyOnceWith('/ui/inbox', {
+			state: { place: { y: 400 } },
+			persistState: true
+		});
 	});
 });

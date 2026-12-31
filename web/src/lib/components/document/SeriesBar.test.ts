@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { events } from '#lib/events.svelte.ts';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { calls, fakeApi, type Route, held, inTurn, problem } from '#lib/testing/api.ts';
+import { calls, fakeApi, type Route, held, inTurn, noAnswer, problem } from '#lib/testing/api.ts';
 import { streamEvents } from '#lib/testing/events.ts';
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import { settled } from '#lib/testing/time.ts';
@@ -45,6 +45,24 @@ describe('SeriesBar', () => {
 		await waitFor(() =>
 			expect(testPage.state.beam).toMatchObject({ ids: ['d1'], from: 'Abschlag August' })
 		);
+	});
+
+	it('shows nothing of the document before while the series of the next is read', async () => {
+		serve(() => ({
+			number: null,
+			cadence: 'monthly',
+			documents: 3,
+			previous: neighbour('d1', '2026-07-15'),
+			next: null,
+			next_date: null,
+			next_period: null,
+			state: null
+		}));
+		const { rerender } = render(SeriesBar, { documentId: 'd2', documentTitle: 'x' });
+		expect(await screen.findByText(m.series_title())).toBeTruthy();
+		vi.stubGlobal('fetch', fakeApi({}, noAnswer));
+		await rerender({ documentId: 'd4' });
+		expect(screen.queryByText(m.series_title())).toBeNull();
 	});
 
 	it('says for the newest when the next is due, and nothing for one in no series', async () => {

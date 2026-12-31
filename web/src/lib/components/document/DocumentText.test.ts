@@ -188,9 +188,19 @@ describe('DocumentText', () => {
 		expect(screen.queryByRole('group')).toBeNull();
 	});
 
-	it('asks for no text before the document has it', async () => {
-		render(DocumentText, { documentId: 'doc-1', hasText: false });
+	it('says when the model read the text', async () => {
+		const { rerender } = render(DocumentText, { documentId: 'doc-1' });
+		await pageOf(1);
+		expect(screen.queryByText(m.vision_read_by(), { exact: false })).toBeNull();
+		await rerender({ vision: true });
+		expect(screen.getByText(m.vision_read_by(), { exact: false })).toBeTruthy();
+	});
+
+	it('asks for no text before the document has it, and counts no page', async () => {
+		const onpage = vi.fn();
+		render(DocumentText, { documentId: 'doc-1', hasText: false, onpage });
 		await settled();
+		expect(onpage).toHaveBeenLastCalledWith(1, 0);
 		expect(fetchMock).not.toHaveBeenCalled();
 		expect(document.querySelector('[data-page]')).toBeNull();
 		expect(screen.queryByText(m.loading())).toBeNull();

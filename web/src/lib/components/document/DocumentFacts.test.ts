@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { calls, fakeApi } from '#lib/testing/api.ts';
+import { factsOf, foundOf } from '#lib/testing/facts.ts';
 import DocumentFacts from './DocumentFacts.svelte';
 
 vi.mock('$app/navigation', () => import('#lib/testing/app-navigation.ts'));
@@ -51,5 +52,28 @@ describe('DocumentFacts', () => {
 		expect(await screen.findByText('Mahnung')).toBeTruthy();
 		expect(screen.getByRole('heading', { name: m.relations_title() })).toBeTruthy();
 		expect(calls(api)).toContain('GET /api/v1/documents/d1/origin');
+	});
+
+	it('counts what it shows in its head, without a switch too', () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/documents/d1/series': () => null,
+				'GET /api/v1/documents/d1/relations': () => ({
+					refers_to: [],
+					referred_by: [],
+					suggested: [],
+					editable: false
+				})
+			})
+		);
+		render(DocumentFacts, {
+			facts: factsOf({ identifiers: [foundOf('email_address', 'rechnung@stadtwerke.example')] }),
+			documentId: 'd1',
+			onmark: vi.fn(),
+			onshowcode: vi.fn(),
+			onchanged: vi.fn()
+		});
+		expect(screen.getByText(m.facts_chip_unknown_one())).toBeTruthy();
 	});
 });

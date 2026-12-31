@@ -13,6 +13,8 @@ import {
 } from '#lib/testing/documents.ts';
 import { streamEvents } from '#lib/testing/events.ts';
 import { openMenu } from '#lib/testing/layers.ts';
+import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
+import { nodeState } from '#lib/testing/pipeline.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { session } from '#lib/session.svelte.ts';
 import DocumentHeader from './DocumentHeader.svelte';
@@ -21,6 +23,9 @@ import { m } from '#lib/paraglide/messages.js';
 import { localMinute } from '#lib/file-passport.ts';
 import DocumentFiles from './DocumentFiles.svelte';
 import { fixedDate, settled } from '#lib/testing/time.ts';
+
+vi.mock('$app/navigation', () => import('#lib/testing/app-navigation.ts'));
+vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
 let fetchMock = fakeApi();
 
@@ -125,8 +130,19 @@ describe('DocumentFiles', () => {
 		await user.click(screen.getByRole('button', { name: m.files_archive() }));
 		expect(within(table).getByText('pdfaid:part')).toBeTruthy();
 		expect(within(table).queryByText('Producer')).toBeNull();
-		await user.type(screen.getByLabelText(m.files_search()), 'nichts');
+		// By the name of an entry as well as by its value.
+		const search = screen.getByLabelText(m.files_search());
+		await user.type(search, 'PDFAID');
+		expect(within(table).getByText('pdfaid:part')).toBeTruthy();
+		await user.clear(search);
+		await user.type(search, 'nichts');
 		expect(within(table).getByText(m.assignment_none_found())).toBeTruthy();
+	});
+
+	it('says of an archive a few bytes larger that it is as large as the original', async () => {
+		files = { ...FILES, archive: { ...FILES.original, size: FILES.original.size + 100 } };
+		render(DocumentFiles, { documentId: 'doc-1' });
+		expect(await screen.findByText(m.files_size_same())).toBeTruthy();
 	});
 
 	it('ends the life with a review still to come, and says how long lay between the steps', async () => {
@@ -180,6 +196,27 @@ describe('DocumentFiles', () => {
 		await rerender({ documentId: 'doc-1', document: { ...document, first_lane: null } });
 		expect(screen.queryByText(m.files_first_lane())).toBeNull();
 	});
+
+	it.each([
+		['migration', m.files_step_taken_over(), m.files_step_taken_over()],
+		['web', m.files_step_lekto(), m.files_step_by_hand()]
+	] as const)(
+		'tells who received and who reviewed a document from the channel %s',
+		async (channel, received, reviewed) => {
+			render(DocumentFiles, {
+				documentId: 'doc-1',
+				document: documentOf({
+					channel,
+					confirmed_at: '2026-10-14T08:49:05Z',
+					processing: processingOf({ nodes: [nodeState('file')] })
+				})
+			});
+			const step = async (name: string) =>
+				(await screen.findByText(name)).closest('li')?.textContent ?? '';
+			expect(await step(m.files_step_added())).toContain(received);
+			expect(await step(m.files_step_confirmed())).toContain(reviewed);
+		}
+	);
 
 	it('sets anew when the document came in, at its milestone', async () => {
 		const onchanged = vi.fn();
@@ -351,7 +388,21 @@ describe('DocumentFiles', () => {
 		);
 	});
 
+	it('names the document a version was split off, and shows that one in the Beam', async () => {
+		goTo('/ui/documents/doc-1');
+		const origin = { id: 'doc-2', title: 'Zeugenladung' };
+		files = { ...FILES, versions: [versionOf(1, { kind: 'split', origin })] };
+		render(DocumentFiles, { documentId: 'doc-1', title: 'Scan' });
+		await userEvent.click(
+			await screen.findByRole('button', { name: m.beam_open_named({ title: 'Zeugenladung' }) })
+		);
+		await waitFor(() =>
+			expect(testPage.state.beam).toMatchObject({ ids: ['doc-2'], index: 0, from: 'Scan' })
+		);
+	});
+
 	it('replaces the file with a new version after asking, for an editor only', async () => {
+		files = { ...FILES, versions: [versionOf(1, { current: false }), versionOf(2)] };
 		const posted: string[] = [];
 		fetchMock = fakeApi({
 			'GET /api/v1/documents/doc-1/files': () => files,
@@ -380,7 +431,7 @@ describe('DocumentFiles', () => {
 		const dialog = await screen.findByRole('alertdialog', {
 			name: m.version_replace_title({ title: '2022/11', file: 'november.pdf' })
 		});
-		expect(dialog.textContent).toContain(m.version_replace_text({ number: '1' }));
+		expect(dialog.textContent).toContain(m.version_replace_text({ number: '2' }));
 		await user.click(within(dialog).getByRole('button', { name: m.version_replace() }));
 		await waitFor(() => expect(onchanged).toHaveBeenCalledOnce());
 		expect(posted[0]).toContain('multipart/form-data');
