@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetRetries, RETRY_FIRST_MS } from '#lib/backoff.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -43,6 +44,18 @@ describe('LoadProblem', () => {
 		unmount();
 		vi.advanceTimersByTime(10 * 60_000);
 		expect(onretry).toHaveBeenCalledTimes(2);
+	});
+
+	it('says that there is no connection, and tries again by itself once it is back', async () => {
+		const onretry = vi.fn();
+		const connected = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+		render(LoadProblem, { problem: 'boom', onretry });
+		expect(screen.getByRole('alert').textContent).toContain(m.offline_problem());
+		expect(onretry).not.toHaveBeenCalled();
+		connected.mockReturnValue(true);
+		window.dispatchEvent(new Event('online'));
+		await tick();
+		expect(onretry).toHaveBeenCalledOnce();
 	});
 
 	// An update took a file of the app away, or a proxy asks to sign in again.

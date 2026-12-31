@@ -46,6 +46,13 @@ describe('TabBar', () => {
 		}
 	});
 
+	it("shares a phone's width equally among its tabs only where it is to fill it", async () => {
+		const { nav, rerender } = bar('');
+		expect(nav.className).not.toContain('max-sm:auto-cols-fr');
+		await rerender({ fill: true });
+		expect(nav.className).toContain('max-sm:auto-cols-fr');
+	});
+
 	it('writes a count as the app writes numbers', () => {
 		render(TabBar, {
 			label: 'Tabs',

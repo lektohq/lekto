@@ -24,8 +24,11 @@ describe('ToTop', () => {
 		expect(scrolled).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
 	});
 
-	it('shows only the arrow without pages to count', async () => {
-		render(ToTop, { current: 1, total: 1 });
+	it.each([
+		['without pages to count', { current: 1, total: 1 }],
+		['while it does not know the page one stands on', { current: 0, total: 23 }]
+	])('shows only the arrow %s', async (_, pages) => {
+		render(ToTop, pages);
 		await scrollTo(window.innerHeight * 3);
 		const up = screen.getByRole('button', { name: m.to_top() });
 		expect(up.textContent?.trim()).toBe('');

@@ -5,6 +5,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { shortcutsDialog } from '#lib/shortcuts-dialog.svelte.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { left } from '#lib/testing/layers.ts';
 import { signIn } from '#lib/testing/session.ts';
 import ShortcutsDialog from './ShortcutsDialog.svelte';
 
@@ -84,6 +85,29 @@ describe('the dialog "Tastenkürzel"', () => {
 		change.addEventListener('click', (event) => event.preventDefault());
 		await fireEvent.click(change);
 		expect(shortcutsDialog.open).toBe(false);
+	});
+
+	it('shows the ways to press a shortcut, of a long run the first and the last', () => {
+		signIn('user');
+		goTo('/ui/inbox');
+		shortcutsDialog.open = true;
+		render(ShortcutsDialog);
+		const keys = (label: string) =>
+			[...screen.getByText(label).nextElementSibling!.children].map((key) =>
+				key.textContent?.trim()
+			);
+		expect(keys(m.keys_document_tabs())).toEqual(['1', '2', '3']);
+		expect(keys(m.keys_inbox_tabs())).toEqual(['1', '…', '6']);
+		// Two keys one after the other.
+		expect(keys(m.nav_spaces())).toEqual(['G', m.shortcuts_then(), 'S']);
+	});
+
+	it('closes with "Done"', async () => {
+		signIn('user');
+		shortcutsDialog.open = true;
+		render(ShortcutsDialog);
+		await fireEvent.click(screen.getByRole('button', { name: m.shortcuts_done() }));
+		await left('dialog');
 	});
 
 	it('names the keys of every shortcut to a screen reader', () => {

@@ -178,6 +178,38 @@ describe('NotificationsCard', () => {
 			expect(taken).toHaveBeenCalledOnce();
 		});
 
+		it('is switched off once the push service no longer knows it', async () => {
+			let devices = [pushDeviceOf('d1', PUSH, { name: 'Laptop' }), phone];
+			const { user } = show(PUSH, {
+				'GET /api/v1/push/devices': () => devices,
+				'POST /api/v1/push/devices/d1/test': () => {
+					devices = [phone];
+					return { outcome: 'gone' };
+				}
+			});
+			const refused = vi.spyOn(toast, 'error');
+			await user.click(await screen.findByRole('button', { name: m.notifications_test() }));
+			await screen.findByRole('button', { name: m.notifications_switch_on() });
+			expect(refused).toHaveBeenCalledExactlyOnceWith(m.notifications_test_gone());
+		});
+
+		it('says how to allow notifications to who refuses them', async () => {
+			const { api, user } = show(null);
+			vi.stubGlobal('Notification', {
+				permission: 'default',
+				requestPermission: async () => 'denied'
+			});
+			await user.click(await screen.findByRole('button', { name: m.notifications_switch_on() }));
+			expect(await screen.findByText(m.notifications_blocked())).toBeTruthy();
+			expect(calls(api)).not.toContain('POST /api/v1/push/devices');
+		});
+
+		it('offers none where the server sends none, and says so', async () => {
+			show(null, { 'GET /api/v1/push': () => ({ enabled: false, public_key: null }) });
+			expect(await screen.findByText(m.notifications_off_server())).toBeTruthy();
+			expect(screen.queryByRole('button', { name: m.notifications_switch_on() })).toBeNull();
+		});
+
 		it('gives its subscription up as it is switched off', async () => {
 			const { subscription, user } = show(PUSH);
 			await user.click(await switchOff());

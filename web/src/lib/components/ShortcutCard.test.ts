@@ -22,12 +22,14 @@ afterEach(() => session.clear());
 describe('ShortcutCard', () => {
 	it('sets the shortcut up: a token that may only upload, then the token, the address and the link', async () => {
 		const created: unknown[] = [];
+		const kept = [tokenOf('read_write')];
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				'GET /api/v1/auth/tokens': () => [tokenOf('read_write')],
+				'GET /api/v1/auth/tokens': () => kept,
 				'POST /api/v1/auth/tokens': async (request) => {
 					created.push(await request.json());
+					kept.push(tokenOf('upload'));
 					return { ...tokenOf('upload'), token: 'lekto_secret' };
 				}
 			})
@@ -43,6 +45,8 @@ describe('ShortcutCard', () => {
 		expect(screen.getByText(m.apple_shortcut_dialog_text({ name: SHORTCUT_NAME }))).toBeTruthy();
 		const add = screen.getByRole('link', { name: m.apple_shortcut_add() });
 		expect(add.getAttribute('href')).toBe(LINK);
+		// The card reads the tokens again: it is set up now.
+		expect(await screen.findByText(m.apple_shortcut_ready())).toBeTruthy();
 	});
 
 	it('says why it could not be set up, and can be tried again', async () => {
