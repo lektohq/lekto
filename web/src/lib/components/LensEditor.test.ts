@@ -171,6 +171,42 @@ describe('the lens editor', () => {
 		}
 	});
 
+	it('offers the sort by relevance for words alone, and none by a field then', async () => {
+		const { rerender } = editor();
+		const offered = async () =>
+			(await optionsOf(screen.getByLabelText(m.lens_sort()))).map((option) => option.value);
+		const without = await offered();
+		expect(without).toContain('field:due');
+		expect(without).not.toContain('relevance');
+		await rerender({ draft: { ...draft, query: 'Strom' } });
+		const words = await offered();
+		expect(words).toContain('relevance');
+		expect(words).not.toContain('field:due');
+	});
+
+	it('lets the grouping by the deadline go with the deadline', async () => {
+		api();
+		const user = userEvent.setup();
+		const { onsaved } = editor(lensOf({ due_field_id: 'due', grouping: 'due' }));
+		await choose(user, screen.getByLabelText(m.lens_due()), m.lens_due_none());
+		await user.click(screen.getByRole('button', { name: m.save() }));
+		await waitFor(() => expect(onsaved).toHaveBeenCalled());
+		expect(requests[0].body).toMatchObject({ due_field_id: null, grouping: 'none' });
+	});
+
+	it('takes three card fields and no more, and lets one go', async () => {
+		api();
+		const user = userEvent.setup();
+		const { onsaved } = editor(lensOf({ card_field_ids: ['total', 'due', 'note'] }));
+		const add = () => screen.queryByLabelText(m.lens_field_add());
+		expect(add()).toBeNull();
+		await user.click(screen.getByRole('button', { name: m.lens_field_remove({ name: 'Betrag' }) }));
+		expect(add()).not.toBeNull();
+		await user.click(screen.getByRole('button', { name: m.save() }));
+		await waitFor(() => expect(onsaved).toHaveBeenCalled());
+		expect(requests[0].body).toMatchObject({ card_field_ids: ['due', 'note'] });
+	});
+
 	it('changes a lens: a sort by a field, card fields added and moved', async () => {
 		api();
 		const user = userEvent.setup();

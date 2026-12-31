@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { NO_FILTERS, type Filters } from '#lib/filters.ts';
 import { formatList } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { TREE_LIMITS } from '#lib/rules/tree.ts';
 import { lookupOf, spaceOf } from '#lib/testing/master-data.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
 import { knowConditions, sealedAs } from '#lib/testing/refs.ts';
@@ -190,13 +191,20 @@ describe('FilterPanel', () => {
 
 	it('keeps a value without documents in its place, greyed', async () => {
 		const user = userEvent.setup();
-		panel(NO_FILTERS, true, { facets: { ...facets, tags: [{ id: 't1', count: 4 }] } });
+		const { rerender } = panel(NO_FILTERS, true, {
+			facets: { ...facets, tags: [{ id: 't1', count: 4 }] }
+		});
 		const tags = await dialog(user, m.facet_tags());
 		const lohn = within(tags).getByRole('button', { name: /^Lohn/ }) as HTMLButtonElement;
 		expect(lohn.disabled).toBe(true);
 		expect(
 			(within(tags).getByRole('button', { name: /^Steuer/ }) as HTMLButtonElement).disabled
 		).toBe(false);
+		// Chosen or left out, it stays to let go of.
+		for (const filters of [{ tags: ['t2'] }, { notTags: ['t2'] }]) {
+			await rerender({ filters: { ...NO_FILTERS, ...filters } });
+			expect(isOff(within(tags).getByRole('button', { name: /Lohn/ }))).toBe(false);
+		}
 	});
 
 	it('keeps every chip in its place while the dialog is open', async () => {
@@ -293,6 +301,11 @@ describe('FilterPanel', () => {
 		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
 	});
 
+	it('says how many the filters leave alone while it does not know of how many', () => {
+		panel({ ...NO_FILTERS, topics: ['p1'] }, true, { shown: 12, total: null });
+		expect(screen.getByText(m.documents_total({ count: '12' }))).toBeTruthy();
+	});
+
 	it('says no count at its foot while searching by words, as its dialog', () => {
 		panel({ ...NO_FILTERS, topics: ['p1'] }, false, { shown: 12, total: 30 });
 		expect(screen.queryByText(m.filters_shown_of({ shown: '12', total: '30' }))).toBeNull();
@@ -324,6 +337,8 @@ describe('FilterPanel', () => {
 		expect(chips.every((chip) => chip.getAttribute('aria-pressed') === 'false')).toBe(true);
 		await user.click(chips[1]);
 		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, contacts: ['nord'] });
+		await user.click(chips[2]);
+		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, tags: ['t1'] });
 	});
 
 	it('suggests no second value of a kind where one must match, nor while searching', () => {
@@ -386,9 +401,9 @@ describe('FilterPanel', () => {
 		expect(steuer.closest('span')?.className).toContain('border-dashed');
 	});
 
-	it('takes the documents without a contact too, with their count', async () => {
+	it('takes the documents without a contact too, with their count, and lets them go', async () => {
 		const user = userEvent.setup();
-		const { onchange } = panel();
+		const { onchange, rerender } = panel();
 		const contacts = await dialog(user, m.facet_contact());
 		const lacking = within(contacts).getByRole('button', {
 			name: new RegExp(`^${m.filter_without_contact()}`)
@@ -397,6 +412,10 @@ describe('FilterPanel', () => {
 		expect(lacking.getAttribute('aria-pressed')).toBe('false');
 		await user.click(lacking);
 		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, without: ['contact'] });
+		await rerender({ filters: { ...NO_FILTERS, without: ['contact'] } });
+		expect(lacking.getAttribute('aria-pressed')).toBe('true');
+		await user.click(lacking);
+		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
 	});
 
 	it('has a row of the spaces where there are several, and one of the status', async () => {
@@ -484,6 +503,23 @@ describe('FilterPanel', () => {
 			within(conditions).getByLabelText(m.rule_condition_operator())
 		);
 		expect(operators.map((option) => option.value)).not.toContain('matches');
+	});
+
+	it('takes no more conditions than the API does', async () => {
+		const user = userEvent.setup();
+		sealing();
+		const all = Array.from({ length: TREE_LIMITS.conditions }, () => BETRAG);
+		await knowConditions('full', { all, not: false });
+		const { onchange } = panel({ ...NO_FILTERS, conditions: 'full' }, true, {
+			lookup: withFields
+		});
+		const conditions = await dialog(user, m.facet_conditions());
+		const add = (await within(conditions).findByText(m.rule_add_condition())).closest('button')!;
+		expect(isOff(add)).toBe(true);
+		const name = m.rule_row_condition({ number: 1 });
+		await user.click(within(conditions).getByLabelText(m.rule_remove_of({ name })));
+		expect(isOff(add)).toBe(false);
+		await waitFor(() => expect(onchange).toHaveBeenCalled());
 	});
 
 	it('shows each condition as its chip, a lens by its name, and seals the rest of one let go', async () => {

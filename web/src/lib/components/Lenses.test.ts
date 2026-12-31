@@ -5,7 +5,7 @@ import { formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { lensOf } from '#lib/testing/documents.ts';
 import Lenses from './Lenses.svelte';
-import { openMenu } from '#lib/testing/layers.ts';
+import { takeFromMenu } from '#lib/testing/layers.ts';
 
 const LENSES = [lensOf({ id: 'l1', name: 'Zu zahlen' }), lensOf({ id: 'l2', name: 'Steuer' })];
 
@@ -134,11 +134,13 @@ describe('Lenses', () => {
 			onadd,
 			onimport
 		});
-		await openMenu(screen.getByRole('button', { name: m.lens_new() }));
-		expect(await screen.findByRole('menuitem', { name: m.lens_new() })).toBeTruthy();
-		expect(screen.getByRole('menuitem', { name: m.preset_new_catalog() })).toBeTruthy();
-		await userEvent.click(screen.getByRole('menuitem', { name: m.preset_new_paste() }));
-		expect(onimport).toHaveBeenCalledWith('paste');
+		const menu = screen.getByRole('button', { name: m.lens_new() });
+		await takeFromMenu(menu, m.preset_new_paste());
+		await takeFromMenu(menu, m.preset_new_catalog());
+		expect(onimport.mock.calls).toEqual([['paste'], ['catalog']]);
 		expect(onadd).not.toHaveBeenCalled();
+		await takeFromMenu(menu, m.lens_new());
+		expect(onadd).toHaveBeenCalledOnce();
+		expect(onimport).toHaveBeenCalledTimes(2);
 	});
 });
