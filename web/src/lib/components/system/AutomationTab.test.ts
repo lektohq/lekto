@@ -2,12 +2,20 @@
 // history by month and the hit rate per field, for the channels and the period chosen.
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fieldLabel } from '#lib/describe.ts';
 import { formatDuration } from '#lib/duration.ts';
-import { formatPercent } from '#lib/i18n.ts';
+import { formatList, formatPercent } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { calls, fakeApi, problem } from '#lib/testing/api.ts';
+import { session } from '#lib/session.svelte.ts';
+import { calls, fakeApi, held, inTurn, noAnswer, problem } from '#lib/testing/api.ts';
+import { signIn } from '#lib/testing/session.ts';
+import { settled } from '#lib/testing/time.ts';
+import { LANE_CHART } from '#lib/tones.ts';
 import AutomationTab from './AutomationTab.svelte';
+
+vi.mock('$app/navigation', () => import('#lib/testing/app-navigation.ts'));
+vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
 const lanes = (green: number, yellow: number, red: number) => ({ green, yellow, red });
 const verdicts = (taken: number, accepted: number, corrected: number, added: number) => ({
@@ -59,6 +67,10 @@ function serve(body: unknown = report) {
 	vi.stubGlobal('fetch', api);
 	return api;
 }
+
+afterEach(() => {
+	session.clear();
+});
 
 describe('the automation tab', () => {
 	it('shows the lanes, what became of them and how long the first runs took', async () => {
@@ -254,5 +266,161 @@ describe('the automation tab', () => {
 		render(AutomationTab);
 		expect(await screen.findByText(m.automation_none())).toBeTruthy();
 		expect(screen.getByText(m.automation_hits_none())).toBeTruthy();
+	});
+});
+
+describe('the automation tab, what its cards say', () => {
+	const drawn = () => screen.findByText(m.automation_first_title());
+
+	it('names the channels and the period the figures are of', async () => {
+		serve();
+		const { unmount } = render(AutomationTab);
+		await drawn();
+		const scope = (period: string) =>
+			m.automation_first_scope({
+				count: '100',
+				channels: formatList([
+					m.automation_channel_web(),
+					m.automation_channel_api(),
+					m.automation_channel_mail(),
+					m.automation_channel_folder()
+				]),
+				period
+			});
+		expect(screen.getByText(scope(m.automation_period_12m()))).toBeTruthy();
+		unmount();
+		serve({ ...report, period: '30d' });
+		render(AutomationTab);
+		expect(await screen.findByText(scope(m.automation_period_30d()))).toBeTruthy();
+	});
+
+	it('keeps the answer to the last choice where the one before it comes late', async () => {
+		const choice = held();
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({ 'GET /api/v1/automation': inTurn(() => report, choice.route) })
+		);
+		render(AutomationTab);
+		await screen.findByText(m.automation_first_green({ count: '70' }));
+		await userEvent.click(screen.getByRole('button', { name: m.automation_channel_migration() }));
+		await userEvent.click(screen.getByRole('button', { name: m.automation_period_all() }));
+		await waitFor(() => expect(choice.asked).toBe(2));
+		choice.answer({ ...report, period: 'all', lanes: lanes(80, 24, 6) }, 1);
+		expect(await screen.findByText(m.automation_first_green({ count: '80' }))).toBeTruthy();
+		choice.answer({ ...report, lanes: lanes(90, 24, 6) }, 0);
+		await settled();
+		expect(screen.getByText(m.automation_first_green({ count: '80' }))).toBeTruthy();
+	});
+
+	it('calls green what stayed green done, not open', async () => {
+		serve();
+		render(AutomationTab);
+		await drawn();
+		const green = [
+			m.automation_flow_done({ count: '68' }),
+			m.automation_flow_review({ count: '2' })
+		];
+		expect(screen.getByText(green.join(' · '))).toBeTruthy();
+	});
+
+	it('names the months with their year once they are of two', async () => {
+		serve({
+			...report,
+			months: [
+				{ start: '2025-12-01', lanes: lanes(30, 10, 5) },
+				{ start: '2026-01-01', lanes: lanes(40, 14, 1) }
+			]
+		});
+		render(AutomationTab);
+		await userEvent.click(
+			await screen.findByRole('button', { name: new RegExp(m.chart_as_table()) })
+		);
+		const names = screen.getAllByRole('row').map((row) => row.children[0].textContent);
+		expect(names.slice(1)).toEqual(['Jan 26', 'Dec 25']);
+	});
+
+	it('compares the first month with documents to the last', async () => {
+		serve({
+			...report,
+			months: [
+				{ start: '2026-08-01', lanes: lanes(0, 0, 0) },
+				{ start: '2026-09-01', lanes: lanes(10, 5, 5) },
+				{ start: '2026-10-01', lanes: lanes(30, 9, 1) }
+			]
+		});
+		render(AutomationTab);
+		await drawn();
+		const share = m.automation_months_share({ from: formatPercent(0.5), to: formatPercent(0.75) });
+		expect(screen.getByText(share.replace(/\s/g, ' '))).toBeTruthy();
+	});
+
+	it('says that the months are the last twelve only where the figures are of 30 days', async () => {
+		const months = report.months.slice(1);
+		serve({ ...report, months, period: '30d' });
+		const { unmount } = render(AutomationTab);
+		await drawn();
+		expect(screen.getByText(m.automation_months_last())).toBeTruthy();
+		unmount();
+		serve({ ...report, months });
+		render(AutomationTab);
+		await drawn();
+		expect(screen.queryByText(m.automation_months_last())).toBeNull();
+	});
+
+	it('draws every lane of every month in the chart', async () => {
+		vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600);
+		vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200);
+		serve();
+		render(AutomationTab);
+		const chart = await screen.findByRole('img', { name: m.automation_months_label() });
+		const bars = (lane: keyof typeof LANE_CHART) =>
+			chart.querySelectorAll(`.lc-bars-bar[fill="${LANE_CHART[lane].color}"]`).length;
+		await waitFor(() => expect([bars('green'), bars('yellow'), bars('red')]).toEqual([2, 2, 2]));
+	});
+
+	it('leaves out a field nobody has decided yet', async () => {
+		const contact = report.fields[0];
+		serve({
+			...report,
+			fields: [contact, { ...contact, field: 'document_type', verdicts: verdicts(0, 0, 0, 0) }]
+		});
+		render(AutomationTab);
+		await drawn();
+		expect(screen.getByText(fieldLabel('contact', null))).toBeTruthy();
+		expect(screen.queryByText(fieldLabel('document_type', null))).toBeNull();
+	});
+
+	it('draws the times of a step against the longest, the shortest still to be seen', async () => {
+		serve();
+		render(AutomationTab);
+		await drawn();
+		const bars = (name: string) =>
+			[...screen.getByText(name).nextElementSibling!.children].map(
+				(bar) => (bar as HTMLElement).style.width
+			);
+		// Nine of ten within 48 s, the longest: the whole width; half of them within 14 s.
+		expect(bars(m.node_ocr())).toEqual(['100%', '29.2%']);
+		expect(bars(m.node_signal_llm())).toEqual(['56.3%', '22.9%']);
+		expect(bars(m.node_judge())).toEqual(['1.2%', '0.8%']);
+	});
+
+	it('shows the holders against the decisions to an admin alone', async () => {
+		signIn('admin');
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/automation': () => report,
+				'GET /api/v1/automation/holders': noAnswer
+			})
+		);
+		const { unmount } = render(AutomationTab);
+		await drawn();
+		expect(screen.getByRole('heading', { name: m.holders_title() })).toBeTruthy();
+		unmount();
+		signIn('user', { roles: ['manage:system'] });
+		serve();
+		render(AutomationTab);
+		await drawn();
+		expect(screen.queryByRole('heading', { name: m.holders_title() })).toBeNull();
 	});
 });
