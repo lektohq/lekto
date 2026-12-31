@@ -1233,8 +1233,9 @@ class UnitOfWorkContract:
             assert (await uow.contacts.get(other.id)).version == other.version
 
     async def test_field_definition_round_trip(self, uow_factory: UnitOfWorkFactory) -> None:
-        """Scope and choices; a field required for some of its types or, global, everywhere.
-        A document type keeps its title pattern and whether it is a relation target."""
+        """Scope and choices; a field required for some of its types or, global, everywhere
+        or nowhere. A document type keeps its title pattern and whether it is a relation
+        target."""
         invoice = builders.document_type(
             "Invoice", title_pattern="{document_date:YYYY} {field:Number}"
         )
@@ -1247,15 +1248,18 @@ class UnitOfWorkContract:
             required_types=[invoice.id],
         )
         global_ = builders.field("Note", FieldType.TEXT, required=True)
+        optional = builders.field("Remark", FieldType.TEXT)
         async with uow_factory() as uow:
             await uow.document_types.add(invoice)
             await uow.document_types.add(reminder)
             await uow.fields.add(bound)
             await uow.fields.add(global_)
+            await uow.fields.add(optional)
             await uow.commit()
         async with uow_factory() as uow:
             assert await uow.fields.get(bound.id) == bound
             assert await uow.fields.get(global_.id) == global_
+            assert await uow.fields.get(optional.id) == optional
             assert await uow.fields.find_by_name("NOTE") == global_
             assert (await uow.document_types.get(invoice.id)).title_pattern == (
                 "{document_date:YYYY} {field:Number}"
