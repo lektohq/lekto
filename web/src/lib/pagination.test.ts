@@ -30,6 +30,7 @@ describe('the page of a list', () => {
 		expect(pageOf(new URLSearchParams('page=3'))).toBe(3);
 		expect(pageOf(new URLSearchParams())).toBe(1);
 		expect(pageOf(new URLSearchParams('page=0'))).toBe(1);
+		expect(pageOf(new URLSearchParams('page=-2'))).toBe(1);
 		expect(pageOf(new URLSearchParams('page=x'))).toBe(1);
 		expect(pageOf(new URLSearchParams('page=2.5'))).toBe(2);
 	});

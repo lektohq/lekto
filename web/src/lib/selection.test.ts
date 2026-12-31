@@ -7,6 +7,9 @@ describe('a selection by link', () => {
 	it('takes short and whole ids, comma-separated or repeated, each once', () => {
 		const params = new URLSearchParams(`ids=9B653410,${WHOLE}&ids=9b653410&ids=ab12cd34`);
 		expect(selectionOf(params)).toEqual(['9b653410', WHOLE, 'ab12cd34']);
+		// With spaces between them, as one writes a list.
+		const spaced = new URLSearchParams({ ids: '9b653410, ab12cd34 ' });
+		expect(selectionOf(spaced)).toEqual(['9b653410', 'ab12cd34']);
 	});
 
 	it('leaves out what is no id, and what goes beyond the limit', () => {

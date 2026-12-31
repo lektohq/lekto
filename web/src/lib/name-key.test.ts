@@ -22,6 +22,8 @@ describe('nameKey', () => {
 		expect(nameKey('Muster Ofﬁce')).toBe(nameKey('Muster Office'));
 		expect(nameKey('ΜΟΥΣΤΕΡ ΟΔΟΣ')).toBe(nameKey('μουστερ οδοσ'));
 		expect(nameKey('Muster Straßenbau')).toBe('muster strassenbau');
+		// A search by the start of a name: its last letter stands within the name.
+		expect(nameKey('ΟΔΟΣΤΡΩΜΑ')).toContain(nameKey('ΟΔΟΣ'));
 	});
 
 	it('takes a name made from the offer as the one made, not as one to make again', () => {

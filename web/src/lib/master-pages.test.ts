@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { masterSortOf, rememberMasterSort, sortItems } from './master-pages.ts';
+import { masterSortOf, masterSortShort, rememberMasterSort, sortItems } from './master-pages.ts';
 
 describe('the sort of a master data list', () => {
 	it('is by name until one is chosen; the link wins over the one remembered', () => {
@@ -27,5 +27,10 @@ describe('the sort of a master data list', () => {
 		];
 		expect(sortItems(items, 'name').map((item) => item.id)).toEqual(['a', 'b', 'c', 'd']);
 		expect(sortItems(items, 'documents').map((item) => item.id)).toEqual(['b', 'd', 'a', 'c']);
+	});
+
+	it('goes up by name, and down from the most documents', () => {
+		expect(masterSortShort('name').direction).toBe('up');
+		expect(masterSortShort('documents').direction).toBe('down');
 	});
 });

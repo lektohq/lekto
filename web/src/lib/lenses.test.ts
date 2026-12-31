@@ -255,6 +255,8 @@ describe('the conditions and the status of a lens', () => {
 		expect(lensReady({ ...NO_FILTERS, conditions: 'ref-known' })).toBe(true);
 		expect(lensReady(NO_FILTERS)).toBe(true);
 		expect(lensReady(filters)).toBe(false);
+		// Asked about is not refused.
+		expect(lensUnreadable(filters)).toBe(false);
 	});
 
 	it('keeps no conditions the API refused to read, and says so', async () => {

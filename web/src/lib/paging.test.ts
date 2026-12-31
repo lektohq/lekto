@@ -236,6 +236,25 @@ describe('PagedList', () => {
 		expect(items.items).toEqual([1, 2]);
 	});
 
+	it('says nothing of an older load that fails late', async () => {
+		let fail = () => {};
+		const paged = new PagedList<number>(async (after) => {
+			if (after !== null) return pages.two;
+			await new Promise<void>((_, reject) => (fail = () => reject(new Error('boom'))));
+			return pages.start;
+		});
+		const slow = paged.reload();
+		const failSlow = fail;
+		const refreshed = paged.reload();
+		failSlow();
+		await slow;
+		expect(paged.error).toBeNull();
+		expect(paged.loading).toBe(true);
+		fail();
+		await refreshed;
+		expect(paged.error).toBeInstanceOf(Error);
+	});
+
 	it('takes the total only from a page it keeps', async () => {
 		let release: (() => void) | undefined;
 		const paged = new PagedList<number>(async (after) => {

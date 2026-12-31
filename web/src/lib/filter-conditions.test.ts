@@ -112,6 +112,20 @@ describe('the changes of the conditions', () => {
 		expect(next.take).toHaveBeenCalledWith({ ...NO_FILTERS, conditions: 'r1' });
 	});
 
+	it('leave no conditions once the last one went, and ask the API nothing for it', async () => {
+		const api = fakeApi();
+		vi.stubGlobal('fetch', api);
+		await knowConditions('r0', iban);
+		const take = vi.fn();
+		await changeConditions(
+			() => ({ ...NO_FILTERS, conditions: 'r0' }),
+			() => null,
+			take
+		);
+		expect(take).toHaveBeenCalledExactlyOnceWith(NO_FILTERS);
+		expect(api).not.toHaveBeenCalled();
+	});
+
 	it('are taken no more once the page of their filters is left', async () => {
 		const seal = held();
 		vi.stubGlobal('fetch', fakeApi({ 'POST /api/v1/documents/conditions': seal.route }));

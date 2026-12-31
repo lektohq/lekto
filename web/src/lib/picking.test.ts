@@ -59,6 +59,8 @@ describe('searchWords and matchesWords', () => {
 		// A name with its aliases is one text: a word of each may be typed.
 		expect(matchesAllWords('doe bäck', ['Muster Bäckerei', null, 'Jane Doe'])).toBe(true);
 		expect(matchesAllWords('doe süd', ['Muster Bäckerei', 'Jane Doe'])).toBe(false);
+		// No word stands over the end of one text and the start of the next.
+		expect(matchesAllWords('eijane', ['Muster Bäckerei', 'Jane Doe'])).toBe(false);
 		expect(matchesAllWords('  ', ['anything'])).toBe(true);
 	});
 });

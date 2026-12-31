@@ -1,9 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { waitFor } from '@testing-library/svelte';
+import { describe, expect, it, vi } from 'vitest';
 import { filterChips } from '#lib/filter-chips.ts';
+import { formatDate } from '#lib/i18n.ts';
 import { filtersOf, lensFilter } from '#lib/lenses.ts';
 import { NO_LOOKUP } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { periodLabel } from '#lib/period-label.ts';
+import { fakeApi, held, problem } from '#lib/testing/api.ts';
+import { lookupOf } from '#lib/testing/master-data.ts';
+import { knowConditions } from '#lib/testing/refs.ts';
 import {
 	apiQuery,
 	cleared,
@@ -413,6 +418,50 @@ describe('the period of the document date', () => {
 		expect(periodOf({ dateFrom: '2026-01-01', dateTo: '2017-12-31' })).toMatchObject({
 			kind: 'span'
 		});
+	});
+
+	it('reads "from" with a first day alone, and up to with a last one', () => {
+		expect(periodLabel({ dateFrom: '2026-09-02', dateTo: null })).toBe(
+			m.period_from({ date: formatDate('2026-09-02') })
+		);
+		expect(periodLabel({ dateFrom: null, dateTo: '2026-09-20' })).toBe(
+			m.period_to({ date: formatDate('2026-09-20') })
+		);
+	});
+});
+
+describe('the chip of a value', () => {
+	it('brings the icon of a document type, none for a type without one', () => {
+		const lookup = lookupOf({ documentTypes: [{ id: 'k1', icon: 'receipt' }, { id: 'k2' }] });
+		const chips = filterChips({ ...NO_FILTERS, types: ['k1', 'k2'] }, lookup);
+		expect(chips.map((chip) => chip.icon)).toEqual(['receipt', null]);
+	});
+
+	it('lets its fact go, the others stay', () => {
+		const [chip] = filterChips({ ...NO_FILTERS, facts: ['iban', 'invoice_number'] }, NO_LOOKUP);
+		expect(chip.without).toEqual({ facts: ['invoice_number'] });
+	});
+
+	it('says that the conditions are on their way, then that they cannot be read', async () => {
+		const late = held();
+		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/documents/conditions/late': late.route }));
+		const name = () => filterChips({ ...NO_FILTERS, conditions: 'late' }, NO_LOOKUP)[0].name;
+		expect(name()).toBe(m.filter_conditions_loading());
+		await waitFor(() => expect(late.asked).toBe(1));
+		late.answer(problem(422));
+		await waitFor(() => expect(name()).toBe(m.filter_conditions_unknown()));
+	});
+
+	it('names a lens in the conditions, and says so of one that is gone, never its id', async () => {
+		const inLens = (value: string) => ({ field: 'lens' as const, op: 'is' as const, value });
+		await knowConditions('lenses', { all: [inLens('l1'), inLens('l2')], not: false });
+		const chips = filterChips({ ...NO_FILTERS, conditions: 'lenses' }, NO_LOOKUP, [
+			{ id: 'l1', name: 'Erledigt' }
+		]);
+		expect(chips.map((chip) => chip.name)).toEqual([
+			m.filter_lens_in({ name: 'Erledigt' }),
+			m.filter_lens_in({ name: m.filter_lens_unknown() })
+		]);
 	});
 });
 

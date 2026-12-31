@@ -19,6 +19,17 @@ describe('the place in a list', () => {
 		expect(place.wanted).toBeNull();
 	});
 
+	it('is gone to only once what loaded stands on the page', async () => {
+		const scrollTo = vi.fn();
+		vi.stubGlobal('scrollTo', scrollTo);
+		const place = new ListPlace();
+		place.want({ y: 1500 });
+		const reached = place.reach();
+		expect(scrollTo).not.toHaveBeenCalled();
+		await reached;
+		expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 1500);
+	});
+
 	it('takes nothing else for a place: a history entry may be older', () => {
 		const place = new ListPlace();
 		for (const other of [undefined, null, 1500, 'top', {}, { y: '12' }, { y: Number.NaN }]) {
@@ -37,8 +48,16 @@ describe('the place in a list', () => {
 		expect(returnTo.state.place).toEqual({ y: 1500 });
 		expect(returnTo.inboxState).toEqual({ place: { y: 900, loaded: 60 } });
 		const list = { pathname: '/ui/documents', search: '?tag=t1' };
-		returnTo.rememberDocuments(list, { words: 'Strom', sort: 'title' });
+		returnTo.rememberDocuments(list, { words: 'Strom', wordsOnly: true, sort: 'title' });
 		expect(returnTo.documents).toBe('/ui/documents?tag=t1');
 		expect(returnTo.state).toEqual({ words: 'Strom', sort: 'title', place: { y: 1500 } });
+		// The neighbours of a document are asked for as the list was: by its words alone.
+		expect(returnTo.list?.wordsOnly).toBe(true);
+	});
+
+	it('gives the document shown last to the list that opens next, to no later one', () => {
+		returnTo.rememberDocument('d1', ['d1', 'd2']);
+		expect(returnTo.takeDocument()).toEqual({ id: 'd1', order: ['d1', 'd2'] });
+		expect(returnTo.takeDocument()).toBeNull();
 	});
 });
