@@ -4,6 +4,7 @@ import { createRawSnippet } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '#lib/api/problem.ts';
 import { problemOf } from '#lib/testing/api.ts';
+import { isOff } from '#lib/testing/greyed.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import ChangeDialog from './ChangeDialog.svelte';
@@ -233,6 +234,16 @@ describe('FormDialog', () => {
 			await user.click(submit);
 			await waitFor(() => expect(props.open).toBe(false));
 			expect(action).toHaveBeenCalledOnce();
+		});
+
+		it('takes no submit in that bar while there is nothing to submit yet', async () => {
+			phone.override(true);
+			const props = { open: true, title: 'Space', submitLabel: 'Save', action: vi.fn(), children };
+			const { rerender } = render(FormDialog, { ...props, disabled: true });
+			const submit = await screen.findByRole('button', { name: 'Save' });
+			expect(isOff(submit)).toBe(true);
+			await rerender({ disabled: false });
+			expect(isOff(submit)).toBe(false);
 		});
 	});
 });

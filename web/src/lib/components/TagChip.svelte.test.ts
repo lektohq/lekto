@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
+import { TONE_FILL } from '#lib/tones.ts';
 import TagChip from './TagChip.svelte';
 
 const tag = { id: 't1', name: 'Steuer', path: ['Finanzen', 'Steuer'], color: 'green' };
@@ -53,6 +54,31 @@ describe('TagChip as a toggle', () => {
 		);
 		rerender({ tag, pressed: false, size: 'sm', look: 'topic' as const });
 		expect(chip.className).not.toContain('inset-ring');
+	});
+});
+
+describe('TagChip in a filter that leaves its tag out', () => {
+	it('says so to a screen reader before its name', () => {
+		render(TagChip, { tag, pressed: false, excluded: true });
+		const toggle = screen.getByRole('button', { name: `${m.filter_not()} Steuer` });
+		expect(toggle.getAttribute('aria-pressed')).toBe('mixed');
+	});
+});
+
+describe('TagChip that shows a change', () => {
+	it('is green where the tag comes, red and struck through where it goes, not in its colour', () => {
+		for (const [change, tone, struck] of [
+			['added', 'green', false],
+			['removed', 'red', true]
+		] as const) {
+			const { unmount } = render(TagChip, { tag, change });
+			const name = screen.getByText('Steuer');
+			const chip = name.closest('.rounded-full')!;
+			expect([...chip.classList]).toEqual(expect.arrayContaining(TONE_FILL[tone].split(' ')));
+			expect(chip.getAttribute('style')).toBeNull();
+			expect(name.classList.contains('line-through')).toBe(struck);
+			unmount();
+		}
 	});
 });
 

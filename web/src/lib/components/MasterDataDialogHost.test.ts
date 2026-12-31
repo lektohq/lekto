@@ -1231,6 +1231,18 @@ describe('creating from a search', () => {
 	});
 });
 
+describe('a dialog that makes something and does not load', () => {
+	it('says why and hands back nothing', async () => {
+		serve({ 'GET /api/v1/tags': () => problem(500, { detail: 'boom' }) });
+		const said = vi.spyOn(toast, 'error');
+		render(WithDialogs);
+		const made = masterDataDialogs.create('contacts', 'Bäckerei Muster');
+		await waitFor(() => expect(said).toHaveBeenCalledWith(expect.stringContaining('boom')));
+		expect(masterDataDialogs.nested).toEqual([]);
+		await expect(made).resolves.toBeNull();
+	});
+});
+
 describe('a group made in a dialog that makes something', () => {
 	it('stays chosen there, and what was typed stays too', async () => {
 		const user = userEvent.setup();

@@ -39,7 +39,7 @@ afterEach(() => {
 	masterDataDialogs.closeAll();
 });
 
-function picker(selected: string[] = ['g1']) {
+function picker(selected: string[] = ['g1'], offered?: (candidate: Tag) => boolean) {
 	const made: Tag[] = [];
 	const props = $state({
 		made,
@@ -50,6 +50,7 @@ function picker(selected: string[] = ['g1']) {
 		scope: 'contact' as const,
 		tags: TAGS,
 		selected,
+		offered,
 		onchange: (next: string[]) => {
 			props.selected = next;
 		}
@@ -91,6 +92,16 @@ describe('TagPicker on a phone', () => {
 		expect(props.selected).toEqual(['g1', 'g3']);
 		await user.click(within(dialog).getByRole('button', { name: m.picker_done() }));
 		await left('dialog');
+	});
+
+	it('offers only what may be chosen, as the form says', async () => {
+		picker(['g2'], (candidate) => candidate.id !== 'g1');
+		await userEvent.click(screen.getByRole('button', { name: m.picker_add_group_label() }));
+		const boxes = within(await screen.findByRole('dialog')).getAllByRole('checkbox');
+		expect(boxes.map((box) => box.getAttribute('aria-label'))).toEqual([
+			`Insurer${SEPARATOR}Health insurer`,
+			'Bank'
+		]);
 	});
 
 	it('opens with an empty search after "Fertig", and tells whether it is open', async () => {
@@ -193,7 +204,7 @@ describe('TagPicker that proposes a name', () => {
 		});
 		await user.click(screen.getByRole('button', { name: m.picker_add_group_label() }));
 		const dialog = await screen.findByRole('dialog');
-		await user.type(within(dialog).getByRole('searchbox'), 'Makler');
+		await user.type(within(dialog).getByRole('searchbox'), ' Makler ');
 		return {
 			onpropose,
 			dialog,
@@ -292,8 +303,8 @@ describe('TagPicker wider than a phone', () => {
 		]);
 	});
 
-	it('shows only the chips where nothing may change', () => {
-		render(TagPicker, {
+	it('shows only the chips where nothing may change, or that there is none', async () => {
+		const { rerender } = render(TagPicker, {
 			id: 'tags',
 			label: m.field_tags(),
 			title: m.field_tags(),
@@ -301,13 +312,17 @@ describe('TagPicker wider than a phone', () => {
 			tags: [tag('t3', ['Paid'], null, 'document')],
 			selected: ['t3'],
 			onchange: () => {},
-			disabled: true
+			disabled: true,
+			placeholder: 'no tags'
 		});
 		expect(screen.getByText('Paid')).toBeTruthy();
+		expect(screen.queryByText('no tags')).toBeNull();
 		expect(screen.queryByRole('button', { name: m.field_tag_add() })).toBeNull();
 		expect(
 			screen.queryByRole('button', { name: m.rule_remove_value({ name: 'Paid' }) })
 		).toBeNull();
+		await rerender({ selected: [] });
+		expect(screen.getByText('no tags')).toBeTruthy();
 	});
 });
 
@@ -402,6 +417,20 @@ describe('TagPicker with one choice', () => {
 		await user.click(radios()[1]);
 		await left('dialog');
 		expect(props.selected).toEqual(['p2']);
+	});
+
+	it('closes the open choice as the chosen one is taken off', async () => {
+		const user = userEvent.setup();
+		const props = single(['p1']);
+		await user.click(
+			within(field()).getByRole('button', { name: m.picker_change({ name: 'Work' }) })
+		);
+		await screen.findByRole('dialog', hidden);
+		await user.click(
+			within(field()).getByRole('button', { name: m.rule_remove_value({ name: 'Work' }) })
+		);
+		expect(props.selected).toEqual([]);
+		await left('dialog');
 	});
 
 	it('chooses in a sheet on a phone, closed by its button, not by "Fertig"', async () => {

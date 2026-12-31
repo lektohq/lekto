@@ -46,6 +46,9 @@ describe('Select', () => {
 		});
 		expect(list.id).toBe(controls);
 		expect(list.getAttribute('aria-label')).toBe('Pick');
+		// The one chosen has a check, and no other.
+		const checked = [...list.querySelectorAll('[role="option"]:has(svg)')];
+		expect(checked.map((option) => option.textContent?.trim())).toEqual(['Alpha']);
 	});
 
 	it('names its list after the field where a visible label names the field', async () => {
@@ -71,6 +74,28 @@ describe('Select', () => {
 		expect(field.tagName).toBe('SELECT');
 		await choose(userEvent.setup(), field, 'a');
 		expect(onchange).toHaveBeenCalledWith('a');
+	});
+
+	it('stands at the value kept on a phone where a choice is refused, ready for it again', async () => {
+		phone.override(true);
+		const user = userEvent.setup();
+		const asked: string[] = [];
+		// As a caller that saves a choice at once and was refused.
+		render(Select, {
+			options: OPTIONS,
+			'aria-label': 'Pick',
+			get value() {
+				return 'a';
+			},
+			set value(next) {
+				asked.push(next);
+			}
+		});
+		const field = screen.getByRole('combobox', { name: 'Pick' });
+		await choose(user, field, 'b');
+		await waitFor(() => expect(selectedValue(field)).toBe('a'));
+		await choose(user, field, 'b');
+		expect(asked).toEqual(['b', 'b']);
 	});
 
 	const GROUPED = [...OPTIONS, { value: 'c', label: 'Gamma', group: 'Greek' }];

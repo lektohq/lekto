@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { createRawSnippet } from 'svelte';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { left } from '#lib/testing/layers.ts';
+import { elapse, elapseUntil, fakeTime, settled } from '#lib/testing/time.ts';
 import InfoTip from './InfoTip.svelte';
 
 const text = createRawSnippet(() => ({ render: () => '<p>Eingabe 3.923 Token</p>' }));
@@ -69,6 +70,42 @@ describe('InfoTip', () => {
 			expect(document.activeElement).toBe(field);
 		}
 	);
+
+	/** The button of a tip on fake time, whether its box is open, and the mouse. */
+	async function hovered() {
+		await settled(); // the focus the test before left has passed
+		fakeTime();
+		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+		render(InfoTip, { label: 'Token', children: text });
+		const button = screen.getByRole('button', { name: 'Token' });
+		const away = () => user.pointer({ target: document.body, coords: { x: 200, y: 200 } });
+		return { user, button, away, open: () => button.getAttribute('aria-expanded') === 'true' };
+	}
+
+	it('opens under the mouse, not as a finger passes, and leaves it time to reach the box', async () => {
+		const { user, button, away, open } = await hovered();
+		await away();
+		await fireEvent.pointerEnter(button, { pointerType: 'touch' });
+		expect(open()).toBe(false);
+		await user.hover(button);
+		expect(open()).toBe(true);
+		await away();
+		await elapse(100);
+		await user.hover(await elapseUntil(() => screen.getByRole('dialog', { hidden: true })));
+		await elapse(1000);
+		expect(open()).toBe(true);
+		await away();
+		await elapse(200);
+		expect(open()).toBe(false);
+	});
+
+	it('stays open where it was opened by a click as the mouse goes away', async () => {
+		const { user, button, away, open } = await hovered();
+		await user.click(button);
+		await away();
+		await elapse(1000);
+		expect(open()).toBe(true);
+	});
 
 	it('explains in a form that is off too', async () => {
 		const form = document.body.appendChild(document.createElement('fieldset'));

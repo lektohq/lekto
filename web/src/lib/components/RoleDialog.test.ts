@@ -107,4 +107,14 @@ describe('the dialog of a role', () => {
 			]);
 		}
 	);
+
+	it('offers to delete a role there is, not one still to be made', () => {
+		const props = { open: true, users: USERS, onsaved: vi.fn(), ondeleted: vi.fn() };
+		const remove = () => screen.queryByText(m.delete_title());
+		const { unmount } = render(RoleDialog, { ...props, role: ROLE });
+		expect(remove()).not.toBeNull();
+		unmount();
+		render(RoleDialog, { ...props, role: null });
+		expect(remove()).toBeNull();
+	});
 });

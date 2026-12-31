@@ -50,7 +50,10 @@ const CONTACTS = [
 		document_count: 104
 	}),
 	contact('c2', 'Sparkasse Musterstadt', {
-		identifiers: [identifierOf('iban', 'DE02120300000000202051')],
+		identifiers: [
+			identifierOf('iban', 'DE02120300000000202051'),
+			identifierOf('customer_number', '4711', { source: 'rejected' })
+		],
 		group_ids: ['g3']
 	}),
 	contact('c3', 'Stadtwerke', { aliases: ['SWM'] })
@@ -97,6 +100,7 @@ describe('MasterDataList', () => {
 		).toBeTruthy();
 		expect(within(nord).getByText(m.master_topics_many({ count: 3 }))).toBeTruthy();
 		const sparkasse = screen.getByText('Sparkasse Musterstadt').closest('li')!;
+		// A rejected one does not count.
 		expect(within(sparkasse).getByText(m.master_identifier_one())).toBeTruthy();
 		expect(
 			within(nord).getByRole('link', { name: m.master_documents({ count: '104' }) })

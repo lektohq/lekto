@@ -29,4 +29,17 @@ describe('SpaceDialog', () => {
 			'Haushalt neu'
 		);
 	});
+
+	it('saves the description of a personal space, which has no name to give; a named one needs it', async () => {
+		const user = userEvent.setup();
+		const onsubmit = vi.fn(async () => {});
+		const save = () => screen.getByRole<HTMLButtonElement>('button', { name: m.save() });
+		const { unmount } = render(SpaceDialog, { open: true, title: 'Space', onsubmit });
+		expect(save().disabled).toBe(true);
+		unmount();
+		render(SpaceDialog, { open: true, title: 'Personal', named: false, onsubmit });
+		await user.type(screen.getByLabelText(m.space_description()), 'Meine Post');
+		await user.click(save());
+		expect(onsubmit).toHaveBeenCalledExactlyOnceWith('', 'Meine Post');
+	});
 });
