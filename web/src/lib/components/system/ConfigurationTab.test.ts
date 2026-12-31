@@ -59,8 +59,12 @@ function configuration(worker: boolean): Configuration {
 	};
 }
 
+function serveBody(body: Configuration) {
+	vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/configuration': () => body }));
+}
+
 function serve(worker: boolean) {
-	vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/configuration': () => configuration(worker) }));
+	serveBody(configuration(worker));
 }
 
 describe('ConfigurationTab', () => {
@@ -180,6 +184,14 @@ describe('ConfigurationTab', () => {
 		expect(screen.getByText(m.configuration_dates_none())).toBeTruthy();
 	});
 
+	it('says that the rules by date have not run yet where only the next run is known', async () => {
+		const next_at = '2027-03-18T06:00:00Z';
+		serveBody({ ...configuration(false), dates: { ...DATES, next_at } });
+		render(ConfigurationTab);
+		const text = m.configuration_dates_first({ next: formatMoment(next_at) });
+		expect(await screen.findByText(text)).toBeTruthy();
+	});
+
 	it('breaks a long path of the configuration file in the heading of its group', async () => {
 		serve(false);
 		render(ConfigurationTab);
@@ -283,8 +295,9 @@ describe('ConfigurationTab', () => {
 	});
 });
 
-/** A secret both services read from the environment, the worker from `workerFile`. */
-function serveSecret(workerFile: string | null) {
+/** A secret the API reads from the environment; the worker too, from `workerFile`, if it is
+ * `known` there. */
+function serveSecret(workerFile: string | null, known = true) {
 	const key: ConfigSetting = {
 		name: 'llm_api_key',
 		key: 'llm.api_key',
@@ -293,7 +306,12 @@ function serveSecret(workerFile: string | null) {
 		secret: true,
 		default: null,
 		api: { value: null, is_set: true, source: 'environment', secret_file: '/run/secrets/llm-a' },
-		worker: { value: null, is_set: true, source: 'environment', secret_file: workerFile },
+		worker: {
+			value: null,
+			is_set: known,
+			source: known ? 'environment' : 'default',
+			secret_file: workerFile
+		},
 		differs: true
 	};
 	const body: Configuration = {
@@ -302,7 +320,7 @@ function serveSecret(workerFile: string | null) {
 		settings: [key],
 		dates: DATES
 	};
-	vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/configuration': () => body }));
+	serveBody(body);
 }
 
 describe('ConfigurationTab, a secret that differs only by its file', () => {
@@ -320,6 +338,9 @@ describe('ConfigurationTab, a secret that differs only by its file', () => {
 				new RegExp(m.configuration_secret_file({ path: '/run/secrets/llm-b' }))
 			)
 		).toBeTruthy();
+		// Set in both: the mask of each, never "not set".
+		expect(within(card).getAllByText(SECRET_MASK)).toHaveLength(2);
+		expect(within(card).queryByText(m.configuration_unset())).toBeNull();
 		const row = screen
 			.getAllByText(new RegExp(m.configuration_secret_file({ path: '/run/secrets/llm-b' })))
 			.filter((element) => !card.contains(element));
@@ -418,7 +439,7 @@ function serveMixed() {
 		settings,
 		dates: DATES
 	};
-	vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/configuration': () => body }));
+	serveBody(body);
 }
 
 /** The rows of `name` outside the card "Different in the worker". */
@@ -438,6 +459,8 @@ describe('ConfigurationTab, what a row and a section say', () => {
 		const known = within(card).getByText('log.level').closest('li') as HTMLElement;
 		expect(within(known).getByText(m.configuration_source_file())).toBeTruthy();
 		expect(within(known).getByText(m.configuration_source_default())).toBeTruthy();
+		// How many differ, of the five settings.
+		expect(within(card).getByText('2').getAttribute('data-slot')).toBe('badge');
 		const unknown = within(card).getByText('new.option').closest('li') as HTMLElement;
 		expect(within(unknown).getByText(m.configuration_worker_unknown())).toBeTruthy();
 		expect(
@@ -464,6 +487,20 @@ describe('ConfigurationTab, what a row and a section say', () => {
 		).toBeNull();
 	});
 
+	it('counts the settings of each source, and says which of the two wins', async () => {
+		serveMixed();
+		render(ConfigurationTab);
+		const head = async (name: string | RegExp) =>
+			(await screen.findByRole('heading', { name })).parentElement!;
+		// Two of the four set each.
+		const environment = await head(m.configuration_source_environment());
+		expect(within(environment).getByText('2')).toBeTruthy();
+		expect(within(environment).getByText(m.configuration_from_environment_hint())).toBeTruthy();
+		const file = await head(new RegExp(`^${m.configuration_source_file()}`));
+		expect(within(file).getByText('2')).toBeTruthy();
+		expect(within(file).getByText(m.configuration_from_file_hint())).toBeTruthy();
+	});
+
 	it('names the source of every row and the setting count of a section under "All"', async () => {
 		serveMixed();
 		render(ConfigurationTab);
@@ -475,6 +512,11 @@ describe('ConfigurationTab, what a row and a section say', () => {
 		expect(within(rowsOf('log.level')[0]).getByText(m.configuration_source_file())).toBeTruthy();
 		const host = rowsOf('db.host')[0];
 		expect(within(host).getByText(m.configuration_source_default())).toBeTruthy();
+		// A value on its default is muted, so that what is set stands out.
+		expect(within(host).getByText('localhost').className).toContain('text-muted-foreground');
+		expect(within(rowsOf('db.port')[0]).getByText('5432').className).not.toContain(
+			'text-muted-foreground'
+		);
 		expect(host.textContent).not.toContain(`${m.configuration_source_default()} localhost`);
 		expect(
 			screen.getByText(
@@ -513,7 +555,7 @@ describe('ConfigurationTab, what a row and a section say', () => {
 
 /** The split setup: the language model set in the worker alone, its model in both but other,
  * and the role, which each service has its own of. */
-function serveSplit(worker: boolean) {
+function serveSplit(worker: boolean, source: 'environment' | 'file' = 'environment') {
 	const base = { section: 'llm', role: 'worker' as const, secret: false, default: null };
 	const settings: ConfigSetting[] = [
 		{
@@ -532,7 +574,7 @@ function serveSplit(worker: boolean) {
 			name: 'llm_base_url',
 			key: 'llm.base_url',
 			api: { value: null, is_set: false, source: 'default', secret_file: null },
-			worker: worker ? ENV('http://ollama:11434/v1') : null,
+			worker: worker ? { ...ENV('http://ollama:11434/v1'), source } : null,
 			differs: false
 		},
 		{
@@ -546,11 +588,18 @@ function serveSplit(worker: boolean) {
 	];
 	const body: Configuration = {
 		api: { ...API, config_file: null },
-		worker: worker ? { ...API, host: 'lekto-worker', recorded_at: '2026-12-07T21:00:00Z' } : null,
+		worker: worker
+			? {
+					...API,
+					host: 'lekto-worker',
+					config_file: '/config/worker.yaml',
+					recorded_at: '2026-12-07T21:00:00Z'
+				}
+			: null,
 		settings,
 		dates: DATES
 	};
-	vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/configuration': () => body }));
+	serveBody(body);
 }
 
 describe('ConfigurationTab, a setting only the worker reads', () => {
@@ -582,6 +631,13 @@ describe('ConfigurationTab, a setting only the worker reads', () => {
 		expect(within(card).queryByText('role')).toBeNull();
 		expect(within(card).queryByText('llm.base_url')).toBeNull();
 		expect(within(card).getByText('llm.model')).toBeTruthy();
+	});
+
+	it("names the worker's file where only the worker reads one", async () => {
+		serveSplit(true, 'file');
+		render(ConfigurationTab);
+		const name = `${m.configuration_source_file()} /config/worker.yaml`;
+		expect(await screen.findByRole('heading', { name })).toBeTruthy();
 	});
 
 	it("shows the API's value while the worker has not reported", async () => {
@@ -633,7 +689,7 @@ describe('ConfigurationTab, the source of a value', () => {
 			}
 		];
 		const body: Configuration = { api: API, worker: null, settings, dates: DATES };
-		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/configuration': () => body }));
+		serveBody(body);
 		render(ConfigurationTab);
 		await fireEvent.click(await screen.findByRole('button', { name: m.configuration_show_all() }));
 		const badge = (name: string) =>
@@ -650,5 +706,38 @@ describe('ConfigurationTab, the source of a value', () => {
 		expect(rowsOf('db.type')[0].textContent).toMatch(
 			new RegExp(`${m.configuration_source_default()}\\s+sqlite`)
 		);
+	});
+});
+
+describe('ConfigurationTab, all settings alike', () => {
+	const settings = configuration(false).settings;
+
+	it('says that none is set where all stand on their default', async () => {
+		serveBody({ ...configuration(false), settings: settings.slice(0, 1) });
+		render(ConfigurationTab);
+		expect(await screen.findByText(m.configuration_none_set())).toBeTruthy();
+	});
+
+	it('counts none on their default where all are set', async () => {
+		serveBody({ ...configuration(false), settings: settings.slice(1) });
+		render(ConfigurationTab);
+		await screen.findByText('log.level');
+		expect(screen.queryByText(m.configuration_defaults_rest({ count: '0' }))).toBeNull();
+		expect(screen.queryByRole('button', { name: m.configuration_show_all() })).toBeNull();
+	});
+});
+
+describe('ConfigurationTab, a secret only one service has', () => {
+	it('says of the worker that it is not set, in the card and in the row', async () => {
+		serveSecret(null, false);
+		render(ConfigurationTab);
+		const card = await screen.findByRole('region', { name: m.configuration_differs_title() });
+		expect(within(card).getAllByText(SECRET_MASK)).toHaveLength(1);
+		expect(within(card).getByText(m.configuration_unset())).toBeTruthy();
+		const says = m.configuration_worker_says({
+			value: m.configuration_unset(),
+			source: m.configuration_source_default()
+		});
+		expect(within(rowsOf('llm.api_key')[0]).getByText(says)).toBeTruthy();
 	});
 });
