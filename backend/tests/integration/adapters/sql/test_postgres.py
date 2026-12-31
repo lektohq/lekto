@@ -40,7 +40,7 @@ from tests.contracts.intake_folders import (
     FolderSightingRepositoryContract,
     IntakeFolderRepositoryContract,
 )
-from tests.contracts.job_queue import JobQueueContract
+from tests.contracts.job_queue import LEASE, JobQueueContract, enqueue
 from tests.contracts.lenses import LensRepositoryContract
 from tests.contracts.mail_records import (
     MailOriginRepositoryContract,
@@ -300,6 +300,18 @@ async def test_concurrent_publishers_lose_no_events(
     while await bus.dispatch():
         pass
     assert sorted(event.id for event in delivered) == sorted(event.id for event in published)
+
+
+async def test_two_workers_claim_two_jobs_at_once(uow_factory: UnitOfWorkFactory) -> None:
+    """The second neither waits for the first, whose claim is not committed yet, nor goes without
+    a job."""
+    queued = {await enqueue(uow_factory), await enqueue(uow_factory)}
+    async with uow_factory() as one, uow_factory() as other:
+        first = await one.jobs.claim(now=builders.NOW, lease=LEASE)
+        async with asyncio.timeout(10):
+            second = await other.jobs.claim(now=builders.NOW, lease=LEASE)
+    assert first is not None and second is not None
+    assert {first.id, second.id} == queued
 
 
 async def test_a_deadlock_is_a_concurrency_error(uow_factory: UnitOfWorkFactory) -> None:
