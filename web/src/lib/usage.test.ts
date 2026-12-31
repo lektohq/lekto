@@ -22,6 +22,7 @@ describe('usageOf', () => {
 						eval_duration: 2_030_000_000,
 						total_duration: 6_300_000_000,
 						'response_token/s': 60.7,
+						approximate_total: '0h0m6s',
 						queue_time: 0.02
 					}
 				}
@@ -49,6 +50,11 @@ describe('usageOf', () => {
 		});
 		expect(usageOf({ tokens: [{ prompt: null, completion: null, usage: {} }] })).toBeNull();
 		expect(usageOf({})).toBeNull();
+	});
+
+	it('keeps the other figures of a report that counts nothing', () => {
+		const tokens = [{ prompt: null, completion: null, usage: { queue_time: 0.5 } }];
+		expect(usageOf({ tokens })).toMatchObject({ total: null, extra: [['queue_time', '0.5']] });
 	});
 });
 

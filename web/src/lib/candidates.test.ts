@@ -134,6 +134,11 @@ describe('resolveNew', () => {
 		]);
 	});
 
+	it('leaves a candidate with a value alone, also where another is called so by now', () => {
+		const renamed = candidateOf('c-1', 'Muster Verkehrsbetriebe');
+		expect(resolveNew([renamed], known)).toEqual([renamed]);
+	});
+
 	it('finds a name the API holds the same, also with a sharp s written as ss', () => {
 		const made = [{ value: 'c-3', label: 'Muster Straßenbau' }];
 		expect(namedAs(made, 'MUSTER STRASSENBAU')).toBe(made[0]);

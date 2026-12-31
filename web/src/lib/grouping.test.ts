@@ -66,6 +66,18 @@ describe('grouping the documents', () => {
 		expect(labels('contact')).toEqual(['…', m.lens_group_no_contact()]);
 	});
 
+	it('not at all in a lens that groups by nothing, a single document as many', () => {
+		expect(grouped([doc('a')], 'none')).toEqual([[null, null, ['a']]]);
+		expect(grouped([], 'none')).toEqual([]);
+	});
+
+	it('keeps a type the list does not know apart from none', () => {
+		expect(grouped([doc('x', { document_type_id: 't9' }), doc('y')], 'document_type')).toEqual([
+			['t9', null, ['x']],
+			[m.lens_group_no_type(), null, ['y']]
+		]);
+	});
+
 	it('by type or contact by name, those without one last, in the order of the list', () => {
 		const items = [
 			doc('x', { document_type_id: 't1' }),

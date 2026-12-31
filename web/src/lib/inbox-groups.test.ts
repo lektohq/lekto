@@ -52,6 +52,14 @@ describe('the groups of the inbox', () => {
 		);
 	});
 
+	it('says a reason once that several steps give', () => {
+		const check = openCheck('contact', 'nur ein Signal nennt „Muster Bank“');
+		const open = [openNode('judge', 'contact', [check]), openNode('fields', 'contact', [check])];
+		expect(waitsFor(inboxItem('review', {}, { open, group: 'contact' }), LOOKUP)).toBe(
+			'Nur ein Signal nennt „Muster Bank“'
+		);
+	});
+
 	it('says why a rule asked for a review outside processing, of a green document too', () => {
 		const review = ruleReviewOf();
 		const green = inboxItem('review', { lane: 'green', reviews: [review] }, { group: 'review' });

@@ -38,6 +38,7 @@ const pdf = (entries: ReturnType<typeof entry>[]) => ({
 describe('fileDate', () => {
 	it('reads the dates of a PDF, of XMP and of EXIF, and nothing else', () => {
 		expect(fileDate("D:20261001164215+02'00'")?.toISOString()).toBe('2026-10-01T14:42:15.000Z');
+		expect(fileDate("D:20261001164215+05'30'")?.toISOString()).toBe('2026-10-01T11:12:15.000Z');
 		expect(fileDate('D:20261001164215Z')?.toISOString()).toBe('2026-10-01T16:42:15.000Z');
 		expect(fileDate('D:2026')?.getFullYear()).toBe(2026);
 		expect(fileDate('2026-10-01T16:42:15+02:00')?.toISOString()).toBe('2026-10-01T14:42:15.000Z');
@@ -78,6 +79,16 @@ describe('the passport of a file', () => {
 		).toBe('Apple iPhone 15');
 	});
 
+	it('passes over a blank entry to the next that says it', () => {
+		const { metadata } = pdf([
+			entry('info', 'Creator', ' '),
+			entry('xmp', 'xmp:CreatorTool', 'Microsoft Word'),
+			entry('info', 'Title', '')
+		]);
+		expect(madeWith(metadata).creator).toBe('Microsoft Word');
+		expect(saidBy(metadata)).toEqual([]);
+	});
+
 	it('follows its life from the sender to the last change in Lekto', () => {
 		const files = {
 			added: '2026-10-20T07:13:00Z',
@@ -96,6 +107,13 @@ describe('the passport of a file', () => {
 			['added', false],
 			['archived', false],
 			['modified', false]
+		]);
+		// An archive made before it came to Lekto (taken over with it) is no step of its life here.
+		const older = pdf([entry('xmp', 'xmp:ModifyDate', '2026-10-05T07:14:02Z')]);
+		expect(lifeOf({ ...files, archive: older }).map((step) => step.kind)).toEqual([
+			'created',
+			'added',
+			'modified'
 		]);
 		// Changed nowhere since: no last step.
 		expect(
@@ -144,6 +162,14 @@ describe('the passport of a file', () => {
 		);
 		expect(kinds(migrated)).toEqual(['added', 'archived', 'confirmed', 'modified']);
 		expect(migrated[2].takenOver).toBe(true);
+		// Confirmed in the source system before it came to Lekto: not before its arrival.
+		const before = lifeOf(
+			files,
+			document({ channel: 'migration', confirmed_at: '2026-10-01T10:00:00Z' }),
+			now
+		);
+		expect(kinds(before)).toEqual(['added', 'confirmed', 'archived', 'modified']);
+		expect(before[1].at.toISOString()).toBe('2026-10-20T07:13:00.000Z');
 		// Filed by the pipeline without anyone looking: when it was filed.
 		const unreviewed = lifeOf(files, document({}), now);
 		expect(kinds(unreviewed)).toEqual(['added', 'archived', 'unreviewed', 'modified']);
@@ -169,10 +195,12 @@ describe('the passport of a file', () => {
 				)
 			)
 		).toEqual(['added', 'archived', 'modified', 'review']);
-		// While the pipeline runs, nothing about a review yet.
-		expect(
-			kinds(lifeOf(files, document({ lane: 'yellow', processing: processing('processing') }), now))
-		).toEqual(['added', 'archived', 'modified']);
+		// While the pipeline runs, nothing about a review yet, whatever the lane.
+		for (const lane of ['yellow', 'green'] as const)
+			expect(
+				kinds(lifeOf(files, document({ lane, processing: processing('processing') }), now)),
+				lane
+			).toEqual(['added', 'archived', 'modified']);
 	});
 
 	it('writes a moment as a datetime-local field holds it, in local time', () => {
@@ -186,8 +214,10 @@ describe('the passport of a file', () => {
 		const from = at('2026-10-20T07:13:00Z');
 		expect(gapOf(from, at('2026-10-20T07:13:40Z'))).toBeNull();
 		expect(gapOf(from, at('2026-10-20T07:18:59Z'))).toEqual({ value: 5, unit: 'minute' });
+		expect(gapOf(from, at('2026-10-20T08:13:00Z'))).toEqual({ value: 1, unit: 'hour' });
 		expect(gapOf(from, at('2026-10-20T10:13:00Z'))).toEqual({ value: 3, unit: 'hour' });
 		expect(gapOf(from, at('2026-10-22T07:12:00Z'))).toEqual({ value: 1, unit: 'day' });
+		expect(gapOf(from, at('2026-11-19T07:13:00Z'))).toEqual({ value: 1, unit: 'month' });
 		expect(gapOf(from, at('2026-12-20T07:13:00Z'))).toEqual({ value: 2, unit: 'month' });
 		expect(gapOf(at('2023-12-05T14:03:00Z'), from)).toEqual({ value: 2, unit: 'year' });
 		expect(gapOf(at('2025-10-20T07:13:00Z'), from)).toEqual({ value: 1, unit: 'year' });

@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetRefs, refValue } from '#lib/fact-refs.svelte.ts';
-import { learnOpenRefs, type OpenIdentifier, type OpenPage } from '#lib/open-identifiers.ts';
+import {
+	learnOpenRefs,
+	openTotal,
+	type OpenIdentifier,
+	type OpenPage
+} from '#lib/open-identifiers.ts';
 import { fakeApi, noAnswer } from '#lib/testing/api.ts';
 
 beforeEach(() => {
@@ -30,5 +35,11 @@ describe('the values of the open identifiers', () => {
 		answer(page);
 		expect(await learned).toBe(page);
 		expect(refValue('iban', 'r1')).toBeUndefined();
+	});
+});
+
+describe('how many identifiers are open', () => {
+	it('counts the learned and the suggested ones', () => {
+		expect(openTotal({ learned: 31, suggested: 2 })).toBe(33);
 	});
 });

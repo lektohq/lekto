@@ -37,6 +37,8 @@ describe('merge', () => {
 		expect(mergeBlocked([document(), scan], 2, false, me)).toBeNull();
 		expect(mergeBlocked([document()], 1, false, me)).toBe(m.bulk_merge_two());
 		expect(mergeBlocked([], 40, true, me)).toBe(m.bulk_merge_single());
+		// The document itself and as many others as one merge takes.
+		expect(mergeBlocked([document(), scan], MAX_MERGED + 1, false, me)).toBeNull();
 		expect(mergeBlocked([], MAX_MERGED + 2, false, me)).toBe(
 			m.bulk_merge_many({ count: String(MAX_MERGED + 1) })
 		);

@@ -164,6 +164,9 @@ describe('the identifier a change failed on', () => {
 			params: { value: 'DE89370400440532013000', contact: 'X' }
 		});
 		expect(refusedRow(taken, rows)?.value).toBe('DE89 3704 0044 0532 0130 00');
+		// Typed in small letters too.
+		const [typed] = rowsOf([{ kind: 'iban', value: 'de89 3704 0044 0532 0130 00' }]);
+		expect(refusedRow(taken, [typed])).toBe(typed);
 	});
 
 	it('is the one the text quotes for an error without a code', () => {
