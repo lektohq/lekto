@@ -497,6 +497,28 @@ class UnitOfWorkContract:
         async with uow_factory() as uow:
             assert (await uow.users.get(owner.id)).username == "first"
 
+    async def test_a_type_and_a_space_change_more_than_once(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """The version read back is the stored one: the next change is no stale one."""
+        _, space = await owner_with_space(uow_factory)
+        invoice = builders.document_type("Invoice")
+        async with uow_factory() as uow:
+            await uow.document_types.add(invoice)
+            await uow.commit()
+        for text in ("first", "second"):
+            async with uow_factory() as uow:
+                stored_type = await uow.document_types.get(invoice.id)
+                stored_type.describe(text)
+                await uow.document_types.update(stored_type)
+                stored_space = await uow.spaces.get(space.id)
+                stored_space.describe(text)
+                await uow.spaces.update(stored_space)
+                await uow.commit()
+        async with uow_factory() as uow:
+            changed = await uow.document_types.get(invoice.id), await uow.spaces.get(space.id)
+        assert [(item.description, item.version) for item in changed] == [("second", 3)] * 2
+
     async def test_concurrent_updates_one_wins(self, uow_factory: UnitOfWorkFactory) -> None:
         """Both units read the same version and update it; exactly one commit succeeds.
 
@@ -1358,6 +1380,7 @@ class UnitOfWorkContract:
             {d.id: d for d in definitions},
             NOW,
         )
+        document.set_page_count(3, NOW)
         builders.run_pipeline(document, {Node.JUDGE: UNCERTAIN})
         document.pull_events()
         async with uow_factory() as uow:
@@ -1408,7 +1431,28 @@ class UnitOfWorkContract:
         )
         migrated.pull_events()
         assert not migrated.processing.vision_by_setting and received.processing.vision_by_setting
-        documents = (failed, received, in_review, read_again, confirmed, migrated)
+        # Its original was replaced: what a person confirmed stays in this run.
+        replaced = builders.processed(owner, space, {})
+        replaced.new_version(builders.sha256(), "scan-2.pdf", "application/pdf", NOW)
+        replaced.pull_events()
+        assert replaced.processing.new_version
+        # A service outside works on a node, until the deadline.
+        waiting = builders.document(owner, space)
+        [node, *_] = waiting.processing.due()
+        waiting.start_node(node, waiting.processing.run, NOW)
+        waiting.delegate_node(node, waiting.processing.run, NOW + timedelta(hours=1), NOW)
+        waiting.pull_events()
+        assert waiting.processing.nodes[node].deadline == NOW + timedelta(hours=1)
+        documents = (
+            failed,
+            received,
+            in_review,
+            read_again,
+            confirmed,
+            migrated,
+            replaced,
+            waiting,
+        )
         # The lane each first run ended in stays, whatever came after it.
         assert [document.first_lane for document in documents] == [
             Lane.RED,
@@ -1416,6 +1460,8 @@ class UnitOfWorkContract:
             Lane.YELLOW,
             Lane.GREEN,
             Lane.YELLOW,
+            None,
+            Lane.GREEN,
             None,
         ]
         await store_documents(uow_factory, *documents)
@@ -1610,6 +1656,25 @@ class UnitOfWorkContract:
             assert await uow.documents.find_by_sha256(old.sha256) == document
             assert await uow.document_versions.find_by_sha256(old.sha256) == version
             assert await uow.document_versions.find_in_trash_by_sha256(old.sha256) is None
+
+    async def test_two_documents_in_the_trash_may_share_a_file(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """One came in again and was deleted too: asked for the file, the trash names one."""
+        alice, space = await owner_with_space(uow_factory)
+        both = [builders.document(alice, space, content="again") for _ in range(2)]
+        for document in both:
+            async with uow_factory() as uow:
+                await uow.documents.add(document)
+                await uow.commit()
+            async with uow_factory() as uow:
+                stored = await uow.documents.get(document.id)
+                stored.put_in_trash(Trash(at=NOW, by=alice.id, reason=TrashReason.DELETED))
+                await uow.documents.update(stored)
+                await uow.commit()
+        async with uow_factory() as uow:
+            found = await uow.documents.find_in_trash_by_sha256(both[0].sha256)
+        assert found is not None and found.id in {document.id for document in both}
 
     async def test_document_facts_tell_the_contacts_that_show_them(
         self, uow_factory: UnitOfWorkFactory
@@ -3375,7 +3440,7 @@ class UnitOfWorkContract:
         iban = Identifier(IdentifierKind.IBAN, "DE89370400440532013000")
         profile = Profile(
             id=erika.id,
-            aliases=["E. Mustermann", "Erika M."],
+            aliases=["Erika M.", "E. Mustermann"],  # in the person's order, not the alphabet's
             birth_date=date(1980, 6, 15),
             email="erika@mail.example",
             identifiers=[Identifier(IdentifierKind.TAX_ID, "12345678911"), iban],
@@ -3394,7 +3459,7 @@ class UnitOfWorkContract:
         async with uow_factory() as uow:
             assert (await uow.users.get(erika.id)).display_name == "Erika Mustermann"
             stored = await uow.profiles.get(erika.id)
-            assert stored.aliases == ["E. Mustermann", "Erika M."]
+            assert stored.aliases == ["Erika M.", "E. Mustermann"]
             assert stored.birth_date == date(1980, 6, 15)
             assert stored.email == "erika@mail.example"
             assert {item.key for item in stored.identifiers} == {

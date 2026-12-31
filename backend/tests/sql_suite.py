@@ -11,6 +11,7 @@ import logging
 import re
 import shutil
 import tempfile
+import time
 import weakref
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
@@ -32,7 +33,13 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from lekto.adapters.outbound.memory import ManualClock
-from lekto.adapters.outbound.sql import Database, SqlUnitOfWorkFactory, migrate, schema_state
+from lekto.adapters.outbound.sql import (
+    Database,
+    SqlUnitOfWork,
+    SqlUnitOfWorkFactory,
+    migrate,
+    schema_state,
+)
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.local_day import LocalDay, offset_changes
 from lekto.adapters.outbound.sql.migrations import alembic_config, downgrade
@@ -270,6 +277,25 @@ class SqlAdapterSuite(ServicesOverPersistence):
         assert job.run_at == moment
         assert job.run_at.tzinfo is UTC
 
+    async def test_timestamps_do_not_depend_on_the_time_zone_of_the_machine(
+        self, uow_factory: UnitOfWorkFactory, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        moment = datetime(2026, 7, 1, 12, tzinfo=UTC)
+        with monkeypatch.context() as patched:
+            patched.setenv("TZ", "Europe/Berlin")
+            time.tzset()
+            try:
+                assert datetime(2026, 7, 1, 14).astimezone(UTC) == moment  # the zone is in force
+                async with uow_factory() as uow:
+                    id = await uow.jobs.enqueue("test", {}, run_at=moment)
+                    await uow.commit()
+                assert id is not None
+                async with uow_factory() as uow:
+                    assert (await uow.jobs.get(id)).run_at == moment
+            finally:
+                patched.undo()
+                time.tzset()
+
     async def test_due_jobs_compare_as_instants(self, uow_factory: UnitOfWorkFactory) -> None:
         """Comparisons in SQL follow time, also across days, months and microseconds."""
         times = [
@@ -485,6 +511,25 @@ class SqlAdapterSuite(ServicesOverPersistence):
         assert more.time_zone is None
         zoned = await kept({**view, "time_zone": "Europe/Berlin"})
         assert zoned is not None and zoned.time_zone == "Europe/Berlin"
+
+    # --- transactions ---------------------------------------------------------------------------
+
+    @pytest.mark.parametrize("ends", [SqlUnitOfWork.commit, SqlUnitOfWork.rollback])
+    async def test_a_unit_returns_its_connection_when_it_ends(
+        self, database: Database, ends: Callable[[SqlUnitOfWork], Awaitable[None]]
+    ) -> None:
+        """To the pool, for the next unit: not left to the garbage collector, which closes it."""
+        returned: list[object] = []
+        sa.event.listen(
+            database.engine.sync_engine,
+            "checkin",
+            lambda connection, _: returned.append(connection),
+        )
+        async with SqlUnitOfWorkFactory(database)() as uow:
+            await uow.users.list_all()
+            assert returned == []
+            await ends(uow)
+            assert len(returned) == 1
 
     # --- concurrency ----------------------------------------------------------------------------
 
