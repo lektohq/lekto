@@ -1,9 +1,10 @@
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { formatList } from '#lib/i18n.ts';
+import { formatList, getLocale } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { namedThing, type PresetEntry } from '#lib/presets.ts';
+import { choose } from '#lib/testing/select.ts';
 import PresetCatalog from './PresetCatalog.svelte';
 
 const ENTRY: PresetEntry = {
@@ -45,7 +46,7 @@ describe('the catalog of presets', () => {
 	});
 });
 
-describe('the search and the kinds of the catalog', () => {
+describe('the search, the language and the kinds of the catalog', () => {
 	const entry = (name: string, kind: PresetEntry['kind'], description: string): PresetEntry => ({
 		...ENTRY,
 		path: `de/${name}.yaml`,
@@ -70,11 +71,39 @@ describe('the search and the kinds of the catalog', () => {
 		expect(offered()).toEqual(['Vertrag', 'Stromzähler']);
 		await userEvent.type(search, ' miete');
 		expect(offered()).toEqual(['Vertrag']);
+		await userEvent.type(search, ' wasser');
+		expect(offered()).toEqual([]);
+		expect(screen.getByText(m.preset_none_found())).toBeTruthy();
 	});
 
-	it('narrows to the kind chosen', async () => {
+	it('says that there are no presets, not that none was found', () => {
+		render(PresetCatalog, { entries: [] });
+		expect(screen.getByText(m.preset_none())).toBeTruthy();
+	});
+
+	it("starts with the presets in the UI's language, and changes to the one chosen", async () => {
+		const here = getLocale();
+		const there = here === 'de' ? 'en' : 'de';
+		const [vertrag, zaehler] = ENTRIES;
+		render(PresetCatalog, {
+			entries: [
+				{ ...vertrag, language: there },
+				{ ...zaehler, language: here }
+			]
+		});
+		expect(offered()).toEqual(['Stromzähler']);
+		const language = screen.getByRole('combobox', { name: m.language_label() });
+		await choose(userEvent.setup(), language, there);
+		expect(offered()).toEqual(['Vertrag']);
+	});
+
+	it('counts the presets of each kind, and narrows to the one chosen', async () => {
 		render(PresetCatalog, { entries: ENTRIES });
-		await userEvent.click(screen.getByRole('button', { name: new RegExp(m.master_fields()) }));
+		const kinds = within(screen.getByRole('group', { name: m.preset_kinds() }));
+		const counted = (label: string, count: number) =>
+			kinds.getByRole('button', { name: new RegExp(`^${label}\\s*${count}$`) });
+		expect(counted(m.tag_kinds_all(), 2)).toBeTruthy();
+		await userEvent.click(counted(m.master_fields(), 1));
 		expect(offered()).toEqual(['Stromzähler']);
 	});
 });

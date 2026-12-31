@@ -61,6 +61,23 @@ describe('the export of a thing as a preset', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.preset_download() }));
 		await waitFor(() => expect(clicked).toHaveBeenCalled());
 		expect(await (made.mock.calls[0][0] as Blob).text()).toBe(YAML);
+		expect(clicked.mock.contexts[0]).toHaveProperty('download', 'faellige-rechnung.yaml');
+	});
+
+	it('asks about the fields of a document type only', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/rules/rule-1/export': () => ({ yaml: 'rules: []' }),
+				'POST /api/v1/presets/preview': () => presetPreviewOf([])
+			})
+		);
+		render(PresetExportDialog, {
+			open: true,
+			thing: { kind: 'rule', id: 'rule-1', name: 'Abschlag zuordnen' }
+		});
+		await screen.findByText('rules: []');
+		expect(screen.queryByRole('checkbox', { name: m.preset_export_fields() })).toBeNull();
 	});
 
 	const THING = { kind: 'document_type', id: 'type-1', name: 'Rechnung' } as const;
