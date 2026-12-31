@@ -218,6 +218,30 @@ describe('the cases behind a number of the holders', () => {
 		expect(rows.map((row) => isOff(row.getByRole('button')))).toEqual([false, false, true]);
 	});
 
+	it('say what they are: the rule or the recommendation against the decision', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/automation/holders': () => ({ kinds: [], recommendation: tally() }),
+				'GET /api/v1/automation/holders/cases': () => found(1)
+			})
+		);
+		for (const [measure, outcome, text] of [
+			['iban', 'learned_rejected', m.holders_cases_learned_rejected()],
+			['iban', 'refused_confirmed', m.holders_cases_refused_confirmed()],
+			['iban', 'unclear', m.holders_cases_unclear()],
+			['iban', 'unread', m.holders_cases_unread()],
+			['recommendation', 'learned_rejected', m.holders_cases_recommended_learned_rejected()],
+			['recommendation', 'refused_confirmed', m.holders_cases_recommended_refused_confirmed()],
+			['recommendation', 'unclear', m.holders_cases_recommended_unclear()]
+		] as const) {
+			goTo('/ui/system?tab=automation', {}, { holders: { measure, outcome } });
+			const { unmount } = render(HolderEvaluationCard);
+			expect(await screen.findByRole('dialog', { description: text })).toBeTruthy();
+			unmount();
+		}
+	});
+
 	it('say in red where the measure was wrong, not where it was unclear', async () => {
 		vi.stubGlobal(
 			'fetch',

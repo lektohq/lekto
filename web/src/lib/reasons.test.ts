@@ -9,6 +9,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
 import {
 	ACTIONS,
+	NEW_NAME_REASONS,
 	REASONS,
 	THINGS,
 	outputReasonText,
@@ -86,6 +87,16 @@ describe('the reasons of the API', () => {
 	});
 });
 
+describe('the reasons that call a name read in the document new', () => {
+	it('are those that name it and say that no contact or type is it', () => {
+		const calling = Object.keys(REASONS).filter((code) => {
+			const text = en[`reason_${code}` as keyof typeof en];
+			return /\bno (?:contact|document type)\b/.test(text) && /\{(?:sender|type)\}/.test(text);
+		});
+		expect([...NEW_NAME_REASONS].sort()).toEqual(calling.sort());
+	});
+});
+
 describe('a reason in the user language', () => {
 	it('writes names, numbers, values and fields as the language does', () => {
 		setLocale('de', { reload: false });
@@ -99,10 +110,11 @@ describe('a reason in the user language', () => {
 		);
 		const values = [
 			{ rule: 'Bezahlt', value: true },
-			{ rule: 'Offen', value: "'offen'" }
+			{ rule: 'Offen', value: "'offen'" },
+			{ rule: 'Leer', value: null }
 		];
 		expect(reasonText(reason('rules_disagree', { values }))).toBe(
-			'Regeln setzen verschiedene Werte („Bezahlt“: Ja, „Offen“: „offen“)'
+			'Regeln setzen verschiedene Werte („Bezahlt“: Ja, „Offen“: „offen“, „Leer“: Nicht gesetzt)'
 		);
 		// A value the API sends with its type is written as the language writes it.
 		const typed = (type: string, value: unknown, text: string) => ({ type, value, text });

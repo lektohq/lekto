@@ -104,6 +104,21 @@ describe('filing', () => {
 		expect(initialChoice(unavailable)).toBe('');
 	});
 
+	it('asks to choose where one space alone is named: no signal disagrees', () => {
+		const filing = openFiling(
+			spaceCheck({ candidates: [candidateOf(HOME, 'Haushalt')] }),
+			JOHNS,
+			lookup,
+			john,
+			choices
+		);
+		expect(filing).toMatchObject({
+			disagree: false,
+			status: m.filing_status_open(),
+			lead: m.filing_lead_choose()
+		});
+	});
+
 	it('says what each choice does above "Confirm"', () => {
 		expect(confirmHint('', JOHNS, lookup, john)).toEqual({
 			text: m.filing_choose_first(),

@@ -7,12 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { signIn } from '#lib/testing/session.ts';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi } from '#lib/testing/api.ts';
+import { calls, fakeApi, problem } from '#lib/testing/api.ts';
 import { phone } from '#lib/phone.svelte.ts';
 import MaintenanceDialog from './MaintenanceDialog.svelte';
 import { pipelineOf } from '#lib/testing/pipeline.ts';
 import { jobsSummaryOf } from '#lib/testing/system.ts';
 import { left } from '#lib/testing/layers.ts';
+import { settled } from '#lib/testing/time.ts';
 
 const summary = jobsSummaryOf({
 	'pipeline.relate': { running: 1, due: 41, done: 12 },
@@ -130,6 +131,20 @@ describe('the maintenance dialog', () => {
 		expect(within(logos).queryByText(m.maintenance_waiting_none())).toBeNull();
 	});
 
+	it('offers the logos while it is not known whether Lekto fetches them', async () => {
+		const api = fakeApi({ 'GET /api/v1/pipeline': () => problem(500) });
+		vi.stubGlobal('fetch', api);
+		render(MaintenanceDialog, { open: true, summary, onqueued });
+		const row = (await screen.findByText(m.maintenance_logos_name())).closest('li') as HTMLElement;
+		await waitFor(() => expect(api).toHaveBeenCalled());
+		await settled(api);
+		expect(within(row).queryByText(m.maintenance_logos_off())).toBeNull();
+		expect(within(row).getByRole('button', { name: m.maintenance_run() })).toHaveProperty(
+			'disabled',
+			false
+		);
+	});
+
 	it('orders the actions: facts, relations, page images, logos', async () => {
 		vi.stubGlobal('fetch', routes());
 		render(MaintenanceDialog, { open: true, summary, onqueued });
@@ -145,7 +160,7 @@ describe('the maintenance dialog', () => {
 		expect(rows.map((row) => [...list.children].indexOf(row))).toEqual([0, 1, 2, 3]);
 	});
 
-	it('opens as a sheet named "Wartung" on a phone', async () => {
+	it('opens as a sheet named "Wartung" on a phone, closed by its button', async () => {
 		phone.override(true);
 		vi.stubGlobal('fetch', routes());
 		render(MaintenanceDialog, { open: true, summary, onqueued });
@@ -153,5 +168,7 @@ describe('the maintenance dialog', () => {
 		expect(within(sheet).getByRole('heading', { name: m.maintenance_title() })).toBeTruthy();
 		expect(within(sheet).getByText(m.maintenance_info())).toBeTruthy();
 		expect(within(sheet).getAllByRole('button', { name: m.maintenance_run() })).toHaveLength(4);
+		await userEvent.click(within(sheet).getByRole('button', { name: m.close() }));
+		await left('dialog');
 	});
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import type { NodeState } from '#lib/pipeline.ts';
+import { nodeState } from '#lib/testing/pipeline.ts';
 import { delegatedLabel, stepLook } from './step-look.ts';
 
 const NOW = new Date('2026-10-25T12:00:00Z');
@@ -41,5 +42,14 @@ describe('a node that failed', () => {
 			typeof stepLook
 		>[0];
 		expect(stepLook(failed)).toMatchObject({ tone: 'red', label: m.outcome_failed() });
+	});
+});
+
+describe('a node that was skipped', () => {
+	it('is muted, no question to anyone', () => {
+		expect(stepLook(nodeState('separate', null, 'skipped'))).toMatchObject({
+			tone: 'muted',
+			label: m.node_status_skipped()
+		});
 	});
 });

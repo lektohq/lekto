@@ -71,6 +71,12 @@ describe('reprocessable', () => {
 		]);
 	});
 
+	it('offers no separating: a stack is split once, as it arrives', () => {
+		const graph = graphOf({ receive: [], separate: ['receive'], ocr: ['separate'] });
+		const nodes = graph.map(({ node }) => nodeState(node));
+		expect(reprocessable(graph, processingOf({ nodes }))).toEqual(['ocr']);
+	});
+
 	it('never skips a failed node', () => {
 		const red = processing('failed', { receive: 'ok', ocr: 'ok', pages: 'ok', parse: 'failed' });
 		expect(reprocessable(GRAPH, red)).toEqual(['ocr', 'parse']);
@@ -139,6 +145,11 @@ describe('durationSeconds', () => {
 		expect(durationSeconds({ ...waiting, started_at }, now)).toBe(7);
 		const finished_at = '2026-10-06T12:00:05.500Z';
 		expect(durationSeconds({ ...waiting, started_at, finished_at }, now)).toBe(2.5);
+	});
+
+	it('is nought while the clock of the server is ahead', () => {
+		const started_at = '2026-10-06T12:00:13Z';
+		expect(durationSeconds({ ...waiting, status: 'running', started_at }, now)).toBe(0);
 	});
 });
 

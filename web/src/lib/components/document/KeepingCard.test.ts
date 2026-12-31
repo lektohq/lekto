@@ -109,6 +109,8 @@ describe('KeepingCard', () => {
 				screen.getByRole('region', { name: m.keeping_title() })
 			)
 		);
+		// The view reads the document anew once.
+		expect(onchanged).toHaveBeenCalledOnce();
 	});
 
 	it('names each "Ändern" by what it changes', async () => {

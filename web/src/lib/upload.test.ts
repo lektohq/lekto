@@ -157,7 +157,7 @@ describe('uploads', () => {
 		await waitFor(() => expect(uploads.active).toBe(false));
 	});
 
-	it('sends only the file: the document lands in the personal space', async () => {
+	it('sends only the file, by its own name: the document lands in the personal space', async () => {
 		const uploading = held();
 		serve(uploading.route);
 		// The forms as built.
@@ -165,13 +165,18 @@ describe('uploads', () => {
 		try {
 			const uploads = new Uploads();
 			uploads.add(intakeOf([pdf('a.pdf')]));
-			uploads.add(intakeOf([pdf('b.pdf')]));
+			// From a dropped folder: its path is for the summary only.
+			uploads.add({ files: [{ file: pdf('b.pdf'), name: 'Scans/b.pdf' }], skipped: [] });
 			await waitFor(() => expect(uploading.asked).toBe(2));
 			expect(
-				append.mock.calls.map(([name, value]) => [name, value instanceof File ? value.name : value])
+				append.mock.calls.map(([name, value, filename]) => [
+					name,
+					value instanceof File ? value.name : value,
+					filename
+				])
 			).toEqual([
-				['file', 'a.pdf'],
-				['file', 'b.pdf']
+				['file', 'a.pdf', 'a.pdf'],
+				['file', 'b.pdf', 'b.pdf']
 			]);
 		} finally {
 			append.mockRestore();

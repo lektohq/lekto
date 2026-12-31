@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { quoted } from '#lib/i18n.ts';
+import { formatDate, quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { fakeApi, held, noContent, problem } from '#lib/testing/api.ts';
@@ -82,6 +82,13 @@ describe('a document in the trash', () => {
 		render(TrashBanner, banner({}, 'read'));
 		expect(screen.getByRole('status')).toBeTruthy();
 		expect(screen.queryByRole('button')).toBeNull();
+	});
+
+	it('says since when it lies there and when it is deleted for good', () => {
+		render(TrashBanner, banner());
+		const said = screen.getByRole('status').textContent;
+		expect(said).toContain(m.trash_banner_title({ date: formatDate('2026-12-09T10:00:00Z') }));
+		expect(said).toContain(m.trash_banner_until({ date: formatDate('2027-01-08T10:00:00Z') }));
 	});
 
 	it('says what happens to it with the documents it became', () => {

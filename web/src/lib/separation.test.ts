@@ -59,7 +59,8 @@ describe('separationOf', () => {
 			version: 3,
 			how: 'edited'
 		});
-		expect(separationOf({ not_looked: 'mail' })).toEqual({ kind: 'mail' });
+		for (const kind of ['off', 'mail', 'migration'])
+			expect(separationOf({ not_looked: kind })).toEqual({ kind });
 		expect(separationOf({ not_looked: 'too_long', pages: 412, max: 200 })).toEqual({
 			kind: 'too_long',
 			pages: 412,

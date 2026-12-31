@@ -198,9 +198,11 @@ describe('runTokens', () => {
 		const log = [
 			entry('judge', 1, 'ok', undefined, { output: tokens }),
 			entry('fields', 2, 'ok', undefined, { output: tokens }),
-			entry('fields', 2, 'ok', undefined, { output: tokens })
+			entry('fields', 2, 'ok', undefined, { output: tokens }),
+			// An endpoint that told only what it wrote.
+			entry('fields', 2, 'ok', undefined, { output: { tokens: [{ completion: 50 }] } })
 		];
-		expect(runTokens(log, 2)).toEqual({ input: 4000, output: 400 });
+		expect(runTokens(log, 2)).toEqual({ input: 4000, output: 450 });
 		expect(runTokens(LOG, 1)).toBeNull();
 	});
 });
@@ -233,6 +235,11 @@ describe('glance', () => {
 		});
 		expect(glanceSeconds(past)).toBe(72);
 		expect(glance(LOG, GRAPH, processing('completed', 2), 2).status).toBe('completed');
+	});
+
+	it('begins a run whose first step still runs with that step', () => {
+		const started = glance(LOG.slice(0, 4), GRAPH, processing('processing', 2), 2);
+		expect(started).toMatchObject({ started: '2026-10-14T08:49:02Z', finished: null });
 	});
 
 	it('ends a past first run as the document keeps it, other runs by the log', () => {

@@ -7,7 +7,7 @@ import { logEntry, nodeState, stepsAt, confirmedEntry } from '#lib/testing/pipel
 type LogEntry = components['schemas']['LogEntry'];
 type ProcessingStatus = components['schemas']['ProcessingStatus'];
 
-const NODES: Node[] = ['receive', 'ocr', 'signal_llm', 'judge', 'apply_rules', 'file'];
+const NODES: Node[] = ['receive', 'ocr', 'signal_llm', 'judge', 'relate', 'apply_rules', 'file'];
 
 function past(log: LogEntry[], run: number, status: ProcessingStatus) {
 	return stepsOf(NODES, log, new Map(), { number: run, current: false, again: new Set(), status });
@@ -27,7 +27,7 @@ describe('stepsOf and phasesOf', () => {
 		expect(phasesOf(steps).map((group) => [group.phase, group.steps.map((s) => s.node)])).toEqual([
 			['read', ['receive', 'ocr']],
 			['recognise', ['signal_llm']],
-			['decide', ['judge']],
+			['decide', ['judge', 'relate']],
 			['file', ['apply_rules', 'file']]
 		]);
 	});
@@ -139,6 +139,20 @@ describe('countsOf', () => {
 			skipped: 1,
 			carried: 1,
 			carriedFrom: 1
+		});
+	});
+
+	it('counts a step that waits for its answers from outside as running', () => {
+		const steps = stepsAt(NODES, [nodeState('apply_rules', null, 'delegated')]);
+		expect(countsOf(steps)).toMatchObject({ running: 1, done: 0 });
+	});
+
+	it('names no run the kept steps are from where they are from several', () => {
+		const states = NODES.map((node) => nodeState(node));
+		const log = [logEntry('receive', 1), logEntry('ocr', 2), logEntry('judge', 3)];
+		expect(countsOf(stepsAt(NODES, states, log, 3))).toMatchObject({
+			carried: 2,
+			carriedFrom: null
 		});
 	});
 });

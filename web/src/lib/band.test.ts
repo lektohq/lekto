@@ -285,6 +285,21 @@ describe('bandOf', () => {
 		expect(recognise?.weight).toBe(10);
 	});
 
+	it('draws a step that runs outside Lekto as running', () => {
+		const steps = stepsFrom([
+			ran('receive', 0, 0.1),
+			nodeState('ocr', null, 'delegated', { started_at: at(0.1).toISOString() })
+		]);
+		const [read] = bandOf(steps, graph, at(5.1));
+		expect(read.groups[1].steps[0]).toMatchObject({ node: 'ocr', tone: 'running', seconds: 5 });
+	});
+
+	it('keeps a stripe for a step far shorter than the one it ran beside', () => {
+		const steps = stepsFrom([ran('signal_llm', 0, 100), ran('signal_classifier', 0, 0.5)]);
+		const [recognise] = bandOf(steps, graph, at(100));
+		expect(recognise.groups[0].steps.map((step) => step.share)).toEqual([1, 0.03]);
+	});
+
 	it('tells only how the steps stand while it is not known which ones the run kept', () => {
 		// Run 3 without its log: receiving is run 1's, hours earlier; its time must not count.
 		const steps = stepsFrom([ran('receive', -8 * 3600, 0.1), ran('ocr', 0.1, 4)], [], 3);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
+import { formatList } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Node } from '#lib/pipeline.ts';
 import { changesOf, headlineOf } from './run-summary.ts';
@@ -134,6 +135,38 @@ describe('headlineOf', () => {
 		expect(past.action).toBeNull();
 	});
 
+	/** Why run 3 stopped with this verdict, as John reads it. */
+	const why = (verdict: Record<string, unknown>) =>
+		headlineOf(
+			{ number: 3, current: true, status: 'review' },
+			stepsAt(
+				NODES,
+				[nodeState('judge', 'uncertain')],
+				[entry('judge', 3, 'uncertain', verdict)],
+				3,
+				'review'
+			),
+			JOHNS,
+			lookup,
+			john
+		).detail;
+	const suggested = m.run_why_space({ choice: m.move_hand_over({ name: 'Jane Doe' }) });
+
+	it('gives as evidence for a space only a person the text names for sure', () => {
+		const persons = [{ user_id: ERIKA, strength: 'medium' }];
+		expect(why({ ...spaceOpen, persons })).toBe(suggested);
+	});
+
+	it('names who would not see the document in the space suggested', () => {
+		const [contact, space] = spaceOpen.fields;
+		const unseen = (unseen_by: string[]) =>
+			why({ fields: [contact, { ...space, unseen_by }], persons: [] });
+		expect(unseen([JOHN])).toBe(`${suggested} ${m.run_why_unseen_one({ name: 'john' })}`);
+		expect(unseen([JOHN, ERIKA])).toBe(
+			`${suggested} ${m.run_why_unseen({ names: formatList(['john', 'Jane Doe']) })}`
+		);
+	});
+
 	it('names the space of the person who looks as theirs, not as handed over', () => {
 		const shown = stepsAt(
 			NODES,
@@ -211,6 +244,9 @@ describe('headlineOf', () => {
 			detail: 'Ghostscript gave up',
 			action: 'reprocess'
 		});
+		// Looked at later, there is nothing to do about it any more.
+		const past = { number: 1, current: false, status: 'failed' } as const;
+		expect(headlineOf(past, shown, JOHNS, lookup, john).action).toBeNull();
 	});
 
 	it('tells whether a run went through by itself or after a person', () => {
@@ -234,10 +270,22 @@ describe('headlineOf', () => {
 			m.run_through_confirmed({ run: 2, name: 'john' })
 		);
 	});
+
+	it('does not count for a run what a person or the system before gave an earlier one', () => {
+		const imported = entry('judge', 1, 'ok', {}, { model_version: 'imported' });
+		const title = (number: number, log: LogEntry[]) => {
+			const states = NODES.map((node) => nodeState(node));
+			const shown = stepsAt(NODES, states, log, number, 'completed');
+			const run = { number, current: true, status: 'completed' } as const;
+			return headlineOf(run, shown, JOHNS, lookup, john).title;
+		};
+		expect(title(1, [imported, entry('fields', 1)])).toBe(m.run_done({ run: 1 }));
+		expect(title(2, [imported, entry('fields', 2)])).toBe(m.run_through({ run: 2 }));
+	});
 });
 
 describe('changesOf', () => {
-	const decided = (contact: string) => ({
+	const decided = (contact: string | null) => ({
 		fields: [
 			{ field: 'contact', outcome: 'ok', value: contact },
 			{ field: 'space', outcome: 'uncertain', suggestion: ERIKAS }
@@ -262,6 +310,33 @@ describe('changesOf', () => {
 				m.run_change_pdfa()
 			]
 		});
+	});
+
+	it('tells a value that is gone, how many fields changed, and an archive no more PDF/A', () => {
+		const fields = (first: string, second: string) => ({
+			fields: [
+				{ field: 'field:a', outcome: 'ok', value: first },
+				{ field: 'field:b', outcome: 'ok', value: second }
+			]
+		});
+		const log = [
+			entry('ocr', 1, 'ok', { pdfa: true }),
+			entry('judge', 1, 'ok', decided(BAKERY)),
+			entry('fields', 1, 'ok', fields('12', '13')),
+			entry('ocr', 2, 'ok', { pdfa: false }),
+			entry('judge', 2, 'ok', decided(null)),
+			entry('fields', 2, 'ok', fields('12', '14')),
+			entry('fields', 3, 'ok', fields('15', '16')),
+			entry('fields', 4, 'ok', fields('15', '16'))
+		];
+		const items = (run: number) => changesOf(log, graph, run, [4, 3, 2, 1], lookup)?.items;
+		expect(items(2)).toEqual([
+			m.run_change_unset({ field: m.field_contact() }),
+			m.run_change_fields_one(),
+			m.run_change_not_pdfa()
+		]);
+		expect(items(3)).toEqual([m.run_change_fields({ count: '2' })]);
+		expect(items(4)).toBeUndefined();
 	});
 
 	it('tells nothing for the first run, nor when nothing changed', () => {

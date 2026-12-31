@@ -2,6 +2,7 @@
 // is newer than the running one (.knowledge/closed/update-notifier-fas.md).
 import { render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { formatDate, formatMoment } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { signIn } from '#lib/testing/session.ts';
 import { settled } from '#lib/testing/time.ts';
@@ -16,7 +17,7 @@ function version(update_available: boolean) {
 		lekto_version: '0.15.6',
 		api_version: '0.2',
 		update_check: true,
-		checked_at: '2026-11-19T21:00:00Z',
+		checked_at: '2026-11-21T21:00:00Z',
 		latest: { version: '0.16.0', published_at: '2026-11-19T20:12:00Z', url: RELEASE },
 		update_available
 	};
@@ -27,7 +28,7 @@ afterEach(() => {
 });
 
 describe('the note of a newer Lekto', () => {
-	it('tells an admin of the new version with a link to its notes', async () => {
+	it('tells an admin of the new version, from when and as of when, with a link to its notes', async () => {
 		signIn('admin');
 		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/version': () => json(version(true)) }));
 		render(UpdateNotice);
@@ -35,7 +36,16 @@ describe('the note of a newer Lekto', () => {
 		const link = screen.getByRole('link', { name: m.update_release_notes() });
 		expect(link.getAttribute('href')).toBe(RELEASE);
 		expect(link.getAttribute('target')).toBe('_blank');
-		expect(screen.getByText(/0\.15\.6/)).toBeTruthy();
+		const { checked_at, latest } = version(true);
+		expect(
+			screen.getByText(
+				m.update_meta({
+					running: '0.15.6',
+					published: formatDate(latest.published_at),
+					checked: formatMoment(checked_at)
+				})
+			)
+		).toBeTruthy();
 	});
 
 	it('shows nothing without news', async () => {

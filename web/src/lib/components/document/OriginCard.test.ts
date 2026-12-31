@@ -83,7 +83,15 @@ describe('OriginCard', () => {
 
 	it('leaves out what the mail had not or Lekto did not know', async () => {
 		answer = {
-			mail: { ...attachment.mail!, importance: 'normal', keywords: null, flag: null, cc: [] },
+			mail: {
+				...attachment.mail!,
+				role: 'cover',
+				filename: 'Ihre Rechnung.eml',
+				importance: 'normal',
+				keywords: null,
+				flag: null,
+				cc: []
+			},
 			folder: null
 		};
 		render(OriginCard, { props: { documentId: 'd3' } });
@@ -92,7 +100,8 @@ describe('OriginCard', () => {
 			m.origin_importance(),
 			m.origin_keywords(),
 			m.origin_flag(),
-			m.origin_cc()
+			m.origin_cc(),
+			m.origin_file()
 		]) {
 			expect(screen.queryByText(label)).toBeNull();
 		}
@@ -120,5 +129,15 @@ describe('OriginCard', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.retry() }));
 		expect(await screen.findByText('Haushalt')).toBeTruthy();
 		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('keeps nothing of the document before where the origin of the next cannot be read', async () => {
+		answer = attachment;
+		const { rerender } = render(OriginCard, { props: { documentId: 'd1' } });
+		expect(await screen.findByText('Haushalt')).toBeTruthy();
+		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/documents/d2/origin': () => problem(500) }));
+		await rerender({ documentId: 'd2' });
+		expect(await screen.findByRole('alert')).toBeTruthy();
+		expect(screen.queryByText('Haushalt')).toBeNull();
 	});
 });

@@ -28,7 +28,7 @@ import { LIMITS, MAX_SHIFT } from '#lib/rules/model.ts';
 import { TREE_LIMITS } from '#lib/rules/tree.ts';
 import { MAX_CHOSEN } from '#lib/bulk.ts';
 import { MAX_SELECTED } from '#lib/selection.ts';
-import { TIMEOUT } from '#lib/tasks.ts';
+import { TIMEOUT, TIMEOUT_MINUTES } from '#lib/tasks.ts';
 import { TOKEN_NAME_MAX } from '#lib/tokens.svelte.ts';
 import { WEBHOOK_LIMITS } from '#lib/webhooks.ts';
 import { components, line, offenders, product, testing } from './sources.ts';
@@ -291,6 +291,11 @@ describe('the limits of the forms', () => {
 
 	it.each(NAMED)('%s is the API’s (x-limits %s)', (_, ours, name) => {
 		expect(ours).toBe(named[name]);
+	});
+
+	it('shows the time to answer in minutes, as long as the API takes it in seconds', () => {
+		const seconds = Object.entries(TIMEOUT_MINUTES).map(([key, minutes]) => [key, minutes * 60]);
+		expect(Object.fromEntries(seconds)).toEqual(TIMEOUT);
 	});
 
 	it('holds each limit the API names', () => {

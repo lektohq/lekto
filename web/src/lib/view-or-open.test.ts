@@ -93,6 +93,31 @@ describe('a link that shows a document first', () => {
 		expect(view).not.toHaveBeenCalled();
 	});
 
+	it('shows it on the next tap where the release of a long press brought no click', () => {
+		pointer('pointerdown', 'touch');
+		vi.advanceTimersByTime(LONG_MS);
+		pointer('pointerup', 'touch');
+		expect(view).not.toHaveBeenCalled();
+		pointer('pointerdown', 'touch');
+		pointer('pointerup', 'touch');
+		click(1);
+		expect(view).toHaveBeenCalledOnce();
+	});
+
+	it('leaves the menu of a mouse to the browser', () => {
+		pointer('pointerdown', 'mouse');
+		const menu = new Event('contextmenu', { cancelable: true });
+		link.dispatchEvent(menu);
+		expect(menu.defaultPrevented).toBe(false);
+	});
+
+	it('does not open it where the browser takes the finger for itself', () => {
+		pointer('pointerdown', 'touch');
+		pointer('pointercancel', 'touch');
+		vi.advanceTimersByTime(LONG_MS);
+		expect(open).not.toHaveBeenCalled();
+	});
+
 	it('lets a finger that moves scroll', () => {
 		pointer('pointerdown', 'touch');
 		pointer('pointermove', 'touch', 10, 40);

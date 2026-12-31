@@ -151,6 +151,39 @@ describe('DocumentHeader', () => {
 		expect(calls(fetchMock)).toContain('POST /api/v1/documents/doc-1/retry');
 	});
 
+	it('offers no failed step again where the file already lies in the trash', async () => {
+		const processing = processingOf({ status: 'failed', nodes: [nodeState('receive', 'failed')] });
+		render(DocumentHeader, props({ document: { ...document('failed'), processing } }));
+		const menu = within(await openMenu(more()));
+		expect(menu.getByRole('menuitem', { name: m.trash_move() })).toBeTruthy();
+		expect(menu.queryByRole('menuitem', { name: m.retry_node() })).toBeNull();
+	});
+
+	it('downloads the archive only where there is one', async () => {
+		const offered = async (archive: boolean) => {
+			const view = render(DocumentHeader, props({ archive }));
+			const menu = await openMenu(screen.getByRole('button', { name: m.doc_download() }));
+			const names = within(menu)
+				.getAllByRole('menuitem')
+				.map((item) => item.textContent?.trim());
+			view.unmount();
+			return names;
+		};
+		expect(await offered(true)).toEqual([m.download_original(), m.download_archive()]);
+		expect(await offered(false)).toEqual([m.download_original()]);
+	});
+
+	it('names who uploaded the document where that is someone else', () => {
+		const by = (uploaded_by: string) => ({ ...document(), uploaded_by });
+		const lookup = householdOf();
+		const said = (name: string) => screen.queryByText(new RegExp(m.uploaded_by({ name })));
+		const view = render(DocumentHeader, props({ lookup, document: by(ERIKA) }));
+		expect(said('Jane Doe')).toBeTruthy();
+		view.unmount();
+		render(DocumentHeader, props({ lookup, document: by(OWNER) }));
+		expect(said('john')).toBeNull();
+	});
+
 	it('offers nothing without a model', async () => {
 		render(DocumentHeader, props({ vision: null }));
 		await openMenu(more());

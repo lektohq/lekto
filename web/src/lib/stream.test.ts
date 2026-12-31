@@ -82,6 +82,15 @@ describe('the stream', () => {
 		]);
 	});
 
+	it('folds three months without documents, and leaves two as they are', () => {
+		const kinds = (next: string) =>
+			axisOf(stream([lane({ documents: [doc('a', '2026-01-15'), doc('b', next)] })])).map(
+				(column) => (column.kind === 'gap' ? column.months : column.month)
+			);
+		expect(kinds('2026-05-15')).toEqual(['2026-01', 3, '2026-05']);
+		expect(kinds('2026-04-15')).toEqual(['2026-01', '2026-02', '2026-03', '2026-04']);
+	});
+
 	it('names a series by contact and type, a branch by its first type and month, the rest Einzeln', () => {
 		expect(laneTitle(lane({}), lookup)).toBe('Stadtwerke · Abschlag');
 		const month = formatDate('2026-08-01', { month: 'short', year: '2-digit' });

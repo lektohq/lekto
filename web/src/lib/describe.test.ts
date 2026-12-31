@@ -33,6 +33,10 @@ describe('describing changes', () => {
 		expect(describeValue({ amount: '1.5', currency: 'EUR' }, lookup)).toBe('€1.50');
 	});
 
+	it.each([null, undefined, ''])('says of %o that nothing is set', (value) => {
+		expect(describeValue(value, lookup)).toBe(m.value_unset());
+	});
+
 	it('names fields', () => {
 		expect(fieldLabel('field:a1', lookup)).toBe('Due');
 		expect(fieldLabel('field:zz', lookup)).toBe('field:zz');

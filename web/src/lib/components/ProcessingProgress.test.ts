@@ -4,6 +4,7 @@ import { m } from '#lib/paraglide/messages.js';
 import ProcessingProgress from './ProcessingProgress.svelte';
 import { processingOf } from '#lib/testing/documents.ts';
 import { nodeState } from '#lib/testing/pipeline.ts';
+import { TONE_TEXT } from '#lib/tones.ts';
 
 const PROCESSING = processingOf({
 	status: 'processing',
@@ -35,6 +36,25 @@ describe('ProcessingProgress', () => {
 		expect(screen.getByRole('link').className.split(' ')).toEqual(
 			expect.arrayContaining(['after:absolute', 'after:-inset-y-1.5', 'max-sm:hit-area'])
 		);
+	});
+
+	it('tells each segment by how its step stands: done, uncertain, failed, skipped, at work', () => {
+		const nodes = [
+			nodeState('receive'),
+			nodeState('ocr', 'uncertain'),
+			nodeState('parse', 'failed'),
+			nodeState('pages', null, 'skipped'),
+			nodeState('apply_rules', null, 'delegated')
+		];
+		render(ProcessingProgress, { processing: processingOf({ status: 'processing', nodes }) });
+		const TONES = ['bg-primary', TONE_TEXT.yellow, 'bg-destructive', 'bg-muted-foreground/25'];
+		const AT_WORK = 'motion-safe:animate-pulse';
+		const segments = [...screen.getByRole('progressbar').children];
+		expect(
+			segments.map((segment) =>
+				[...TONES, AT_WORK].filter((tone) => segment.classList.contains(tone))
+			)
+		).toEqual([...TONES, AT_WORK].map((tone) => [tone]));
 	});
 
 	it('is a thin bar alone where it is small', () => {

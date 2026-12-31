@@ -9,6 +9,7 @@ describe('initials', () => {
 		['Nord Muster Versicherungsgruppe', 'NV'],
 		['Stadtwerke Muster', 'SM'],
 		['Praxis Dr. Mustermann', 'PM'],
+		['Dr. Mustermann Praxis', 'MP'],
 		['Stadtwerke Musterstadt GmbH', 'SM'],
 		['Muster', 'M'],
 		['ärztekammer musterland', 'ÄM'],
