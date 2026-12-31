@@ -4,12 +4,14 @@ loads nothing from the network or the file system.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
 
+from collections.abc import Iterator
 from datetime import timedelta
 from email.message import EmailMessage
 from pathlib import Path
 
 import pypdfium2
 import pytest
+from PIL import ImageFile
 
 from lekto.adapters.outbound.weasyprint.renderer import _fetcher
 from lekto.core.domain.errors import UnprocessableDocumentError
@@ -19,6 +21,15 @@ from tests.contracts.mail_renderer import MailRendererContract
 from tests.integration.services import default_mail_renderer
 from tests.mails import PDF, PNG, plain_mail, rich_mail
 from tests.webhook_receiver import LocalReceiver
+
+
+@pytest.fixture(autouse=True)
+def pillow_as_it_was() -> Iterator[None]:
+    """Pillow reads a truncated image after a test as it did before: WeasyPrint, loaded into
+    this process by a test, has Pillow accept one from then on."""
+    before = ImageFile.LOAD_TRUNCATED_IMAGES
+    yield
+    ImageFile.LOAD_TRUNCATED_IMAGES = before
 
 
 class TestWeasyPrintMailRenderer(MailRendererContract):
