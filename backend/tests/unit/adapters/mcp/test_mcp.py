@@ -48,9 +48,9 @@ from tests.unit.adapters.mcp.support import (
     call,
     connected,
     data,
+    endpoint_on,
     error,
     mcp_api,
-    running,
 )
 from tests.unit.adapters.rest.support import (
     Api,
@@ -1520,7 +1520,7 @@ async def test_search_filters_by_topics(api: Api, scene: Scene) -> None:
 
 
 async def test_search_without_an_index_says_so() -> None:
-    async with api_with(replaced={"search": None}, mcp=True) as api, running(api.app):
+    async with api_with(replaced={"search": None}) as api, endpoint_on(api):
         user = await api.user()
         result = await call(api, auth(user), "documents_search", query="anything")
     assert "search is not available" in error(result)

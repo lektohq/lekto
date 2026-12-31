@@ -606,7 +606,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          uv run pytest -m integration -n logical --shard ${{ matrix.shard }} -v -rs --durations=20 \
+          uv run pytest -m integration -n logical --shard ${{ matrix.shard }} -v -rs --durations=0 \
             | tee pytest.log
           # Fails on a test pytest marked SKIPPED.
           if grep -q SKIPPED pytest.log; then

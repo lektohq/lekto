@@ -3,6 +3,7 @@ the locator finds a quote at lie on the same page as shown, so a value is found 
 place and measured against its label, the way the page reads."""
 
 import json
+from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from lekto.adapters.outbound.pdfium import PdfiumTextLocator
 from lekto.adapters.outbound.pdfium.layout import LayoutParser
 from lekto.core.domain.evidence import DocumentText
 from lekto.core.domain.labels import LabelOutcome, LaidWord, check_label, layout_words
+from lekto.core.domain.locations import Location
 from tests.samples.make_samples import printout_pdf
 
 PAYSLIP = [
@@ -31,37 +33,45 @@ pytestmark = pytest.mark.parametrize(
 """Shown upright, or its text running down the page, upside down or up it."""
 
 
-async def parsed(tmp_path: Path, page: str) -> tuple[Path, dict[int, tuple[LaidWord, ...]]]:
+@dataclass(frozen=True)
+class Parsed:
+    """A PDF read once: the words of its pages and where each quote asked for stands."""
+
+    pages: dict[int, tuple[LaidWord, ...]]
+    places: dict[str, tuple[Location, ...]]
+
+    def outcome(self, label: str, quote: str, amount: str) -> LabelOutcome:
+        def shows(text: DocumentText) -> bool:
+            return text.has_amount(Decimal(amount))
+
+        return check_label(label, self.pages, self.places[quote], shows).outcome
+
+
+async def parsed(tmp_path: Path, page: str, *quotes: str) -> Parsed:
+    """The payslip parsed, and `quotes` located on it."""
     pdf = tmp_path / "payslip.pdf"
     pdf.write_bytes(printout_pdf("Entgeltabrechnung", PAYSLIP, page=page))
     text, structure = tmp_path / "content.txt", tmp_path / "content.json"
     await LayoutParser().parse(pdf, text=text, structure=structure)
     pages = layout_words(json.loads(structure.read_text(encoding="utf-8")))
     assert pages is not None
-    return pdf, pages
-
-
-async def outcome(tmp_path: Path, page: str, label: str, quote: str, amount: str) -> LabelOutcome:
-    pdf, pages = await parsed(tmp_path, page)
-    (places,) = await PdfiumTextLocator().locate(pdf, [quote])
-    assert places, quote
-
-    def shows(text: DocumentText) -> bool:
-        return text.has_amount(Decimal(amount))
-
-    return check_label(label, pages, places, shows).outcome
+    places = dict(zip(quotes, await PdfiumTextLocator().locate(pdf, quotes), strict=True))
+    assert all(places.values()), places
+    return Parsed(pages, places)
 
 
 async def test_the_quote_s_place_tells_which_of_two_equal_values_is_meant(
     tmp_path: Path, page: str
 ) -> None:
     gross, base = "Gesamtbrutto 3.980,00 EUR", "Grundgehalt 3.980,00 EUR"
-    assert await outcome(tmp_path, page, "Gesamtbrutto", gross, "3980.00") is LabelOutcome.BESIDE
-    assert await outcome(tmp_path, page, "Gesamtbrutto", base, "3980.00") is LabelOutcome.APART
+    payslip = await parsed(tmp_path, page, gross, base)
+    assert payslip.outcome("Gesamtbrutto", gross, "3980.00") is LabelOutcome.BESIDE
+    assert payslip.outcome("Gesamtbrutto", base, "3980.00") is LabelOutcome.APART
 
 
 async def test_a_value_below_its_label_on_a_printed_page(tmp_path: Path, page: str) -> None:
     beside, apart = LabelOutcome.BESIDE, LabelOutcome.APART
-    assert await outcome(tmp_path, page, "Monatsbeitrag", "89,90 EUR", "89.90") is beside
-    assert await outcome(tmp_path, page, "Betrag", "580,00 EUR", "580.00") is beside
-    assert await outcome(tmp_path, page, "Bezuege", "580,00 EUR", "580.00") is apart
+    payslip = await parsed(tmp_path, page, "89,90 EUR", "580,00 EUR")
+    assert payslip.outcome("Monatsbeitrag", "89,90 EUR", "89.90") is beside
+    assert payslip.outcome("Betrag", "580,00 EUR", "580.00") is beside
+    assert payslip.outcome("Bezuege", "580,00 EUR", "580.00") is apart

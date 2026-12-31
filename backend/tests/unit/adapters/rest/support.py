@@ -130,11 +130,19 @@ def _bind(app: FastAPI, context: ApiContext) -> None:
     app.state.hub = hub
 
 
+def routes_of(app: FastAPI) -> list[tuple[Any, ...]]:
+    """The routes of `app` in their order, each by its kind, its path and its methods."""
+    return [
+        (type(route).__name__, getattr(route, "path", None), getattr(route, "methods", None))
+        for route in app.routes
+    ]
+
+
 @contextmanager
 def lent_app(context: ApiContext, *, own: bool = False, mcp: bool = False) -> Iterator[FastAPI]:
     """An app on `context` for one test: a shared one (`_shared`), which tests hold one after
-    the other, pointed at the context of each. `own` builds one, as does `mcp`, whose endpoint
-    holds the context. An app whose routes a test changed is not shared again."""
+    the other, pointed at the context of each. `own` builds one, as does `mcp`, with the MCP
+    endpoint among its mounts. An app whose routes a test changed is not shared again."""
     if own or mcp:
         yield _own_app(context, mcp=mcp)
         return

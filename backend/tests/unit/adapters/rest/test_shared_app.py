@@ -7,10 +7,8 @@ import ast
 import copy
 import inspect
 from pathlib import Path
-from typing import Any
 
 import pytest
-from starlette.routing import BaseRoute
 
 from lekto.adapters.inbound.rest import PREFIX, create_app
 from lekto.adapters.inbound.rest.events import EventHub
@@ -18,18 +16,17 @@ from lekto.core.domain.events import ClassifierTrained
 from lekto.core.domain.rights import Actor
 from tests.api import auth
 from tests.builders import NOW
-from tests.unit.adapters.rest.support import TAKEN_FOR_GOOD, Api, api_with, sample_file
+from tests.unit.adapters.rest.support import (
+    TAKEN_FOR_GOOD,
+    Api,
+    api_with,
+    routes_of,
+    sample_file,
+)
 
 BOUND = {"services.documents", "services.search", "event_bus"}
 """What `create_app` hands the event hub, and `support._bind` again for each test."""
 LIFESPAN = "lifespan"  # the function in `create_app` that a shared app does not run
-
-
-def _routes(routes: list[BaseRoute]) -> list[tuple[Any, ...]]:
-    return [
-        (type(route).__name__, getattr(route, "path", None), getattr(route, "methods", None))
-        for route in routes
-    ]
 
 
 async def test_a_shared_app_is_pointed_at_the_test_that_holds_it() -> None:
@@ -68,7 +65,7 @@ async def test_a_shared_app_has_the_routes_and_the_state_of_one_of_its_own() -> 
         app = first.app
     async with api_with() as shared, api_with(own=True) as own:
         assert shared.app is app and own.app is not app
-        assert _routes(shared.app.routes) == _routes(own.app.routes)
+        assert routes_of(shared.app) == routes_of(own.app)
         assert set(vars(shared.app.state)["_state"]) == set(vars(own.app.state)["_state"])
         assert set(vars(own.app.state)["_state"]) == {"context", "hub"}
 

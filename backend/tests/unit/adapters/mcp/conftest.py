@@ -13,7 +13,7 @@ from tests.unit.adapters.rest.support import Api, Scene, indexed_scene
 
 @pytest.fixture
 async def api() -> AsyncIterator[Api]:
-    """The API with the MCP endpoint, its lifespan running."""
+    """The API with the MCP endpoint, its server running."""
     async with mcp_api() as made:
         yield made
 

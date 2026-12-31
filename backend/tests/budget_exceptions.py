@@ -11,8 +11,10 @@ EXCEPTIONS: Mapping[str, tuple[float, str]] = {
         2,
         "builds icons and pictures of up to 5000 pixels a side",
     ),
-    "adapters/mcp/test_guards.py": (2, "each builds an app of its own, with the MCP endpoint"),
-    "adapters/mcp/test_mcp.py": (2, "each builds an app of its own, with the MCP endpoint"),
+    "adapters/mcp/test_mcp.py::test_the_server_works_over_a_real_connection": (
+        2,
+        "builds an app of its own with the MCP endpoint and serves it with Uvicorn",
+    ),
     "adapters/ocrmypdf/test_image_dpi.py::test_the_pages_of_a_fax_are_prepared_one_at_a_time": (
         5,
         "writes and prepares 40 pages of A4 at 300 dpi",
@@ -27,8 +29,8 @@ EXCEPTIONS: Mapping[str, tuple[float, str]] = {
         "a child process reads a PDF until it has filled the memory it may take",
     ),
     "adapters/pdfium/test_layout_labels.py": (
-        4,
-        "each parses a page and locates quotes on it, two or three times",
+        2,
+        "each parses a page and locates quotes on it, in two processes",
     ),
     "adapters/pdfium/test_pages.py::test_a_page_image_goes_to_a_model_at_the_size_a_model_takes": (
         2,
