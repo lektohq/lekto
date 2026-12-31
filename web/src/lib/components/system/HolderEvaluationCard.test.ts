@@ -3,9 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { kindLabel } from '#lib/identifiers.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { fakeApi, inTurn, newer, problem, type Route } from '#lib/testing/api.ts';
+import { fakeApi, held, inTurn, newer, problem, type Route } from '#lib/testing/api.ts';
 import { stepStands } from '#lib/testing/back.ts';
-import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
+import { isOff } from '#lib/testing/greyed.ts';
+import { left } from '#lib/testing/layers.ts';
+import { fakeBack, goTo, testPage } from '#lib/testing/page-state.svelte.ts';
+import { settled } from '#lib/testing/time.ts';
 import HolderEvaluationCard from './HolderEvaluationCard.svelte';
 
 vi.mock('$app/navigation', () => import('#lib/testing/app-navigation.ts'));
@@ -53,6 +56,8 @@ describe('the holders against the decisions', () => {
 			m.holders_recommendation()
 		]);
 		expect(rows[0].textContent).toContain(m.holders_of({ count: '29' }));
+		// Of the right and both ways wrong, without the unclear.
+		expect(rows[1].textContent).toContain(m.holders_of({ count: '3' }));
 		const cells = within(rows[4]).getAllByRole('cell');
 		expect(cells[1].textContent).toContain(m.holders_of({ count: '43' }));
 		const red = (row: HTMLElement) =>
@@ -188,6 +193,89 @@ describe('the cases behind a number of the holders', () => {
 		await userEvent.click(dialog.getByRole('button', { name: m.retry() }));
 		expect(await dialog.findByText('Musterbank AG')).toBeTruthy();
 		expect(dialog.queryByRole('alert')).toBeNull();
+	});
+
+	it('says of each what was decided and in how many documents it stands', async () => {
+		const [one] = found(1).cases;
+		const dialog = await opened(() => ({
+			cases: [
+				one,
+				{ ...one, value: 'DE89 1', confirmed: true, document_ids: ['d-1', 'd-2'] },
+				{ ...one, value: 'DE89 2', document_ids: [] }
+			]
+		}));
+		const rows = (await dialog.findAllByRole('listitem')).map((row) => within(row));
+		const said = rows.map((row) => row.getByText(/confirmed|rejected/i));
+		expect(said.map((badge) => badge.textContent?.trim())).toEqual([
+			m.holders_cases_rejected(),
+			m.holders_cases_confirmed(),
+			m.holders_cases_rejected()
+		]);
+		expect(rows[0].getByText(m.master_documents_one())).toBeTruthy();
+		expect(rows[1].getByText(m.master_documents({ count: '2' }))).toBeTruthy();
+		expect(rows[2].getByText(m.master_documents({ count: '0' }))).toBeTruthy();
+		// The Beam shows documents: a value that stands in none does not open it.
+		expect(rows.map((row) => isOff(row.getByRole('button')))).toEqual([false, false, true]);
+	});
+
+	it('say in red where the measure was wrong, not where it was unclear', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/automation/holders': () => ({
+					kinds: [{ kind: 'iban', ...tally({ learned_rejected: 1, unclear: 1 }) }],
+					recommendation: tally()
+				}),
+				'GET /api/v1/automation/holders/cases': () => found(1)
+			})
+		);
+		const red = async (outcome: string) => {
+			goTo('/ui/system?tab=automation');
+			const { unmount } = render(HolderEvaluationCard);
+			const name = m.holders_cases_open_one({ measure: kindLabel('iban'), outcome });
+			await userEvent.click(await screen.findByRole('button', { name }));
+			const badge = await screen.findByText(m.holders_cases_rejected());
+			const is = badge.className.includes('text-lane-red-foreground');
+			unmount();
+			return is;
+		};
+		expect(await red(m.holders_learned_rejected())).toBe(true);
+		expect(await red(m.holders_unclear())).toBe(false);
+	});
+
+	it('close with their button, and show those of the next number, not a late answer', async () => {
+		vi.spyOn(history, 'go').mockImplementation(fakeBack);
+		const answers = held();
+		const [one] = found(1).cases;
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/automation/holders': () => ({
+					kinds: [{ kind: 'iban', ...tally({ learned_rejected: 1, unclear: 1 }) }],
+					recommendation: tally()
+				}),
+				'GET /api/v1/automation/holders/cases': answers.route
+			})
+		);
+		goTo('/ui/system?tab=automation');
+		render(HolderEvaluationCard);
+		const open = async (outcome: string) => {
+			const name = m.holders_cases_open_one({ measure: kindLabel('iban'), outcome });
+			await userEvent.click(await screen.findByRole('button', { name }));
+			return within(await screen.findByRole('dialog'));
+		};
+		const first = await open(m.holders_learned_rejected());
+		await userEvent.click(first.getByRole('button', { name: m.close() }));
+		await waitFor(() => expect(testPage.state.holders).toBeUndefined());
+		await left('dialog');
+		const second = await open(m.holders_unclear());
+		await waitFor(() => expect(answers.asked).toBe(2));
+		answers.answer({ cases: [{ ...one, contact: 'Stadtwerke' }] }, 1);
+		expect(await second.findByText('Stadtwerke')).toBeTruthy();
+		answers.answer({ cases: [one] }, 0);
+		await settled();
+		expect(second.getByText('Stadtwerke')).toBeTruthy();
+		expect(second.queryByText('Musterbank AG')).toBeNull();
 	});
 
 	it('says so where there is none any more', async () => {
