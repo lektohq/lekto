@@ -2,8 +2,11 @@
 // the durations, and the check of admins; without embeddings nothing of the meaning.
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDuration } from '#lib/duration.ts';
+import { fileSize } from '#lib/file-passport.ts';
+import { formatDate } from '#lib/i18n.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
@@ -81,8 +84,16 @@ describe('the search index tab', () => {
 		const { unmount } = render(SearchTab);
 		await userEvent.click(await screen.findByRole('button', { name: m.search_check_button() }));
 		expect(await screen.findByText(m.search_check_other_model())).toBeTruthy();
-		expect(screen.getByText(m.search_check_missing())).toBeTruthy();
 		expect(screen.queryByText(m.search_check_extra())).toBeNull();
+		// Each count above its word, yellow where something is wrong; nothing missing is said too.
+		const tile = (label: string) => {
+			const card = screen.getByText(label).closest('[data-tone]')!;
+			return [card.firstElementChild?.textContent, card.getAttribute('data-tone')];
+		};
+		expect(tile(m.search_check_current())).toEqual(['3,900', 'green']);
+		expect(tile(m.search_check_missing())).toEqual(['0', 'quiet']);
+		expect(tile(m.search_check_outdated())).toEqual(['3', 'yellow']);
+		expect(tile(m.search_check_other_model())).toEqual(['9', 'yellow']);
 		expect(calls(api)).toContain('POST /api/v1/search/check');
 		unmount();
 
@@ -107,7 +118,14 @@ describe('the search index tab', () => {
 		expect(dialog.textContent).toContain(m.search_reindex_confirm_text());
 		expect(calls(api)).not.toContain('POST /api/v1/search/reindex');
 		await userEvent.click(within(dialog).getByRole('button', { name: m.search_reindex_button() }));
-		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/search/reindex'));
+		// What is open is read anew once the rebuild is queued, not only at the next turn.
+		await waitFor(() =>
+			expect(calls(api)).toEqual([
+				'GET /api/v1/search/status',
+				'POST /api/v1/search/reindex',
+				'GET /api/v1/search/status'
+			])
+		);
 		unmount();
 
 		signIn('user');
@@ -226,6 +244,78 @@ describe('the search index tab, read again and again', () => {
 			took_ms: 3400
 		});
 		await screen.findByText(m.search_check_current());
+		await waitFor(() => expect(isOff(button)).toBe(false));
+	});
+});
+
+describe('the search index tab, what its cards say', () => {
+	const show = async (body: unknown) => {
+		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/search/status': () => body }));
+		const view = render(SearchTab);
+		await screen.findByText(m.search_in_index());
+		return view;
+	};
+	const none = { documents: 0, embedded: 0, vectors: 0, indexing: false, size_bytes: 8192 };
+
+	it('calls an index without documents whole, with no section on average', async () => {
+		await show({ ...status, documents: 0, index: none });
+		const bars = screen.getAllByRole('meter');
+		expect(bars.map((bar) => bar.getAttribute('aria-valuenow'))).toEqual(['100', '100']);
+		expect(screen.getByText(m.search_sections_label({ average: '0' }))).toBeTruthy();
+	});
+
+	it('tells the sections of a document with vectors on average, and the size', async () => {
+		await show({
+			...status,
+			index: { ...none, documents: 100, embedded: 50, vectors: 230, size_bytes: 412_000_000 }
+		});
+		expect(screen.getByText(m.search_sections_label({ average: '4.6' }))).toBeTruthy();
+		const size = screen.getByText(m.search_size_label()).parentElement;
+		expect(size?.textContent).toContain(fileSize(412_000_000));
+	});
+
+	it('tells what runs from what waits, and "nothing waiting" only without either', async () => {
+		const { unmount } = await show(status);
+		expect(screen.getByText(m.search_open_split({ running: '1', queued: '74' }))).toBeTruthy();
+		unmount();
+		const last = await show({ ...status, queued: 0, running: 1 });
+		expect(screen.queryByText(m.search_open_none())).toBeNull();
+		last.unmount();
+		await show({ ...status, queued: 0, running: 0 });
+		expect(screen.getByText(m.search_open_none())).toBeTruthy();
+	});
+
+	it('shows the durations of one kind alone, and says so where there are none', async () => {
+		const date = formatDate(status.since, { dateStyle: 'medium' });
+		const { unmount } = await show({ ...status, embedded_jobs: null });
+		expect(screen.getByText(m.search_without_embedding())).toBeTruthy();
+		expect(screen.queryByText(m.search_durations_none({ date }))).toBeNull();
+		unmount();
+		await show({ ...status, embedded_jobs: null, plain_jobs: null });
+		expect(screen.getByText(m.search_durations_none({ date }))).toBeTruthy();
+	});
+
+	it('offers no rebuild while the index is being written', async () => {
+		const { unmount } = await show(status);
+		expect(isOff(screen.getByRole('button', { name: m.search_reindex_button() }))).toBe(true);
+		unmount();
+		await show({ ...status, index: { ...status.index, indexing: false } });
+		expect(isOff(screen.getByRole('button', { name: m.search_reindex_button() }))).toBe(false);
+	});
+
+	it('says why the check failed, and offers it again', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/search/status': () => status,
+				'POST /api/v1/search/check': () => problem(500, { detail: 'boom' })
+			})
+		);
+		const failed = vi.spyOn(toast, 'error').mockReturnValue('');
+		render(SearchTab);
+		const button = await screen.findByRole('button', { name: m.search_check_button() });
+		await userEvent.click(button);
+		await waitFor(() => expect(failed).toHaveBeenCalledExactlyOnceWith('boom'));
 		await waitFor(() => expect(isOff(button)).toBe(false));
 	});
 });
