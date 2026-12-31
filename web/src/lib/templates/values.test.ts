@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { fieldOf } from '#lib/testing/master-data.ts';
-import { isList, otherNames, ownNames, templateNames } from './values.ts';
+import { factNames, isList, otherNames, ownNames, templateNames } from './values.ts';
 
 describe('the values of a template', () => {
 	it('names the answers of the steps before that ask in a rule', () => {
@@ -19,6 +19,23 @@ describe('the values of a template', () => {
 		expect(names).toContain('facts.letter_date');
 		expect(names.some((name) => name.startsWith('facts.refers'))).toBe(false);
 		expect(names).not.toContain('facts.tax_id');
+	});
+
+	it('names each part of a GiroCode as the page of the document does', () => {
+		const parts = factNames().filter((fact) => fact.name.startsWith('facts.girocode.'));
+		const labels = {
+			amount: m.code_giro_amount(),
+			iban: m.identifier_kind_iban(),
+			name: m.code_giro_name(),
+			purpose: m.code_giro_purpose(),
+			bic: m.code_giro_bic()
+		};
+		expect(parts).toEqual(
+			Object.entries(labels).map(([part, label]) => ({
+				name: `facts.girocode.${part}`,
+				label: m.template_value_girocode({ part: label })
+			}))
+		);
 	});
 
 	it('names the day reached in a rule with the trigger date only', () => {
@@ -56,6 +73,12 @@ describe('the values of a template', () => {
 		expect(names).not.toContain('resubmission_note');
 		expect(ownNames('field')).not.toContain('resubmission');
 		expect(ownNames('webhook')).toContain('resubmission_note');
+	});
+
+	it('joins every list of words', () => {
+		const lists = ownNames('rule').filter(isList);
+		expect(lists).toEqual(['tags', 'contact_groups', 'document_type_groups']);
+		expect(isList('title')).toBe(false);
 	});
 
 	it('gives a webhook the task besides', () => {

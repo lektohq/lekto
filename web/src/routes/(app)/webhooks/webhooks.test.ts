@@ -10,6 +10,7 @@ import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, held, masterData } from '#lib/testing/api.ts';
 import { isOff } from '#lib/testing/greyed.ts';
 import Page from './+page.svelte';
+import { userOf } from '#lib/testing/master-data.ts';
 import { webhookOf } from '#lib/testing/system.ts';
 
 const webhook = webhookOf({ name: 'Home Assistant' });
@@ -108,7 +109,11 @@ describe('the list of webhooks', () => {
 	});
 
 	it('asks for the users only of an admin, who alone sees whose a webhook is', async () => {
-		const api = fakeApi({ ...masterData(), 'GET /api/v1/webhooks': () => [webhook] });
+		const other = webhookOf({ id: 'other', name: 'Buchhaltung', owner_id: 'erika' });
+		const api = fakeApi({
+			...masterData({ users: [userOf({ id: 'u1', username: 'john' }), userOf({ id: 'erika' })] }),
+			'GET /api/v1/webhooks': () => (session.isAdmin ? [webhook, other] : [webhook])
+		});
 		vi.stubGlobal('fetch', api);
 		const shown = render(Page);
 		await screen.findByText('Home Assistant');
@@ -116,7 +121,10 @@ describe('the list of webhooks', () => {
 		shown.unmount();
 		signIn('admin');
 		render(Page);
-		await screen.findByText('Home Assistant');
+		const row = (await screen.findByText('Buchhaltung')).closest('li')!;
+		expect(within(row).getByText('erika')).toBeTruthy();
+		const own = screen.getByText('Home Assistant').closest('li')!;
+		expect(within(own).queryByText('john')).toBeNull();
 		expect(calls(api)).toContain('GET /api/v1/users');
 	});
 });

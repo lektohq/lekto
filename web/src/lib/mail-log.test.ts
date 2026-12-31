@@ -7,6 +7,7 @@ import {
 	takenText,
 	viewCount,
 	viewOf,
+	VIEW_TONE,
 	waitingText,
 	type MailItem,
 	type MailSummary
@@ -66,8 +67,16 @@ describe('the log of a mailbox', () => {
 
 	it('puts the steps done apart from a refused one', () => {
 		expect(stepsDone(ITEM)).toBe(m.mail_rule_after_read());
-		expect(failedSteps(ITEM)).toHaveLength(1);
-		expect(failedSteps(ITEM)[0]).toContain(m.mail_rule_after_add_keyword({ keyword: 'Lekto' }));
+		expect(failedSteps(ITEM)).toEqual([
+			m.mailbox_step_failed({
+				step: m.mail_rule_after_add_keyword({ keyword: 'Lekto' }),
+				reason: m.reason_mail_server_error({ detail: 'no keywords' })
+			})
+		]);
+	});
+
+	it('shows a mail left out as too large in yellow, one that failed in red', () => {
+		expect([VIEW_TONE.too_large, VIEW_TONE.failed]).toEqual(['yellow', 'red']);
 	});
 
 	it('counts the views and names the waiting mails by rule', () => {

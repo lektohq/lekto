@@ -27,9 +27,9 @@ const lists = () => ({
 	fields: [{ key: 'la_brutto', name: 'LA_Brutto' }]
 });
 
-function complete(text: string) {
+function complete(text: string, at = text.length) {
 	const state = EditorState.create({ doc: text });
-	return completionSource(lists)(new CompletionContext(state, text.length, false));
+	return completionSource(lists)(new CompletionContext(state, at, false));
 }
 
 describe('completion', () => {
@@ -47,6 +47,8 @@ describe('completion', () => {
 		// Listed as given, not by the alphabet.
 		const boosts = result?.options.map((option) => option.boost ?? 0) ?? [];
 		expect([...boosts].sort((a, b) => b - a)).toEqual(boosts);
+		// The braces that stand after the cursor stay the only ones.
+		expect(complete('{{ con }}', 6)?.options[1].apply).toBe('contact');
 	});
 
 	it('offers field keys after field., filters after | and tags after {%', () => {
@@ -62,7 +64,8 @@ describe('completion', () => {
 			new CompletionContext(state, 11, false)
 		);
 		expect(body?.options.map((option) => option.label)).toContain('json');
-		expect(complete('{% ')?.options.map((option) => option.label)).toContain('if');
+		const tags = complete('{% ')?.options.map((option) => [option.label, option.apply]);
+		expect(tags).toContainEqual(['if', 'if ']);
 		expect(complete('Lohn ')).toBeNull();
 	});
 

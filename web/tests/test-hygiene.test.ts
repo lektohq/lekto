@@ -4,7 +4,7 @@
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { describe, expect, it } from 'vitest';
-import { line, offenders, testing, tests } from './sources.ts';
+import { line, offenders, overFiles, testing, tests } from './sources.ts';
 import thisFile from './test-hygiene.test.ts?raw';
 
 describe('the tests', () => {
@@ -59,7 +59,13 @@ describe('the tests', () => {
 		expect(fixedWaits('setTimeout(resolve)')).toEqual([]);
 		expect(fixedWaits('setTimeout(() => {\n\tdone();\n})')).toEqual([]);
 		expect(fixedWaits('setTimeout(() => later(1, 2), 0)')).toEqual([]);
-		expect(offenders((source) => fixedWaits(source)[0] ?? null, { files: tests })).toEqual([]);
+		expect(
+			offenders((source) => fixedWaits(source)[0] ?? null, {
+				files: { ...tests, ...testing, ...overFiles },
+				// The samples above.
+				except: ['/tests/test-hygiene.test.ts']
+			})
+		).toEqual([]);
 	});
 
 	it('waits a turn of the event loop through settled, or turn while answers are held', () => {

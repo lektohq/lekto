@@ -21,6 +21,7 @@ import { isOff } from '#lib/testing/greyed.ts';
 import { follow, leave } from '#lib/testing/leaving.ts';
 import { webhookOf } from '#lib/testing/system.ts';
 import { settled } from '#lib/testing/time.ts';
+import { TIMEOUT_MINUTES } from '#lib/tasks.ts';
 import { WEBHOOK_LIMITS } from '#lib/webhooks.ts';
 import { left } from '#lib/testing/layers.ts';
 
@@ -234,6 +235,10 @@ describe('WebhookForm', () => {
 		expect(field.getAttribute('aria-invalid')).toBe('true');
 		const save = screen.getByRole('button', { name: m.save() });
 		await userEvent.click(save);
+		await userEvent.clear(field);
+		await userEvent.type(field, '2.5');
+		expect(field.getAttribute('aria-invalid')).toBe('true');
+		await userEvent.click(save);
 		expect(sent).toEqual([]);
 		await userEvent.clear(field);
 		await userEvent.type(field, '8');
@@ -316,9 +321,15 @@ describe('WebhookForm', () => {
 			'propose'
 		);
 		const time = screen.getByLabelText(m.webhook_model_call_time());
+		const save = screen.getByRole('button', { name: m.save() });
+		await user.clear(time);
+		await user.type(time, String(TIMEOUT_MINUTES.max + 1));
+		expect(time.getAttribute('aria-invalid')).toBe('true');
+		await user.click(save);
+		expect(sent).toEqual([]);
 		await user.clear(time);
 		await user.type(time, '10');
-		await user.click(screen.getByRole('button', { name: m.save() }));
+		await user.click(save);
 		expect((sent[0].body as { model_call: unknown }).model_call).toEqual({
 			kind: 'propose',
 			timeout_seconds: 600

@@ -42,6 +42,13 @@ export const testing: Sources = import.meta.glob<string>(
 	{ query: '?raw', import: 'default', eager: true }
 );
 
+/** The tests over many files and what they stand on (`tests/`), without the Playwright specs. */
+export const overFiles: Sources = import.meta.glob<string>('/tests/*.ts', {
+	query: '?raw',
+	import: 'default',
+	eager: true
+});
+
 /** A rule over a file: what in its source breaks it first, or null. */
 export type Rule = (source: string, path: string) => string | null;
 

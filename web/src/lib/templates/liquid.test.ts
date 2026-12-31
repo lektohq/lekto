@@ -68,6 +68,11 @@ describe('colours of a template', () => {
 			[':', 'operator'],
 			["'%Y", 'string']
 		]);
+		// A quote left open ends with its expression, not at an apostrophe in the text after it.
+		expect(kinds("{{ contact | date: '%Y }} don't").slice(-2)).toEqual([
+			["'%Y ", 'string'],
+			['}}', 'delimiter']
+		]);
 	});
 });
 
@@ -100,7 +105,35 @@ describe('what fits at the cursor', () => {
 			value: true,
 			path: 'related.vertrag.'
 		});
+		// The fields of another document are not those of this one.
+		expect(at('{{ related.vertrag.field.la')).toEqual({
+			kind: 'path',
+			from: 25,
+			value: true,
+			path: 'related.vertrag.field.'
+		});
 		expect(at('{{ trigger.da')).toEqual({ kind: 'path', from: 11, value: true, path: 'trigger.' });
+	});
+
+	it.each([
+		'{{ pages | plus: ',
+		"{{ title | replace: 'a', ",
+		'{{ field[',
+		'{% assign year = ',
+		'{% if pages < ',
+		'{% if pages > ',
+		'{% if contact and ',
+		'{% if contact or ',
+		'{% if tags contains ',
+		'{% if not ',
+		'{% elsif ',
+		'{% unless ',
+		'{% case ',
+		'{% when ',
+		'{% for tag in ',
+		'{% for page in ('
+	])('offers values where one has to follow: %s', (text) => {
+		expect(at(text)).toEqual({ kind: 'value', from: text.length, value: text.startsWith('{{') });
 	});
 
 	it('offers nothing outside an expression or after a value', () => {

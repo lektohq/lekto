@@ -11,6 +11,7 @@ import {
 	checkText,
 	complete,
 	createBody,
+	DEFAULT_MOVE_TO,
 	formOf,
 	statusOf,
 	summaryOf,
@@ -59,6 +60,12 @@ describe('an intake folder in words', () => {
 				m.folder_after_delete()
 			].join(' · ')
 		);
+		// Nothing read yet: no last run, no counts.
+		expect(summaryOf(folderOf())).toBe(
+			['/inbox', m.folder_recursive(), m.mail_interval_minute(), m.folder_after_delete()].join(
+				' · '
+			)
+		);
 	});
 
 	it('names the latest file it could not take as a caution', () => {
@@ -96,7 +103,9 @@ describe('an intake folder in words', () => {
 		expect(checkText(check({ readable: false }))).toBe(m.folder_check_unreadable());
 		// What Lekto may only read, the intake folder too, is said so.
 		expect(checkText(check({ writable: false }))).toContain(m.folder_check_read_only());
+		expect(checkFine(check({}))).toBe(true);
 		expect(checkFine(check({ writable: false }))).toBe(false);
+		expect(checkFine(check({ readable: false }))).toBe(false);
 		expect(checkFine(check({ role: 'failed_to', exists: false }))).toBe(true);
 		expect(checkFine(check({ exists: false }))).toBe(false);
 	});
@@ -114,9 +123,15 @@ describe('the dialog of an intake folder', () => {
 		expect(complete(form)).toBe(false);
 		expect(complete({ ...form, name: 'Scanner', path: 'inbox' })).toBe(false);
 		expect(complete({ ...form, name: 'Scanner', path: '/inbox' })).toBe(true);
-		expect(complete({ ...form, name: 'Scanner', path: '/inbox', after: 'move', moveTo: ' ' })).toBe(
-			false
-		);
+	});
+
+	it('needs the target it moves taken files to, and always the one for failed files', () => {
+		const form = { ...formOf(null), name: 'Scanner', path: '/inbox', moveTo: ' ' };
+		expect(complete({ ...form, after: 'move' })).toBe(false);
+		expect(complete({ ...form, after: 'delete' })).toBe(true);
+		expect(complete({ ...form, failedTo: ' ' })).toBe(false);
+		// The API wants a target all the same: the one a new folder starts with.
+		expect(createBody(form).move_to).toBe(DEFAULT_MOVE_TO);
 	});
 
 	it('sends what it holds, the person of the fallback as the API takes it', () => {

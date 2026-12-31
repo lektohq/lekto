@@ -12,15 +12,20 @@ import {
 	describeCondition,
 	describeDate,
 	describeTriggers,
+	fieldLabel,
 	operatorLabel,
+	partLabel,
 	pathOperatorLabel,
 	problemText,
 	TRIGGER_LABELS
 } from './describe.ts';
 import {
+	dateToApi,
 	LIMITS,
+	newAction,
 	newCondition,
 	newDate,
+	SOURCE_PARTS,
 	type ApiAction,
 	type DateNode,
 	type Problem
@@ -98,6 +103,35 @@ describe('a notification', () => {
 	});
 });
 
+describe('a step that calls a webhook', () => {
+	const hooks = lookupOf({ ...lookup, webhooks: [{ id: 'w1', name: 'ERP', owner_id: 'u1' }] });
+
+	it.each([
+		['w1', () => 'ERP'],
+		['gone', m.rule_webhook_unknown]
+	] as const)('names the webhook %s, one gone as such', (webhook_id, name) => {
+		expect(describeAction({ type: 'send_webhook', webhook_id }, hooks)).toBe(
+			`${m.rule_action_send_webhook()}: ${name()}`
+		);
+		const ask = newAction('ask_webhook', { webhook_id, name: 'bill' });
+		expect(describeAction(ask, hooks)).toBe(
+			`${m.rule_action_ask_webhook()}: ${name()} ${m.rule_ask_as({ name: 'bill' })}`
+		);
+	});
+});
+
+describe('a step that sets the resubmission', () => {
+	it('says its day, and its note where it has one', () => {
+		const day = { ...newDate(), base: 'field', fieldId: 'f4', direction: 'on' } as const;
+		const said = (note: string) =>
+			describeAction(newAction('set_resubmission', { date: dateToApi(day), note }), lookup);
+		const label = m.rule_action_set_resubmission();
+		const when = m.rule_date_on({ base: 'Kündbar bis' });
+		expect(said('')).toBe(`${label}: ${when}`);
+		expect(said('Kündigen')).toBe(`${label}: ${when}, ${m.rule_quoted({ text: 'Kündigen' })}`);
+	});
+});
+
 describe('a fixed value of a field', () => {
 	it('is written as its type shows it: a number in the format of the user', () => {
 		expect(describeAction({ type: 'set_field', field_id: 'f3', value: '12345.5' }, lookup)).toBe(
@@ -119,6 +153,11 @@ describe('the words of a rule', () => {
 			]);
 			expect(labels).toStrictEqual(Object.fromEntries(texts));
 		}
+	});
+
+	it('name each part of a mail as the choice after "Mail" does', () => {
+		for (const field of SOURCE_PARTS.mail)
+			expect(fieldLabel(field), field).toBe(m.rule_field_of_mail({ field: partLabel(field) }));
 	});
 
 	it('tell more from less, and there from missing', () => {
@@ -198,6 +237,28 @@ describe('conditions on what a mail was marked with', () => {
 	] as const)('name the value of %s in words', (field, value, said) => {
 		const condition = { ...newCondition(field), op: 'is' as const, value };
 		expect(describeCondition(condition, lookup).endsWith(said)).toBe(true);
+	});
+});
+
+describe('conditions on a text', () => {
+	it('quote what is looked for, but for a keyword, which is one of the tags of a mail', () => {
+		const said = (field: 'mail_subject' | 'mail_keyword', value: string) =>
+			describeCondition({ ...newCondition(field), op: 'contains', value }, lookup);
+		expect(said('mail_subject', 'Mahnung')).toBe(
+			`${fieldLabel('mail_subject')} ${m.rule_op_contains()} ${m.rule_quoted({ text: 'Mahnung' })}`
+		);
+		expect(said('mail_keyword', 'Lekto')).toBe(
+			`${fieldLabel('mail_keyword')} ${m.rule_op_tags_contains()} Lekto`
+		);
+	});
+
+	it('say where a pattern heeds the case', () => {
+		const pattern = { ...newCondition('text'), op: 'matches' as const, value: 'RE-1' };
+		const text = `${m.rule_field_text()} ${m.rule_op_matches()} ${m.rule_quoted({ text: 'RE-1' })}`;
+		expect(describeCondition(pattern, lookup)).toBe(text);
+		expect(describeCondition({ ...pattern, caseSensitive: true }, lookup)).toBe(
+			`${text} (${m.rule_case_sensitive()})`
+		);
 	});
 });
 
@@ -351,6 +412,13 @@ describe('the trigger date in words', () => {
 });
 
 describe('what is wrong with a part of a rule', () => {
+	it.each(['number', 'amount', 'period', 'date', 'field', 'operator', 'value', 'choose'] as const)(
+		'names a wrong %s by its own words',
+		(code) => {
+			expect(problemText({ code })).toBe(m[`rule_error_${code}`]());
+		}
+	);
+
 	it.each<[Problem, string]>([
 		[{ code: 'pattern' }, m.rule_error_pattern({ max: formatNumber(LIMITS.stars) })],
 		[{ code: 'shift', params: { max: 3650 } }, m.rule_error_shift({ max: formatNumber(3650) })]
@@ -361,13 +429,17 @@ describe('what is wrong with a part of a rule', () => {
 
 describe('what a date counts from and is compared with', () => {
 	it.each([
-		['resubmission', m.rule_date_base_resubmission],
-		['retention', m.rule_date_base_retention]
-	] as const)('names the %s by its own words, its operators those of a day', (field, words) => {
-		expect(dateBaseLabel({ base: field, fieldId: null, bound: null }, null)).toBe(words());
-		expect(operatorLabel(field, 'lt')).toBe(operatorLabel('field', 'lt', 'date'));
-		expect(operatorLabel(field, 'lt')).not.toBe(operatorLabel('field', 'lt'));
-	});
+		['resubmission', m.rule_date_base_resubmission, m.rule_field_resubmission],
+		['retention', m.rule_date_base_retention, m.rule_field_retention]
+	] as const)(
+		'names the %s by its own words, its operators those of a day',
+		(field, base, words) => {
+			expect(dateBaseLabel({ base: field, fieldId: null, bound: null }, null)).toBe(base());
+			expect(fieldLabel(field)).toBe(words());
+			expect(operatorLabel(field, 'lt')).toBe(operatorLabel('field', 'lt', 'date'));
+			expect(operatorLabel(field, 'lt')).not.toBe(operatorLabel('field', 'lt'));
+		}
+	);
 });
 
 describe('a condition on what is chosen by name', () => {

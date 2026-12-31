@@ -6,6 +6,7 @@ import { toast } from 'svelte-sonner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
+import { reasonText } from '#lib/reasons.ts';
 import { session } from '#lib/session.svelte.ts';
 import {
 	calls,
@@ -18,8 +19,9 @@ import {
 	sentTo
 } from '#lib/testing/api.ts';
 import { left } from '#lib/testing/layers.ts';
-import { intakeSpaceOf } from '#lib/testing/master-data.ts';
+import { documentTypeOf, intakeSpaceOf } from '#lib/testing/master-data.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { reasonOf } from '#lib/testing/reasons.ts';
 import { selectedValue } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { folderOf, mailboxOf } from '#lib/testing/system.ts';
@@ -53,6 +55,8 @@ interface Channel {
 	/** The id of the channel the rule belongs to, the label of its field and its badge. */
 	place: { id: string; label: string };
 	badge: string;
+	/** What its only condition names. */
+	condition: RegExp;
 	/** One item of the dry run, and the text its row opens with. */
 	item: (changes: Record<string, unknown>) => Record<string, unknown>;
 	title: string;
@@ -114,6 +118,7 @@ const CHANNELS: Channel[] = [
 		},
 		place: { id: 'm1', label: m.mail_rule_mailbox() },
 		badge: m.mail_rules_mailbox({ name: 'Haushalt' }),
+		condition: /@stadtwerke\.example/,
 		item: (changes) => ({
 			...ITEM,
 			subject: 'Abschlag Dezember',
@@ -149,6 +154,7 @@ const CHANNELS: Channel[] = [
 		serves: { 'GET /api/v1/intake-folders': () => [folderOf()] },
 		place: { id: 'f1', label: m.folder_rule_folder() },
 		badge: m.folder_rules_folder({ name: 'Eingang' }),
+		condition: /\*\*\/post/,
 		item: (changes) => ({
 			...ITEM,
 			path: '/inbox/post/abschlag.pdf',
@@ -187,12 +193,25 @@ afterEach(() => {
 });
 
 describe.each(CHANNELS)('the page of a $name rule', (channel) => {
-	it('shows the rule with the channel it belongs to', async () => {
+	it('shows the rule with the channel it belongs to and its condition', async () => {
 		goTo(`/ui/rules/${channel.path}/r1`, { id: 'r1' });
 		serve(channel);
 		render(channel.Page);
 		expect(await screen.findByText(channel.badge)).toBeTruthy();
 		expect(screen.getByRole('heading', { name: 'Strom' })).toBeTruthy();
+		expect(screen.getByText(channel.condition)).toBeTruthy();
+	});
+
+	it('says why Lekto switched the rule off', async () => {
+		const reason = reasonOf('rule_disabled_deleted', { kind: 'space', name: 'Garten' });
+		goTo(`/ui/rules/${channel.path}/r1`, { id: 'r1' });
+		serve(channel, {
+			[`GET /api/v1/${channel.api}/r1`]: () => ({ ...channel.rule, disabled_reason: reason })
+		});
+		render(channel.Page);
+		expect(
+			await screen.findByText(m.rule_disabled_reason({ reason: reasonText(reason) }))
+		).toBeTruthy();
 	});
 
 	it('names the space the rule files into to who manages the intake by a role alone', async () => {
@@ -347,6 +366,20 @@ describe.each(CHANNELS)('the editor of a $name rule', (channel) => {
 	});
 });
 
+describe('a new mail rule', () => {
+	it('files the text of a mail as the type its mailbox proposes', async () => {
+		const mail = CHANNELS.find((entry) => entry.name === 'mail')!;
+		goTo(`/ui/rules/${mail.path}/new`);
+		serve(mail, {
+			'GET /api/v1/mailboxes': () => [mailboxOf({ body_type_id: 't1' })],
+			'GET /api/v1/document-types': () => [documentTypeOf({ id: 't1', name: 'E-Mail' })]
+		});
+		render(mail.New);
+		const type = await screen.findByRole('combobox', { name: m.mail_rule_action_type() });
+		expect(type.textContent).toContain('E-Mail');
+	});
+});
+
 describe.each(CHANNELS)('the dry run of a $name rule', (channel) => {
 	function dryRun(items: Record<string, unknown>[], routes: Routes = {}) {
 		goTo(`/ui/rules/${channel.path}/r1/apply?saved=1`, { id: 'r1' });
@@ -394,7 +427,9 @@ describe.each(CHANNELS)('the dry run of a $name rule', (channel) => {
 			[
 				[
 					channel.item({ id: 'i1', ...taken }),
-					channel.item({ id: 'i2', ...taken, waiting: false })
+					channel.item({ id: 'i2', ...taken, waiting: false }),
+					// It waits for the rule before this one.
+					channel.item({ id: 'i3', decider: 'other', rule: 'Gas', rule_id: 'r3' })
 				],
 				channel.takesOne()
 			],
@@ -415,6 +450,16 @@ describe.each(CHANNELS)('the dry run of a $name rule', (channel) => {
 			expect(calls(api).some((call) => call.startsWith('PATCH '))).toBe(true);
 			cleanup();
 		}
+	});
+});
+
+describe('a mail in the dry run of a mail rule', () => {
+	it('says so where it has no subject', async () => {
+		const mail = CHANNELS.find((entry) => entry.name === 'mail')!;
+		goTo(`/ui/rules/${mail.path}/r1/apply?saved=1`, { id: 'r1' });
+		serve(mail, { [`POST /api/v1/${mail.api}/dry-run`]: () => [mail.item({ subject: '' })] });
+		render(mail.Apply);
+		expect(await screen.findByText(m.mail_rule_no_subject())).toBeTruthy();
 	});
 });
 

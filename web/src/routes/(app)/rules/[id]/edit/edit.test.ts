@@ -15,6 +15,7 @@ import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { cond, ruleOf } from '#lib/testing/rules.ts';
 import { choose, selectedValue } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { previewRoutes } from '#lib/testing/templates.ts';
 import { settled } from '#lib/testing/time.ts';
 import type { Right } from '#lib/token-rights.ts';
 import Page from './+page.svelte';
@@ -71,6 +72,7 @@ describe('the page that edits a rule', () => {
 		});
 		const api = fakeApi({
 			...masterData({ spaces: [spaceOf({ id: 's1', name: 'Haushalt' })] }),
+			...previewRoutes(),
 			'GET /api/v1/rules/r1': () => found,
 			'PUT /api/v1/rules/r1': () => found
 		});
@@ -183,6 +185,7 @@ describe('the page that edits a rule', () => {
 			};
 			const api = fakeApi({
 				...masterData(),
+				...previewRoutes(),
 				'GET /api/v1/rules/r1': () => rule(whole),
 				'GET /api/v1/rules/r2': () => rule({ id: 'r2', name: 'Muster Stadtwerke' }),
 				'PUT /api/v1/rules/r1': late.route

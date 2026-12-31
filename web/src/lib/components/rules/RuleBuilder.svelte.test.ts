@@ -72,6 +72,23 @@ describe('what the check refuses in a rule', () => {
 		expect(screen.getByText('no contact')).toBeTruthy();
 		expect(screen.getByText('no action')).toBeTruthy();
 	});
+
+	it('is said at the triggers, at the conditions as a whole and at the step it is about', () => {
+		const model = $state(newModel());
+		model.actions = [newAction('remove_tags'), newAction('add_tags')];
+		build(model, {
+			errors: {
+				triggers: 'no trigger',
+				[model.conditions.key]: 'too many conditions',
+				[model.actions[1].key]: 'no tag'
+			}
+		});
+		const block = (name: string) => within(screen.getByRole('group', { name }));
+		expect(block(m.rule_triggers()).getByText('no trigger')).toBeTruthy();
+		expect(block(m.rule_conditions()).getByText('too many conditions')).toBeTruthy();
+		const step = screen.getByText('no tag').closest('[data-rule-row]')!;
+		expect(step.getAttribute('data-key')).toBe(model.actions[1].key);
+	});
 });
 
 describe('the rows of a rule by keyboard', () => {
@@ -492,7 +509,7 @@ describe('what the builder writes into the rule', () => {
 	});
 });
 
-describe('the steps of a rule at their most', () => {
+describe('the steps and the conditions of a rule at their most', () => {
 	it.each([
 		['one less than all', LIMITS.actions - 1, false],
 		['all', LIMITS.actions, true]
@@ -501,5 +518,15 @@ describe('the steps of a rule at their most', () => {
 		model.actions = Array.from({ length: count }, () => newAction('force_review'));
 		build(model);
 		expect(isOff(button(m.rule_add_action()))).toBe(off);
+	});
+
+	it.each([
+		['one less than all', LIMITS.conditions - 1, false],
+		['all', LIMITS.conditions, true]
+	])('offers another condition with %s', (_, count, off) => {
+		const model = $state(newModel());
+		model.conditions.items = Array.from({ length: count }, () => newCondition('text'));
+		build(model);
+		expect(isOff(button(m.rule_add_condition()))).toBe(off);
 	});
 });

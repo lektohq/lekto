@@ -10,7 +10,7 @@ import { session } from '#lib/session.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { changeOperator, newCondition, type Operator } from '#lib/rules/model.ts';
 import ConditionRow from './ConditionRow.svelte';
-import { lookupOf, tagOf } from '#lib/testing/master-data.ts';
+import { fieldOf, lookupOf, tagOf } from '#lib/testing/master-data.ts';
 import { choose, optionsOf } from '#lib/testing/select.ts';
 
 const lookup = lookupOf({
@@ -251,6 +251,33 @@ describe('a condition of the filters', () => {
 		]);
 		await choose(user, screen.getByLabelText(m.rule_condition_value()), 'Erledigt');
 		expect(condition.value).toBe('l1');
+	});
+});
+
+describe('a condition on a field of the documents', () => {
+	it.each([
+		['amount', 'is', m.rule_op_number_is],
+		['date', 'gt', m.rule_op_date_gt],
+		['period', 'gt', m.rule_op_period_gt]
+	] as const)(
+		'names its comparisons in the words of its type: %s',
+		async (data_type, op, named) => {
+			const condition = $state({ ...newCondition('field'), fieldId: 'f1' });
+			const fields = [fieldOf({ id: 'f1', data_type })];
+			render(ConditionRow, { condition, lookup: lookupOf({ fields }), onremove: vi.fn() });
+			const operators = await optionsOf(screen.getByLabelText(m.rule_condition_operator()));
+			expect(operators).toContainEqual({ value: op, label: named() });
+		}
+	);
+});
+
+describe('a condition on a mailbox that is not there any more', () => {
+	it('keeps it, and says that it is unknown', () => {
+		const condition = $state({ ...newCondition('mail_mailbox'), value: 'm9' });
+		const mailboxes = [{ id: 'm1', name: 'Haushalt', keywords: [] }];
+		render(ConditionRow, { condition, lookup: { ...lookup, mailboxes }, onremove: vi.fn() });
+		expect(screen.getByLabelText(m.rule_condition_value()).textContent).toContain(m.rule_unknown());
+		expect(condition.value).toBe('m9');
 	});
 });
 

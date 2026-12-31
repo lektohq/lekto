@@ -29,7 +29,11 @@ describe('the parts of the editor of a rule', () => {
 			'Rechnungen',
 			'true'
 		]);
-		expect([priority.id, priority.value]).toEqual(['rule-priority', '100']);
+		expect([priority.id, priority.value, priority.getAttribute('aria-invalid')]).toEqual([
+			'rule-priority',
+			'100',
+			'true'
+		]);
 		// The hint stays where it is, the problem comes below it: the same in both editors.
 		const field = priority.closest('[data-slot="field"]')!;
 		expect(field.textContent).toMatch(

@@ -95,6 +95,17 @@ describe('the editor of a mail rule', () => {
 		expect(form.conditions.items[0]).toMatchObject({ field: to, value: '' });
 	});
 
+	it('says that the rule applies to every mail once it has no condition, not before', async () => {
+		show();
+		expect(screen.queryByText(m.mail_rule_every_hint())).toBeNull();
+		await userEvent.click(
+			screen.getByRole('button', {
+				name: m.rule_remove_of({ name: m.rule_row_condition({ number: 1 }) })
+			})
+		);
+		expect(screen.getByText(m.mail_rule_every_hint())).toBeTruthy();
+	});
+
 	it('takes in the text of a condition as much as the check accepts', () => {
 		show();
 		const value = screen.getByLabelText(m.rule_condition_value());
@@ -104,7 +115,7 @@ describe('the editor of a mail rule', () => {
 
 describe('the actions of a mail rule', () => {
 	const steps = () => formOf(null, 'm1', '');
-	const step = (action: 'flag' | 'read' | 'unread' | 'trash', value = '') => ({
+	const step = (action: 'flag' | 'read' | 'unread' | 'move' | 'trash', value = '') => ({
 		key: action,
 		action,
 		value
@@ -136,6 +147,19 @@ describe('the actions of a mail rule', () => {
 		expect(form.steps[1].value).toBe(other);
 		await userEvent.click(inStep(STEP_LABELS.flag(), m.rule_remove()));
 		expect(form.steps.map((item) => item.action)).toEqual(['read', 'trash']);
+	});
+
+	it('says what is wrong with a step at that step', () => {
+		const given = steps();
+		given.steps = [
+			{ ...step('flag', 'red'), key: 's1' },
+			{ ...step('move'), key: 's2' }
+		];
+		show({ s2: 'no folder' }, given);
+		const row = screen.getByText('no folder').closest<HTMLElement>('[data-rule-row]')!;
+		expect(within(row).getByLabelText(m.mail_rule_move_to()).getAttribute('aria-invalid')).toBe(
+			'true'
+		);
 	});
 
 	it('offers the folders of the mailbox of the rule', async () => {

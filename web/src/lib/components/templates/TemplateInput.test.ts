@@ -6,7 +6,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { TEMPLATES_GUIDE } from '#lib/templates/guide.ts';
 import { newDate } from '#lib/rules/model.ts';
 import TemplateInput from './TemplateInput.svelte';
-import { type Routes, fakeApi, calls } from '#lib/testing/api.ts';
+import { type Routes, fakeApi, calls, held, problem } from '#lib/testing/api.ts';
 import { listedOf } from '#lib/testing/documents.ts';
 import { leave } from '#lib/testing/leaving.ts';
 import { fieldOf } from '#lib/testing/master-data.ts';
@@ -135,6 +135,25 @@ describe('TemplateInput', () => {
 		await settled();
 		expect(screen.queryByText('late error')).toBeNull();
 		expect(screen.getByLabelText('Title').getAttribute('aria-invalid')).not.toBe('true');
+	});
+
+	it('keeps the verdict on the newest template when the question about an older one fails late', async () => {
+		const slow = held();
+		serve({
+			'POST /api/v1/templates/preview': async (request) => {
+				const { template } = await request.clone().json();
+				return template === 'slow' ? slow.route() : preview(request);
+			}
+		});
+		const props = { id: 'title', maxlength: 500, label: 'Title' };
+		const { rerender } = render(TemplateInput, { ...props, value: 'slow' });
+		await waitFor(() => expect(slow.asked).toBe(1));
+		await rerender({ ...props, value: '{{ field.netto }}' });
+		await screen.findByText('unknown value field.netto');
+		slow.answer(problem(500));
+		await settled();
+		expect(screen.getByText('unknown value field.netto')).toBeTruthy();
+		expect(screen.getByLabelText('Title').getAttribute('aria-invalid')).toBe('true');
 	});
 
 	it('asks for no fields when the page gives them', async () => {

@@ -493,6 +493,19 @@ describe('the import of a preset', () => {
 		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
+	it('takes the text of a file chosen, of the same one again too', async () => {
+		served(() => presetPreviewOf([THING]));
+		render(PresetImportDialog, { open: true, title: m.preset_import_title(), way: 'paste' });
+		const field = await screen.findByRole('textbox', { name: m.preset_yaml() });
+		const picker = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+		const file = new File(['webhooks: []'], 'webhooks.yaml', { type: 'application/yaml' });
+		await userEvent.upload(picker, file);
+		await waitFor(() => expect(field).toHaveProperty('value', 'webhooks: []'));
+		await userEvent.clear(field);
+		await userEvent.upload(picker, file);
+		await waitFor(() => expect(field).toHaveProperty('value', 'webhooks: []'));
+	});
+
 	it("sends of a webhook's header values those that are given", async () => {
 		const sent = await previewed(() => ({
 			...THING,

@@ -300,6 +300,18 @@ describe('checking a rule', () => {
 		});
 	});
 
+	it('takes groups as deep as the limit and no deeper, in the head and in a condition step', () => {
+		const found = (depth: number) => {
+			const deep = nested(depth, [cond('channel', 'is', 'api')]);
+			const model = fromApi(definition(deep, [{ type: 'condition', conditions: deep }]));
+			const problems = validate(model, FIELDS);
+			return [problems[model.conditions.key], problems[model.actions[0].key]];
+		};
+		expect(found(LIMITS.depth)).toEqual([undefined, undefined]);
+		const tooDeep = { code: 'depth', params: { max: LIMITS.depth } };
+		expect(found(LIMITS.depth + 1)).toEqual([tooDeep, tooDeep]);
+	});
+
 	const VALUES: [Partial<ConditionNode>, string | undefined][] = [
 		[{ field: 'text', op: 'contains', value: '  ' }, 'value'],
 		[{ field: 'text', op: 'matches', value: 'x'.repeat(LIMITS.pattern + 1) }, 'text_long'],

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { userOf } from '#lib/testing/master-data.ts';
 import {
@@ -19,6 +20,8 @@ describe('an intake channel', () => {
 		expect(intervalLabel(60)).toBe(m.mail_interval_hour());
 		expect(intervalLabel(180)).toBe(m.mail_interval_hours({ count: 3 }));
 		expect(intervalLabel(1440)).toBe(m.mail_interval_day());
+		// One set over the API that makes no whole hours.
+		expect(intervalLabel(90)).toBe(m.mail_interval_minutes({ count: formatNumber(90) }));
 		expect(intervalOptions(7).map((option) => option.value)).toEqual([
 			'1',
 			'5',
