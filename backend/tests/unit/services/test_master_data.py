@@ -7,7 +7,7 @@ import threading
 import pytest
 
 from lekto.core.domain import names
-from lekto.core.domain.documents import DocumentChanges
+from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import (
     ConflictError,
     NotFoundError,
@@ -30,8 +30,13 @@ from lekto.core.domain.rules import (
     RuleScope,
 )
 from lekto.core.domain.users import Role, User
+from lekto.core.ports.repository import DocumentFilter
 from lekto.core.services import master_data
-from lekto.core.services.master_data import learn_alias, replace_learned_identifiers
+from lekto.core.services.master_data import (
+    ValuedDocuments,
+    learn_alias,
+    replace_learned_identifiers,
+)
 from tests import builders
 from tests.conditions import all_, cond
 from tests.unit.services.support import World
@@ -446,6 +451,31 @@ async def test_only_unused_master_data_is_deleted_by_admins(world: World) -> Non
         await world.master_data.delete_tag(Actor(admin.id), unused.id)
 
 
+async def test_a_field_counts_every_document_with_a_value(world: World) -> None:
+    """Whoever may read them, here an admin who reads none, and those in the trash, told
+    apart; one without a value is left out."""
+    admin, owner = await world.user(role=Role.ADMIN), await world.user()
+    space = await world.personal_space(owner)
+    note = await world.master_data.create_field(Actor(admin.id), "Note", FieldType.TEXT)
+    count = world.master_data.documents_with_value
+    assert await count(Actor(admin.id), note.id) == ValuedDocuments(total=0, trashed=0)
+    documents: list[Document] = []
+    async with world.uow() as uow:
+        for number, value in enumerate(("a", "b", None, "c")):
+            document = builders.run_pipeline(builders.document(owner, space, content=str(number)))
+            if value is not None:
+                changes = DocumentChanges(fields={note.id: value})
+                document.apply_changes(changes, {note.id: note}, world.clock.now())
+            await uow.documents.add(document)
+            documents.append(document)
+        await uow.commit()
+    for gone in documents[2:]:
+        await world.documents.delete(Actor(owner.id), gone.id)
+    seen = await world.documents.count(Actor(admin.id), DocumentFilter(field=note.id))
+    assert seen == 0
+    assert await count(Actor(admin.id), note.id) == ValuedDocuments(total=3, trashed=1)
+
+
 async def test_field_definitions_change_without_breaking_values(world: World) -> None:
     admin, owner = await world.user(role=Role.ADMIN), await world.user()
     invoice = await world.master_data.create_document_type(Actor(admin.id), "Invoice")
@@ -701,6 +731,41 @@ async def test_each_step_of_the_normalising_sees_the_tree_as_it_is(
         }
     newest = sorted(stored, reverse=True)  # the first step took the highest ids
     assert [stored[id] for id in newest] == [{health.id}] * 2 + [{insurance.id, health.id}] * 2
+
+
+async def test_groups_and_topics_count_their_contacts_and_types(world: World) -> None:
+    """Each contact (type) once at its group or topic and at those above it."""
+    admin = await world.user(role=Role.ADMIN)
+    service = world.master_data
+    insurer = await service.create_tag(Actor(admin.id), "Insurer", scope=TagScope.CONTACT)
+    health = await service.create_tag(
+        Actor(admin.id), "Health insurer", scope=TagScope.CONTACT, parent_id=insurer.id
+    )
+    bank = await service.create_tag(Actor(admin.id), "Bank", scope=TagScope.CONTACT)
+    insurance = await service.create_tag(Actor(admin.id), "Insurance", scope=TagScope.TOPIC)
+    dental = await service.create_tag(
+        Actor(admin.id), "Dental", scope=TagScope.TOPIC, parent_id=insurance.id
+    )
+    bills = await service.create_tag(Actor(admin.id), "Bills", scope=TagScope.DOCUMENT_TYPE)
+    medical = await service.create_tag(
+        Actor(admin.id), "Medical", scope=TagScope.DOCUMENT_TYPE, parent_id=bills.id
+    )
+    await service.create_contact(
+        Actor(admin.id),
+        "Nord",
+        group_ids=[insurer.id, health.id],
+        topic_ids=[insurance.id, dental.id],
+    )
+    await service.create_contact(
+        Actor(admin.id), "Süd", group_ids=[health.id], topic_ids=[dental.id]
+    )
+    await service.create_contact(Actor(admin.id), "Plain")
+    await service.create_document_type(Actor(admin.id), "Invoice", group_ids=[medical.id])
+    await service.create_document_type(Actor(admin.id), "Receipt", group_ids=[bills.id])
+    members = await service.tag_members(Actor(admin.id))
+    assert members.contacts == {insurer.id: 2, health.id: 2, insurance.id: 2, dental.id: 2}
+    assert bank.id not in members.contacts
+    assert members.document_types == {bills.id: 2, medical.id: 1}
 
 
 async def test_tags_and_types_carry_icons_and_colours(world: World) -> None:

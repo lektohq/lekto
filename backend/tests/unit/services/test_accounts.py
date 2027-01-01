@@ -646,6 +646,32 @@ async def test_admins_restore_a_deleted_user(world: World) -> None:
     await world.auth.login("alice", NEW_PASSWORD)
 
 
+async def test_a_restored_user_starts_without_the_profile_of_before(world: World) -> None:
+    """Deleted, restored and activated, a user's new profile has none of the old aliases
+    and identifiers, and an old alias may be given again."""
+    admin, erika = await world.user(role=Role.ADMIN), await world.user()
+    profiles, users = world.profiles, world.users
+    iban = Identifier(IdentifierKind.IBAN, "DE89370400440532013000")
+    await profiles.update(
+        Actor(admin.id),
+        erika.id,
+        ProfileChanges(aliases=["Erika M."], identifiers=[iban]),
+    )
+    async with world.uow() as uow:
+        profile = await uow.profiles.get(erika.id)
+        profile.declined = [Identifier(IdentifierKind.IBAN, "DE02120300000000202051")]
+        await uow.profiles.update(profile)
+        await uow.commit()
+    await users.delete_user(Actor(admin.id), erika.id)
+    await users.restore(Actor(admin.id), erika.id)
+    await users.update(Actor(admin.id), erika.id, active=True)
+    await profiles.update(Actor(admin.id), erika.id, ProfileChanges(birth_date=date(1980, 6, 15)))
+    shown = (await profiles.get(Actor(admin.id), erika.id)).profile
+    assert (shown.aliases, shown.identifiers, shown.declined) == ([], [], [])
+    await profiles.update(Actor(admin.id), erika.id, ProfileChanges(aliases=["Erika M."]))
+    assert (await profiles.get(Actor(admin.id), erika.id)).profile.aliases == ["Erika M."]
+
+
 async def test_a_restored_admin_comes_back_as_a_user(world: World) -> None:
     admin, other = await world.account("root", Role.ADMIN), await world.account("boss", Role.ADMIN)
     alice = await world.account("alice")
