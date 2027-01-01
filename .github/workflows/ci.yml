@@ -107,8 +107,8 @@ jobs:
           # scripts and their tests, the workflows, every Dockerfile (test_pinned_images;
           # test_ocr_packages compares the main one's packages with ocr-packages.sh), the Python and
           # the Node of the checks (test_python_version, test_node_version), the ages of a release
-          # Renovate and pnpm wait for (test_release_age), the devcontainer's scripts the tests run
-          # (test_siblings, test_uv_wrapper, test_docker_group), the files that name the
+          # Renovate, pnpm and uv wait for (test_release_age), the devcontainer's scripts the tests
+          # run (test_siblings, test_uv_wrapper, test_docker_group), the files that name the
           # repositories beside Lekto as siblings.sh does (test_siblings) and the files of the
           # repository pylekto_api.py reads: the fingerprint of an API it takes from the backend,
           # API_VERSION with the recorded fingerprint, the migration client's lock file and the API
