@@ -6,9 +6,9 @@ import html
 import re
 from collections.abc import Sequence
 from datetime import timedelta
-from importlib.metadata import version
 from pathlib import Path
 from typing import Any, cast
+lazy from importlib.metadata import version
 
 from lekto.adapters.outbound.system import child
 from lekto.core.domain.json_value import JsonValue

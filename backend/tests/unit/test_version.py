@@ -8,6 +8,7 @@ import tomllib
 import pytest
 
 import lekto
+from lekto import _version
 from tests.repository import ROOT
 
 DEVELOPMENT = "0.0.0.dev0"
@@ -27,13 +28,14 @@ def test_the_version_is_the_packages_without_one_from_the_image(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv("LEKTO_VERSION", raising=False)
-    assert importlib.reload(lekto).__version__ == DEVELOPMENT
+    assert importlib.reload(_version).__version__ == DEVELOPMENT
+    assert lekto.__version__ == DEVELOPMENT
 
 
 def test_the_image_sets_the_version_of_its_release(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LEKTO_VERSION", "1.2.0-beta.1")
     try:
-        assert importlib.reload(lekto).__version__ == "1.2.0-beta.1"
+        assert importlib.reload(_version).__version__ == "1.2.0-beta.1"
     finally:
         monkeypatch.delenv("LEKTO_VERSION")
-        importlib.reload(lekto)
+        importlib.reload(_version)

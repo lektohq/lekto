@@ -17,16 +17,18 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from lekto.core.domain.errors import ValidationError
-from lekto.core.domain.fields import Money
-from lekto.core.domain.identifiers import (
+from lekto.core.domain.json_value import JsonObject, JsonValue, as_int
+from lekto.core.domain.locations import Box
+
+# Only what is read further from a code needs these, not the child that reads the codes.
+lazy from lekto.core.domain.fields import Money
+lazy from lekto.core.domain.identifiers import (
     Candidate,
     IdentifierKind,
     candidates_in,
     identifiers_from,
     normalise_identifier,
 )
-from lekto.core.domain.json_value import JsonObject, JsonValue, as_int
-from lekto.core.domain.locations import Box
 
 CODES_VERSION = 1
 """The version of reading codes and of `codes.json`: a document read before reads again."""

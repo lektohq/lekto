@@ -25,8 +25,6 @@ the boxes are those of the page as shown, whichever way its text runs; a box is
 Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`.
 """
 
-import asyncio
-import importlib.metadata
 import itertools
 import json
 import statistics
@@ -35,6 +33,9 @@ from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
+lazy import asyncio
+
+import pypdfium2
 
 from lekto.adapters.outbound.pdfium.chars import (
     WORD_GAP,
@@ -154,7 +155,7 @@ def parse(
     structure.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     return ParseResult(
         pages=len(pages),
-        parser=f"layout {VERSION}, pypdfium2 {importlib.metadata.version('pypdfium2')}",
+        parser=f"layout {VERSION}, pypdfium2 {pypdfium2.PYPDFIUM_INFO.version}",
         reasons=glyph_reasons(pages),
     )
 

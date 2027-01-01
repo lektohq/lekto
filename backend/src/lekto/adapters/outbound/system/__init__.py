@@ -2,6 +2,6 @@
 place (`files`)."""
 
 from lekto.adapters.outbound.system.clock import SystemClock
-from lekto.adapters.outbound.system.process import Completed, run_process
+lazy from lekto.adapters.outbound.system.process import Completed, run_process
 
 __all__ = ["Completed", "SystemClock", "run_process"]

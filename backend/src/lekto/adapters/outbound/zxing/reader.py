@@ -11,10 +11,10 @@ invalid, or with no text, is left out; the same code twice on a page counts once
 Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`.
 """
 
-import importlib.metadata
 from collections.abc import Sequence
 from datetime import timedelta
 from pathlib import Path
+lazy import importlib.metadata
 
 import pypdfium2
 import zxingcpp

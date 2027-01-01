@@ -9,6 +9,7 @@ import signal
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -21,13 +22,14 @@ from lekto.adapters.outbound.pdfium import (
 )
 from lekto.adapters.outbound.pdfium.child import run_child
 from lekto.adapters.outbound.pdfium.library import MODULE
-from lekto.adapters.outbound.system import Completed
+from lekto.adapters.outbound.system import Completed, run_process
 from lekto.adapters.outbound.system import child as module
 from lekto.adapters.outbound.system.child import OUT_OF_MEMORY, UNPROCESSABLE
 from lekto.adapters.outbound.zxing import ZxingCodeReader
 from lekto.core.domain import media_types
 from lekto.core.domain.errors import UnprocessableDocumentError
 from lekto.core.domain.reasons import ReasonCode, because
+from tests.builders import SAMPLES
 from tests.pdfs import missing_page, text_bomb
 
 MEMORY = 768 * 1024**2  # an ordinary PDF needs far less
@@ -72,6 +74,39 @@ async def test_a_pdf_that_needs_too_much_memory_fails_its_step_not_the_worker(
     grown = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before  # KiB on Linux
     assert grown < 200 * 1024
     assert list(work.iterdir()) == []  # nothing half written stays
+
+
+@pytest.mark.parametrize(
+    ("reading", "task"),
+    [
+        ("text-layer", set()),
+        ("pages", {"pages"}),
+        ("parse", {"layout"}),
+        ("locate", {"locator"}),
+        ("codes", set()),
+    ],
+)
+async def test_a_child_loads_only_what_its_task_needs(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, reading: str, task: set[str]
+) -> None:
+    """One starts for each PDF and each step. What only the parent needs (asyncio, the version
+    of Lekto) and the other tasks would cost their time in every one of them."""
+    loaded: set[str] = set()
+
+    async def showing_imports(args: Sequence[str], **options: Any) -> Completed:
+        python, *rest = args
+        completed = await run_process(
+            [python, "-X", "importtime", *rest], **options, tail=1_000_000
+        )
+        loaded.update(line.split("|")[-1].strip() for line in completed.stderr.splitlines())
+        return completed
+
+    monkeypatch.setattr(module, "run_process", showing_imports)
+    await _readings(None)[reading](SAMPLES / "text.pdf", tmp_path)
+    pdfium = {name.rpartition(".")[2] for name in loaded if name.startswith(f"{MODULE}.")}
+    assert "library" in pdfium
+    assert pdfium & {"layout", "locator", "pages"} == task
+    assert not loaded & {"asyncio", "lekto._version", "lekto.adapters.outbound.system.process"}
 
 
 async def test_a_child_out_of_time_fails_its_step(tmp_path: Path) -> None:
