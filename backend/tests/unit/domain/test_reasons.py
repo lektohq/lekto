@@ -2,6 +2,7 @@
 and what was stored without codes reads as written."""
 
 from collections.abc import Callable
+from dataclasses import replace
 
 import pytest
 
@@ -20,6 +21,7 @@ from lekto.core.domain.reasons import (
     ReasonCode,
     because,
     catalog,
+    read_reason,
     reasons_from_json,
     text_of,
     typed_value,
@@ -176,6 +178,26 @@ def test_reasons_without_codes_or_of_a_newer_version_read_as_written() -> None:
     assert reasons_from_json(None, None) == ()
     with pytest.raises(ValidationError, match="unknown reason code"):
         Reason.from_json({"code": "from_the_future", "params": {}})
+
+
+NEWER = "code_of_a_newer_version"
+
+
+def test_a_stored_reason_this_version_cannot_read_is_as_written_or_names_its_code() -> None:
+    reason = because(ReasonCode.MAIL_RULE_UNREADABLE, detail="x")
+    about = replace(reason, subject="scan.pdf", rule="Audit", field="amount")
+    assert read_reason(about.to_json(), "a text") == about
+    newer = {**about.to_json(), "code": NEWER}
+    assert read_reason(newer, "a text") == written("a text")
+    named = written(f"a reason this version of Lekto cannot read: {NEWER}")
+    assert read_reason(newer) == replace(named, subject="scan.pdf", rule="Audit", field="amount")
+    assert read_reason(newer, "") == read_reason(newer)
+
+
+@pytest.mark.parametrize("value", ["text", 7, [], {}, {"code": None}, {"code": NEWER, "params": 1}])
+def test_whatever_is_stored_as_a_reason_is_read_as_one(value: JsonValue) -> None:
+    assert read_reason(value).code is ReasonCode.TEXT
+    assert read_reason(value, "a text") == written("a text")
 
 
 def test_a_field_check_stores_its_reasons_beside_the_english_text() -> None:

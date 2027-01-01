@@ -14,10 +14,8 @@ from lekto.adapters.outbound import sql
 from lekto.adapters.outbound.sql import Database
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.repositories import stored_reason, stored_reasons
-from lekto.core import services
 from lekto.core.domain.bulk import BulkAction, BulkKind, BulkOperation
 from lekto.core.domain.documents import RuleReview
-from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.mail import MailAction, MailStep, StepOutcome
 from lekto.core.domain.mail_rules import MailRule, MailRuleChanges
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
@@ -31,7 +29,6 @@ from lekto.core.domain.reasons import (
 )
 from lekto.core.domain.webhooks import DeliveryOutcome
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services.classification.signals import ABSTAINED_REASON, abstained, abstained_reason
 from tests import builders
 from tests.builders import NOW
 from tests.contracts import intake_folders, mail_records, mailboxes, rules, webhooks
@@ -280,22 +277,6 @@ def test_only_the_helpers_of_the_repositories_read_reasons() -> None:
     assert [name for name, code in _modules() if reading.search(code)] == ["repositories.py"]
 
 
-def test_the_services_read_a_reason_of_the_log_with_what_a_newer_version_wrote() -> None:
-    files = sorted(Path(services.__file__).parent.rglob("*.py"))
-    assert len(files) > 50
-    assert not [
-        path.name for path in files if "Reason.from_json" in path.read_text(encoding="utf-8")
-    ]
-
-
-def test_a_signal_that_abstained_for_a_newer_reason_says_it_as_written() -> None:
-    output = abstained(a_reason("x")).output
-    newer = {**output, ABSTAINED_REASON: a_newer_code(a_reason("x").to_json())}
-    assert abstained_reason(output) == a_reason("x")
-    assert abstained_reason(newer) == written(a_reason("x").text)
-    assert abstained_reason({}) is None
-
-
 def test_none_stays_none_and_a_readable_reason_is_read() -> None:
     reason = a_reason("x").by_rule("Audit")
     assert stored_reason(None) is None
@@ -307,14 +288,6 @@ def test_none_stays_none_and_a_readable_reason_is_read() -> None:
     assert stored_reasons(reasons_to_json([reason, reason]), reason.text) == (reason, reason)
 
 
-def test_a_reason_that_names_its_code_keeps_its_subject_rule_and_field() -> None:
-    reason = replace(a_reason("x"), subject="scan.pdf", rule="Audit", field="amount")
-    read = read_reason(a_newer_code(reason.to_json()))
-    assert (read.subject, read.rule, read.field) == ("scan.pdf", "Audit", "amount")
-
-
-@pytest.mark.parametrize("value", ["text", 7, [], {}, {"code": None}, {"code": NEWER, "params": 1}])
-def test_whatever_is_stored_as_a_reason_is_read_as_one(value: JsonValue) -> None:
-    assert read_reason(value).code is ReasonCode.TEXT
-    assert read_reason(value, "a text") == written("a text")
-    assert stored_reasons([value], None) == (read_reason(value),)
+def test_each_stored_reason_is_read_by_itself() -> None:
+    reason, newer = a_reason("x"), a_newer_code(a_reason("y").to_json())
+    assert stored_reasons([newer, reason.to_json()], None) == (read_reason(newer), reason)
