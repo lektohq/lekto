@@ -2,11 +2,13 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
+from lekto.core import services
 from lekto.core.domain.classifier import OWN_SPACE
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import EmbeddingsError
@@ -16,14 +18,18 @@ from lekto.core.domain.mail_intake import OriginRole
 from lekto.core.domain.mail_message import Address
 from lekto.core.domain.master_data import Assignment, Contact
 from lekto.core.domain.pipeline import NodeUnavailableError
+from lekto.core.domain.reasons import ReasonCode, because, written
 from lekto.core.domain.users import User
 from lekto.core.ports.classifier import Prediction
 from lekto.core.ports.embeddings import EmbeddingResult
 from lekto.core.services.classification.signals import (
     ABSTAINED,
+    ABSTAINED_REASON,
     ClassifierSignal,
     FactsSignal,
     NeighboursSignal,
+    abstained,
+    abstained_reason,
     sender_line,
 )
 from tests import builders
@@ -314,3 +320,23 @@ async def test_without_an_index_or_its_model_the_neighbours_abstain(
     )
     for unavailable in (no_index, n.meanings.signal(count=0)):
         assert ABSTAINED in (await unavailable.run(n.document)).output
+
+
+# --- why a signal abstained -------------------------------------------------------------------
+
+
+def test_a_signal_that_abstained_for_a_newer_reason_says_it_as_written() -> None:
+    reason = because(ReasonCode.MAIL_RULE_UNREADABLE, detail="x")
+    stored = abstained(reason).output
+    newer = {**stored, ABSTAINED_REASON: {**reason.to_json(), "code": "code_of_a_newer_version"}}
+    assert abstained_reason(stored) == reason
+    assert abstained_reason(newer) == written(reason.text)
+    assert abstained_reason({}) is None
+
+
+def test_the_services_read_a_reason_of_the_log_with_what_a_newer_version_wrote() -> None:
+    files = sorted(Path(services.__file__).parent.rglob("*.py"))
+    assert len(files) > 50
+    assert not [
+        path.name for path in files if "Reason.from_json" in path.read_text(encoding="utf-8")
+    ]

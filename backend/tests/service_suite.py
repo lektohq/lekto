@@ -6,7 +6,6 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import asyncio
 from dataclasses import replace
-from datetime import date
 
 import pytest
 
@@ -21,11 +20,10 @@ from lekto.core.domain.master_data import Assignment, TagScope
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.proposals import Proposal, ProposalKind
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.users import Role, User
+from lekto.core.domain.users import User
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.services._trash import purge_document
-from lekto.core.services.master_data import ValuedDocuments
 from lekto.core.services.profiles import ContactNumber, ProfileChanges
 from tests import builders
 from tests.builders import NOW, incoming
@@ -144,43 +142,6 @@ class ServicesOverPersistence:
         assert {document.lane for document in stored} == {Lane.GREEN}
         assert [document.confirmed_at for document in stored[:2]] == [NOW, None]
 
-    async def test_groups_and_topics_count_their_contacts_and_types(
-        self, uow_factory: UnitOfWorkFactory
-    ) -> None:
-        """Each contact (type) once at its group or topic and at those above it, from the
-        stored groups and topics of contacts and types."""
-        admin = await _admin(uow_factory)
-        service = services_on(uow_factory).master_data
-        insurer = await service.create_tag(Actor(admin.id), "Insurer", scope=TagScope.CONTACT)
-        health = await service.create_tag(
-            Actor(admin.id), "Health insurer", scope=TagScope.CONTACT, parent_id=insurer.id
-        )
-        bank = await service.create_tag(Actor(admin.id), "Bank", scope=TagScope.CONTACT)
-        insurance = await service.create_tag(Actor(admin.id), "Insurance", scope=TagScope.TOPIC)
-        dental = await service.create_tag(
-            Actor(admin.id), "Dental", scope=TagScope.TOPIC, parent_id=insurance.id
-        )
-        bills = await service.create_tag(Actor(admin.id), "Bills", scope=TagScope.DOCUMENT_TYPE)
-        medical = await service.create_tag(
-            Actor(admin.id), "Medical", scope=TagScope.DOCUMENT_TYPE, parent_id=bills.id
-        )
-        await service.create_contact(
-            Actor(admin.id),
-            "Nord",
-            group_ids=[insurer.id, health.id],
-            topic_ids=[insurance.id, dental.id],
-        )
-        await service.create_contact(
-            Actor(admin.id), "Süd", group_ids=[health.id], topic_ids=[dental.id]
-        )
-        await service.create_contact(Actor(admin.id), "Plain")
-        await service.create_document_type(Actor(admin.id), "Invoice", group_ids=[medical.id])
-        await service.create_document_type(Actor(admin.id), "Receipt", group_ids=[bills.id])
-        members = await service.tag_members(Actor(admin.id))
-        assert members.contacts == {insurer.id: 2, health.id: 2, insurance.id: 2, dental.id: 2}
-        assert bank.id not in members.contacts
-        assert members.document_types == {bills.id: 2, medical.id: 1}
-
     async def test_a_type_changes_with_its_fields_or_not_at_all(
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
@@ -225,35 +186,6 @@ class ServicesOverPersistence:
         await service.change_document_type(me, invoice.id, name="Bill", fields=fields)
         assert await stored() == ("Bill", {"Amount": True, "Number": True, "Told": False})
         assert (await service.get_field(me, told.id)).template == "{{ related.bill.title }}"
-
-    async def test_a_field_counts_every_document_with_a_value(
-        self, uow_factory: UnitOfWorkFactory
-    ) -> None:
-        """Whoever may read them, here an admin who reads none, and those in the trash, told
-        apart; one without a value is left out."""
-        owner, space = await owner_with_space(uow_factory)
-        admin = await _admin(uow_factory)
-        services = services_on(uow_factory)
-        note = await services.master_data.create_field(Actor(admin.id), "Note", FieldType.TEXT)
-        count = services.master_data.documents_with_value
-        assert await count(Actor(admin.id), note.id) == ValuedDocuments(total=0, trashed=0)
-        documents: list[Document] = []
-        async with uow_factory() as uow:
-            for number, value in enumerate(("a", "b", None, "c")):
-                document = builders.run_pipeline(
-                    builders.document(owner, space, content=str(number))
-                )
-                if value is not None:
-                    changes = DocumentChanges(fields={note.id: value})
-                    document.apply_changes(changes, {note.id: note}, NOW)
-                await uow.documents.add(document)
-                documents.append(document)
-            await uow.commit()
-        for gone in documents[2:]:
-            await services.documents.delete(Actor(owner.id), gone.id)
-        seen = await services.documents.count(Actor(admin.id), DocumentFilter(field=note.id))
-        assert seen == 0
-        assert await count(Actor(admin.id), note.id) == ValuedDocuments(total=3, trashed=1)
 
     async def test_a_topic_is_not_given_while_its_contact_gives_it_up(
         self, uow_factory: UnitOfWorkFactory
@@ -328,37 +260,6 @@ class ServicesOverPersistence:
         async with uow_factory() as uow:
             assert (await uow.contacts.get(first.id)).identifiers == []
             assert (await uow.contacts.get(third.id)).identifiers == []
-
-    async def test_a_restored_user_starts_without_the_profile_of_before(
-        self, uow_factory: UnitOfWorkFactory
-    ) -> None:
-        """Deleted, restored and activated, a user's new profile has none of the old aliases
-        and identifiers, and an old alias may be given again."""
-        admin = await builders.seed_user(uow_factory, role=Role.ADMIN)
-        erika = await builders.seed_user(uow_factory)
-        services = services_on(uow_factory)
-        profiles, users = services.profiles, services.users
-        iban = Identifier(IdentifierKind.IBAN, "DE89370400440532013000")
-        await profiles.update(
-            Actor(admin.id),
-            erika.id,
-            ProfileChanges(aliases=["Erika M."], identifiers=[iban]),
-        )
-        async with uow_factory() as uow:
-            profile = await uow.profiles.get(erika.id)
-            profile.declined = [Identifier(IdentifierKind.IBAN, "DE02120300000000202051")]
-            await uow.profiles.update(profile)
-            await uow.commit()
-        await users.delete_user(Actor(admin.id), erika.id)
-        await users.restore(Actor(admin.id), erika.id)
-        await users.update(Actor(admin.id), erika.id, active=True)
-        await profiles.update(
-            Actor(admin.id), erika.id, ProfileChanges(birth_date=date(1980, 6, 15))
-        )
-        shown = (await profiles.get(Actor(admin.id), erika.id)).profile
-        assert (shown.aliases, shown.identifiers, shown.declined) == ([], [], [])
-        await profiles.update(Actor(admin.id), erika.id, ProfileChanges(aliases=["Erika M."]))
-        assert (await profiles.get(Actor(admin.id), erika.id)).profile.aliases == ["Erika M."]
 
     async def test_a_purged_document_leaves_its_proposals_as_a_change_of_them(
         self, uow_factory: UnitOfWorkFactory

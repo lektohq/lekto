@@ -3537,6 +3537,40 @@ class UnitOfWorkContract:
         await asyncio.gather(first(), second())
         assert order == ["first ends", "second holds the lock"]
 
+    async def test_a_unit_that_waited_for_a_lock_reads_what_the_other_committed(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """Also a row it read before it waited."""
+        contact = builders.contact("Nord")
+        async with uow_factory() as uow:
+            await uow.contacts.add(contact)
+            await uow.commit()
+        locked, read = asyncio.Event(), asyncio.Event()
+
+        async def first() -> None:
+            async with uow_factory() as uow:
+                await uow.lock("names")
+                locked.set()
+                await read.wait()
+                changed = await uow.contacts.get(contact.id)
+                changed.rename("Süd")
+                await uow.contacts.update(changed)
+                await asyncio.sleep(0.1)  # a unit that does not wait reads before the commit
+                await uow.commit()
+
+        async def second() -> list[str]:
+            await locked.wait()
+            async with uow_factory() as uow:
+                before = await uow.contacts.get(contact.id)
+                read.set()
+                await uow.lock("names")
+                after = await uow.contacts.get(contact.id)
+                listed = await uow.contacts.list_all()
+                return [item.name for item in (before, after, *listed)]
+
+        _, names = await asyncio.gather(first(), second())
+        assert names == ["Nord", "Süd", "Süd"]
+
     async def test_a_lock_ends_with_a_rollback(self, uow_factory: UnitOfWorkFactory) -> None:
         async with uow_factory() as uow:
             await uow.lock("originals/abc")

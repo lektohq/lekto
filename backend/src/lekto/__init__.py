@@ -1,8 +1,7 @@
-"""Lekto: self-hosted, headless document management system."""
+"""Lekto: self-hosted, headless document management system.
 
-import importlib.metadata
-import os
+`__version__` is looked up when it is asked for: a child process never does."""
 
-# The version: the image sets it from the tag of its release (`LEKTO_VERSION`); elsewhere the
-# package's own, `0.0.0.dev0` in the repository.
-__version__ = os.environ.get("LEKTO_VERSION") or importlib.metadata.version("lekto")
+lazy from lekto._version import __version__
+
+__all__ = ["__version__"]

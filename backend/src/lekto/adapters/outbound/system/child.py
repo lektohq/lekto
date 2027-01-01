@@ -23,10 +23,10 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 
-from lekto.adapters.outbound.system.process import last_line, run_process
 from lekto.core.domain.errors import UnprocessableDocumentError, ValidationError
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.reasons import Reason
+lazy from lekto.adapters.outbound.system.process import last_line, run_process
 
 UNPROCESSABLE = 3
 OUT_OF_MEMORY = 4

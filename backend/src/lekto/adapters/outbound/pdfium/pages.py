@@ -3,13 +3,13 @@ child (`child`), those of an image in a thread.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`."""
 
-import asyncio
 import io
 import shutil
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import timedelta
 from pathlib import Path
+lazy import asyncio
 
 import PIL
 import pypdfium2

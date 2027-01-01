@@ -131,9 +131,11 @@ class UnitOfWork(Protocol):
 
     async def lock(self, name: str) -> None:
         """Hold an exclusive lock on `name` until this unit ends (commit or rollback). Other
-        units that lock the same name wait meanwhile. For work outside the database that must
-        not interleave, e.g. storing and deleting the same original. Lock at most one name per
-        unit, before its other writes."""
+        units that lock the same name wait meanwhile, and then read what this one committed,
+        also in rows they read before. For changes that depend on what others change (a tag
+        under another), and for work outside the database that must not interleave, e.g.
+        storing and deleting the same original. Lock at most one name per unit, before its
+        other writes."""
         ...
 
     async def commit(self) -> None:
